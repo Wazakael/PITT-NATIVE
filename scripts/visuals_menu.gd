@@ -70,6 +70,10 @@ var _lsfg_dll_poll_accum: float = 0.0
 var perf_hud_toggle: CheckBox = null
 var _perf_hud_label: Label = null
 var touch_mode_dropdown: OptionButton = null
+var _touch_edit_btn: Button = null
+var _bug_report_btn: Button = null
+var _bug_report_status_lbl: Label = null
+var _quick_profile_dropdown: OptionButton = null
 var _language_dropdown: OptionButton = null
 var _fill_screen_label: Label = null
 var _render_scale_title_label: Label = null
@@ -381,6 +385,22 @@ func _setup_perf_hud_control():
 	_populate_touch_dropdown()
 	touch_mode_dropdown.item_selected.connect(_on_touch_mode_selected)
 
+	# Customize Touch Layout button (v1.1.0)
+	_touch_edit_btn = Button.new()
+	_touch_edit_btn.name = "TouchEditLayoutButton"
+	_touch_edit_btn.text = LocalizationManager.tr_ui("TOUCH_EDIT_BTN")
+	_touch_edit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_touch_edit_btn.custom_minimum_size = Vector2(400, 52)
+	if pixel_font:
+		_touch_edit_btn.add_theme_font_override("font", pixel_font)
+	_touch_edit_btn.add_theme_font_size_override("font_size", 22)
+	_touch_edit_btn.add_theme_color_override("font_color", Color(0.98, 0.78, 0.16, 1.0))
+	_touch_edit_btn.pressed.connect(_on_touch_edit_pressed)
+	_touch_edit_btn.mouse_entered.connect(_on_mouse_entered)
+	gen_tab.add_child(_touch_edit_btn)
+	if return_btn:
+		gen_tab.move_child(_touch_edit_btn, return_btn.get_index())
+
 	# Language selector (accessible directly in General settings too!)
 	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), 42)
 	for i in range(LocalizationManager.SUPPORTED_LOCALES.size()):
@@ -388,6 +408,36 @@ func _setup_perf_hud_control():
 	var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
 	_language_dropdown.select(cur_loc_idx if cur_loc_idx >= 0 else 0)
 	_language_dropdown.item_selected.connect(_on_visuals_language_selected)
+
+	# Export Bug Report button + confirmation toast (v1.1.0)
+	var bug_box := VBoxContainer.new()
+	bug_box.name = "BugReportBox"
+	bug_box.add_theme_constant_override("separation", 6)
+	_bug_report_btn = Button.new()
+	_bug_report_btn.name = "ExportBugReportButton"
+	_bug_report_btn.text = LocalizationManager.tr_ui("BUG_REPORT_BTN")
+	_bug_report_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bug_report_btn.custom_minimum_size = Vector2(400, 48)
+	if pixel_font:
+		_bug_report_btn.add_theme_font_override("font", pixel_font)
+	_bug_report_btn.add_theme_font_size_override("font_size", 20)
+	_bug_report_btn.add_theme_color_override("font_color", Color(0.35, 0.88, 1.0, 1.0))
+	_bug_report_btn.pressed.connect(_on_export_bug_report_pressed)
+	_bug_report_btn.mouse_entered.connect(_on_mouse_entered)
+	bug_box.add_child(_bug_report_btn)
+
+	_bug_report_status_lbl = Label.new()
+	_bug_report_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_bug_report_status_lbl.add_theme_font_override("font", pixel_font)
+	_bug_report_status_lbl.add_theme_font_size_override("font_size", 16)
+	_bug_report_status_lbl.add_theme_color_override("font_color", Color(0.25, 0.96, 0.50, 1.0))
+	_bug_report_status_lbl.visible = false
+	bug_box.add_child(_bug_report_status_lbl)
+
+	gen_tab.add_child(bug_box)
+	if return_btn:
+		gen_tab.move_child(bug_box, return_btn.get_index())
 
 
 func _populate_touch_dropdown() -> void :
@@ -433,6 +483,13 @@ func _retranslate_custom_ui() -> void :
 		_render_scale_title_label.text = LocalizationManager.tr_ui("RENDER_SCALE")
 	_set_row_title(touch_mode_dropdown, LocalizationManager.tr_ui("TOUCH_CONTROLS"))
 	_populate_touch_dropdown()
+	if _touch_edit_btn:
+		_touch_edit_btn.text = LocalizationManager.tr_ui("TOUCH_EDIT_BTN")
+	if _bug_report_btn:
+		_bug_report_btn.text = LocalizationManager.tr_ui("BUG_REPORT_BTN")
+	if _quick_profile_dropdown:
+		_set_row_title(_quick_profile_dropdown, LocalizationManager.tr_ui("QUICK_PROFILE"))
+		_populate_quick_profiles_dropdown()
 	_set_row_title(_language_dropdown, LocalizationManager.tr_ui("LANGUAGE"))
 	if _language_dropdown:
 		var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
@@ -753,6 +810,12 @@ func _setup_fill_screen_control():
 		pp_tab.add_child(pp_scroll)
 		if pp_return:
 			pp_tab.move_child(pp_scroll, pp_return.get_index())
+
+		# 0. 1-Click Quick Graphics Profiles (v1.1.0)
+		_quick_profile_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("QUICK_PROFILE"), 42)
+		_populate_quick_profiles_dropdown()
+		_quick_profile_dropdown.item_selected.connect(_on_quick_profile_selected)
+		pp_content.move_child(_quick_profile_dropdown.get_parent(), 0)
 
 		retro_res_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("RETRO_RES"), 40)
 		_retro_res_row = retro_res_dropdown.get_parent() as Control
@@ -1395,3 +1458,47 @@ func _on_ui_scale_selected(index: int) -> void :
 	MenuManager.settings.ui.menu_scale = UI_SCALE_STEPS[index]
 	MenuManager.apply_menu_scales()
 	MenuManager.save_settings()
+
+
+func _populate_quick_profiles_dropdown() -> void :
+	if _quick_profile_dropdown == null:
+		return
+	var prev_sel := _quick_profile_dropdown.selected
+	_quick_profile_dropdown.clear()
+	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_CUSTOM"), 0)
+	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_POTATO"), 1)
+	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BATTERY"), 2)
+	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BALANCED"), 3)
+	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_ULTRA"), 4)
+	_quick_profile_dropdown.select(clampi(prev_sel, 0, 4) if prev_sel >= 0 else 0)
+
+
+func _on_quick_profile_selected(index: int) -> void :
+	var pid := _quick_profile_dropdown.get_item_id(index)
+	if pid <= 0:
+		return
+	var dll_ok := _has_lsfg_dll()
+	var lsfg_changed := PostProcessManager.apply_quick_profile(pid, dll_ok)
+	update_ui_from_settings()
+	if lsfg_changed and _lsfg_restart_btn and OS.has_feature("android"):
+		_lsfg_restart_btn.visible = true
+	if lsfg_changed and lsfg_note_label:
+		lsfg_note_label.visible = true
+		lsfg_note_label.text = (LocalizationManager.tr_ui("FG_NOTE_ON") % PostProcessManager.lsfg_multiplier) if PostProcessManager.lsfg_multiplier >= 2 else LocalizationManager.tr_ui("FG_NOTE_OFF")
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_touch_edit_pressed() -> void :
+	_play_ui_sound(click_sound)
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("open_layout_editor"):
+		hud.call("open_layout_editor")
+
+
+func _on_export_bug_report_pressed() -> void :
+	_play_ui_sound(click_sound)
+	PostProcessManager.generate_bug_report()
+	if _bug_report_status_lbl:
+		_bug_report_status_lbl.text = LocalizationManager.tr_ui("BUG_REPORT_OK")
+		_bug_report_status_lbl.visible = true

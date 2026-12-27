@@ -923,3 +923,105 @@ func _detect_first_run_preset() -> String:
 		return "medium"
 
 	return "low"
+
+
+func get_touch_hud() -> CanvasLayer:
+	if _touch_hud == null:
+		_setup_touch_hud()
+	return _touch_hud
+
+
+func apply_quick_profile(profile_id: int, lsfg_dll_ready: bool = false) -> bool:
+	# Returns true if LSFG multiplier changed (requires restart on Android)
+	var old_lsfg := lsfg_multiplier
+	match profile_id:
+		1: # Potato (Low-End CPU)
+			apply_graphics_preset("potato")
+			retro_target_height = 360.0
+			apply_psx_toggle(true)
+			upscaling_mode = 0
+			aa_mode = 0
+			anisotropic_level = 0
+			render_scale = 0.50
+			quality_preset_index = 4
+			fps_limit_choice = 60
+			set_lsfg_multiplier(0)
+		2: # Battery Saver (60 FPS)
+			apply_graphics_preset("low")
+			retro_target_height = 720.0
+			apply_psx_toggle(true)
+			upscaling_mode = 0
+			aa_mode = 0
+			anisotropic_level = 4
+			render_scale = 0.60
+			quality_preset_index = 3
+			fps_limit_choice = 60
+			set_lsfg_multiplier(0)
+		3: # Balanced (SGSR v2)
+			apply_graphics_preset("medium")
+			apply_psx_toggle(false)
+			upscaling_mode = 4 # SGSR v2
+			aa_mode = 0
+			anisotropic_level = 4
+			set_quality_preset(1) # Quality 67%
+			fps_limit_choice = 60
+			set_lsfg_multiplier(0)
+		4: # Ultra 120 FPS (SGSR v2 + LSFG x2)
+			apply_graphics_preset("high")
+			apply_psx_toggle(false)
+			upscaling_mode = 4 # SGSR v2
+			aa_mode = 0
+			anisotropic_level = 4
+			set_quality_preset(2) # Balanced 59%
+			fps_limit_choice = 60
+			if lsfg_dll_ready:
+				set_lsfg_multiplier(2)
+			else:
+				set_lsfg_multiplier(0)
+		_:
+			return false
+	apply_render_scale()
+	apply_quality_extras()
+	apply_fps_limit()
+	save_graphics_settings()
+	return lsfg_multiplier != old_lsfg
+
+
+func generate_bug_report() -> String:
+	var app_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.1.0"))
+	var godot_ver: Dictionary = Engine.get_version_info()
+	var lsfg_live := "N/A"
+	var status_path := OS.get_environment("PITT_LSFG_STATUS_FILE")
+	if status_path == "":
+		status_path = OS.get_user_data_dir() + "/lsfg_status.txt"
+	if FileAccess.file_exists(status_path):
+		var sf := FileAccess.open(status_path, FileAccess.READ)
+		if sf:
+			lsfg_live = sf.get_as_text().strip_edges()
+			sf.close()
+	var lines := PackedStringArray([
+		"=== P.I.T.T NATIVE BUG REPORT ===",
+		"App Version: v%s" % app_ver,
+		"Godot: %s" % String(godot_ver.get("string", "4.7.2")),
+		"OS: %s %s" % [OS.get_name(), OS.get_version()],
+		"Device Model: %s" % OS.get_model_name(),
+		"CPU: %s (%d threads)" % [OS.get_processor_name(), OS.get_processor_count()],
+		"GPU Adapter: %s (%s)" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_vendor()],
+		"API Version: %s" % RenderingServer.get_video_adapter_api_version(),
+		"Screen: %s" % str(DisplayServer.screen_get_size()),
+		"Locale: %s" % (LocalizationManager.get_locale() if LocalizationManager else "en"),
+		"--- Graphics Settings ---",
+		"Preset: %s | Retro PSX: %s (target_h=%d)" % [current_preset, str(psx_enabled), int(retro_target_height)],
+		"Upscaler: %d | Render Scale: %d%% | AA: %d | Aniso: %d" % [upscaling_mode, int(round(render_scale * 100.0)), aa_mode, anisotropic_level],
+		"FPS Limit: %d | VSync: %s | Fill Screen: %s" % [fps_limit_choice, str(vsync_enabled), str(fill_screen)],
+		"LSFG Config: x%d | LSFG Live Status: %s" % [lsfg_multiplier, lsfg_live],
+		"Touch Mode: %d | Perf HUD: %s" % [touch_controls_mode, str(show_perf_hud)],
+		"=================================",
+	])
+	var report := "\n".join(lines)
+	var f := FileAccess.open("user://pitt_bug_report.txt", FileAccess.WRITE)
+	if f:
+		f.store_string(report)
+		f.close()
+	DisplayServer.clipboard_set(report)
+	return report

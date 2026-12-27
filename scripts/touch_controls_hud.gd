@@ -24,10 +24,31 @@ const TAP_MAX_TIME_MS := 250
 const TAP_MAX_DIST_PX := 22.0
 const DOUBLE_TAP_WINDOW_MS := 320
 const SCROLL_STEP_PX := 26.0
+const TOUCH_LAYOUT_PATH := "user://touch_layout.cfg"
 
 var _root_ctrl: Control = null
 var _joy_visual: FloatingJoystickVisual = null
 var _ripple_visual: TapRippleVisual = null
+var _hud_opacity: float = 1.0
+
+# Touch Layout Editor state
+var _edit_mode: bool = false
+var _edit_bg: ColorRect = null
+var _edit_panel: PanelContainer = null
+var _edit_title_lbl: Label = null
+var _edit_hint_lbl: Label = null
+var _edit_sel_lbl: Label = null
+var _edit_size_lbl: Label = null
+var _edit_size_slider: HSlider = null
+var _edit_opa_lbl: Label = null
+var _edit_opa_slider: HSlider = null
+var _edit_reset_btn: Button = null
+var _edit_save_btn: Button = null
+var _edit_selected_btn: TacticalMedallion = null
+var _edit_drag_btn: TacticalMedallion = null
+var _edit_drag_touch_id: int = -1
+var _edit_drag_last_pos: Vector2 = Vector2.ZERO
+var _edit_closed_cb: Callable = Callable()
 
 var _btn_jump: TacticalMedallion = null
 var _btn_interact: TacticalMedallion = null
@@ -79,6 +100,10 @@ class TacticalMedallion extends Control:
 	var is_down: bool = false
 	var press_anim: float = 0.0
 	var fade_alpha: float = 1.0
+	var default_offset: Vector2 = Vector2.ZERO
+	var default_size: Vector2 = Vector2(96.0, 96.0)
+	var btn_scale: float = 1.0
+	var is_selected_edit: bool = false
 
 	func _process(delta: float) -> void :
 		var target := 1.0 if is_down else 0.0
@@ -203,6 +228,19 @@ class TacticalMedallion extends Control:
 			else:
 				draw_string(PIXEL_FONT, tpos + Vector2(1.5, 1.5), label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0.0, 0.0, 0.0, 0.85 * a))
 				draw_string(PIXEL_FONT, tpos, label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, YEL_MAIN)
+
+		# 7. Layout Editor selection highlight frame
+		if is_selected_edit:
+			var sel_r := Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0))
+			draw_rect(sel_r, Color(0.28, 0.84, 1.0, 0.98), false, 3.0)
+			var cs := 10.0
+			for cp in [
+				sel_r.position,
+				Vector2(sel_r.end.x - cs, sel_r.position.y),
+				Vector2(sel_r.position.x, sel_r.end.y - cs),
+				sel_r.end - Vector2(cs, cs),
+			]:
+				draw_rect(Rect2(cp, Vector2(cs, cs)), Color(0.98, 0.74, 0.12, 1.0), true)
 
 	func _oct_poly(rc: Rect2, ch: float) -> PackedVector2Array:
 		var x0 := rc.position.x
@@ -513,6 +551,7 @@ func _ready() -> void :
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_touch_auto_active = OS.has_feature("android") and (not InputManager or not InputManager.using_gamepad)
 	_build_ui()
+	_load_touch_layout()
 	if LocalizationManager and not LocalizationManager.locale_changed.is_connected(_on_locale_changed):
 		LocalizationManager.locale_changed.connect(_on_locale_changed)
 	_on_locale_changed("")
@@ -623,6 +662,9 @@ func _add_btn(action: String, kind: String, lbl: String, col: Color, sz: Vector2
 	b.is_contextual = contextual
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.set_anchors_preset(preset)
+	b.default_offset = offset
+	b.default_size = sz
+	b.btn_scale = 1.0
 	b.offset_left = offset.x
 	b.offset_top = offset.y
 	b.offset_right = offset.x + sz.x
@@ -664,6 +706,8 @@ func _is_holding_object() -> bool:
 
 
 func _should_be_visible() -> bool:
+	if _edit_mode:
+		return true
 	if _preview_force_visible:
 		return true
 	if not PostProcessManager:
@@ -896,7 +940,7 @@ func _process(delta: float) -> void :
 		pi -= 1
 
 	_update_visibility()
-	if not visible or _preview_force_visible:
+	if not visible or _preview_force_visible or _edit_mode:
 		return
 
 	# Smooth joystick fade in/out
@@ -918,6 +962,9 @@ func _process(delta: float) -> void :
 
 
 func _input(event: InputEvent) -> void :
+	if _edit_mode:
+		_handle_edit_input(event)
+		return
 	if _preview_force_visible:
 		return
 
@@ -1086,3 +1133,392 @@ func _apply_joystick_actions(v: Vector2) -> void :
 	_set_action("left",  ax < 0.0, absf(ax))
 	_set_action("down",  ay > 0.0, absf(ay))
 	_set_action("up",    ay < 0.0, absf(ay))
+
+
+# ==============================================================================
+# TOUCH LAYOUT EDITOR (v1.1.0) — Drag to Move, Resize per Button, Global Opacity
+# ==============================================================================
+
+func _apply_button_scale(b: TacticalMedallion, sc: float) -> void :
+	sc = clampf(sc, 0.60, 1.60)
+	var old_center := Vector2((b.offset_left + b.offset_right) * 0.5, (b.offset_top + b.offset_bottom) * 0.5)
+	b.btn_scale = sc
+	var new_sz := b.default_size * sc
+	b.offset_left = old_center.x - new_sz.x * 0.5
+	b.offset_top = old_center.y - new_sz.y * 0.5
+	b.offset_right = old_center.x + new_sz.x * 0.5
+	b.offset_bottom = old_center.y + new_sz.y * 0.5
+	_clamp_button_to_viewport(b)
+	b.queue_redraw()
+
+
+func _clamp_button_to_viewport(b: TacticalMedallion) -> void :
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var vs := vp.get_visible_rect().size
+	if vs.x <= 10.0 or vs.y <= 10.0:
+		return
+	var gr := b.get_global_rect()
+	var dx := 0.0
+	var dy := 0.0
+	if gr.position.x < 8.0:
+		dx = 8.0 - gr.position.x
+	elif gr.end.x > vs.x - 8.0:
+		dx = (vs.x - 8.0) - gr.end.x
+	if gr.position.y < 8.0:
+		dy = 8.0 - gr.position.y
+	elif gr.end.y > vs.y - 8.0:
+		dy = (vs.y - 8.0) - gr.end.y
+	if dx != 0.0 or dy != 0.0:
+		b.offset_left += dx
+		b.offset_right += dx
+		b.offset_top += dy
+		b.offset_bottom += dy
+
+
+func _apply_hud_opacity() -> void :
+	if _root_ctrl:
+		_root_ctrl.modulate = Color(1.0, 1.0, 1.0, clampf(_hud_opacity, 0.30, 1.0))
+
+
+func _save_touch_layout() -> void :
+	var cfg := ConfigFile.new()
+	cfg.set_value("global", "opacity", _hud_opacity)
+	for b in _buttons:
+		cfg.set_value("buttons", b.icon_kind + "_ox", b.offset_left)
+		cfg.set_value("buttons", b.icon_kind + "_oy", b.offset_top)
+		cfg.set_value("buttons", b.icon_kind + "_scale", b.btn_scale)
+	cfg.save(TOUCH_LAYOUT_PATH)
+
+
+func _load_touch_layout() -> void :
+	var cfg := ConfigFile.new()
+	if cfg.load(TOUCH_LAYOUT_PATH) != OK:
+		_hud_opacity = 1.0
+		_apply_hud_opacity()
+		return
+	_hud_opacity = clampf(float(cfg.get_value("global", "opacity", 1.0)), 0.30, 1.0)
+	_apply_hud_opacity()
+	for b in _buttons:
+		var sc: float = clampf(float(cfg.get_value("buttons", b.icon_kind + "_scale", 1.0)), 0.60, 1.60)
+		var ox: float = float(cfg.get_value("buttons", b.icon_kind + "_ox", b.default_offset.x))
+		var oy: float = float(cfg.get_value("buttons", b.icon_kind + "_oy", b.default_offset.y))
+		var sz := b.default_size * sc
+		b.btn_scale = sc
+		b.offset_left = ox
+		b.offset_top = oy
+		b.offset_right = ox + sz.x
+		b.offset_bottom = oy + sz.y
+		b.queue_redraw()
+
+
+func _reset_touch_layout_defaults() -> void :
+	_hud_opacity = 1.0
+	_apply_hud_opacity()
+	for b in _buttons:
+		b.btn_scale = 1.0
+		b.offset_left = b.default_offset.x
+		b.offset_top = b.default_offset.y
+		b.offset_right = b.default_offset.x + b.default_size.x
+		b.offset_bottom = b.default_offset.y + b.default_size.y
+		b.queue_redraw()
+	if _edit_opa_slider:
+		_edit_opa_slider.set_value_no_signal(100.0)
+		_update_editor_labels()
+	if _edit_selected_btn and _edit_size_slider:
+		_edit_size_slider.set_value_no_signal(100.0)
+		_update_editor_labels()
+
+
+func open_layout_editor(on_closed: Callable = Callable()) -> void :
+	_edit_closed_cb = on_closed
+	_edit_mode = true
+	layer = 130
+	_release_all_touches()
+	_ensure_editor_ui()
+	_edit_bg.visible = true
+	_edit_panel.visible = true
+	visible = true
+	for b in _buttons:
+		b.visible = true
+		b.fade_alpha = 1.0
+		b.is_down = false
+		b.is_selected_edit = false
+		b.queue_redraw()
+	_select_edit_button(_btn_jump if _btn_jump else (_buttons[0] if not _buttons.is_empty() else null))
+	if _edit_opa_slider:
+		_edit_opa_slider.set_value_no_signal(round(_hud_opacity * 100.0))
+	_update_editor_labels()
+
+
+func close_layout_editor(save_changes: bool = true) -> void :
+	if not _edit_mode:
+		return
+	if save_changes:
+		_save_touch_layout()
+	else:
+		_load_touch_layout()
+	_edit_mode = false
+	_edit_drag_btn = null
+	_edit_drag_touch_id = -1
+	for b in _buttons:
+		b.is_selected_edit = false
+		b.queue_redraw()
+	if _edit_bg:
+		_edit_bg.visible = false
+	if _edit_panel:
+		_edit_panel.visible = false
+	layer = 50
+	_update_visibility()
+	if _edit_closed_cb.is_valid():
+		var cb := _edit_closed_cb
+		_edit_closed_cb = Callable()
+		cb.call()
+
+
+func _select_edit_button(b: TacticalMedallion) -> void :
+	for btn in _buttons:
+		btn.is_selected_edit = (btn == b)
+		btn.queue_redraw()
+	_edit_selected_btn = b
+	if _edit_size_slider and b:
+		_edit_size_slider.set_value_no_signal(round(b.btn_scale * 100.0))
+	_update_editor_labels()
+
+
+func _get_button_display_name(b: TacticalMedallion) -> String:
+	if b == null:
+		return "-"
+	if b.icon_kind == "pause":
+		return LocalizationManager.tr_ui("BTN_PAUSE") if LocalizationManager else "PAUSE"
+	if b.label_short != "":
+		return b.label_short
+	return b.icon_kind.to_upper()
+
+
+func _update_editor_labels() -> void :
+	if not _edit_panel:
+		return
+	var tr_fn := func(k: String) -> String:
+		return LocalizationManager.tr_ui(k) if LocalizationManager else k
+	if _edit_title_lbl:
+		_edit_title_lbl.text = tr_fn.call("TOUCH_ED_TITLE")
+	if _edit_hint_lbl:
+		_edit_hint_lbl.text = tr_fn.call("TOUCH_ED_HINT")
+	if _edit_sel_lbl:
+		_edit_sel_lbl.text = "[ %s ]" % _get_button_display_name(_edit_selected_btn)
+	if _edit_size_lbl and _edit_size_slider:
+		_edit_size_lbl.text = "%s: %d%%" % [tr_fn.call("TOUCH_ED_SIZE"), int(round(_edit_size_slider.value))]
+	if _edit_opa_lbl and _edit_opa_slider:
+		_edit_opa_lbl.text = "%s: %d%%" % [tr_fn.call("TOUCH_ED_OPACITY"), int(round(_edit_opa_slider.value))]
+	if _edit_reset_btn:
+		_edit_reset_btn.text = tr_fn.call("TOUCH_ED_RESET")
+	if _edit_save_btn:
+		_edit_save_btn.text = tr_fn.call("TOUCH_ED_SAVE")
+
+
+func _ensure_editor_ui() -> void :
+	if _edit_panel != null:
+		return
+	_edit_bg = ColorRect.new()
+	_edit_bg.name = "TouchEditorBg"
+	_edit_bg.color = Color(0.03, 0.04, 0.06, 0.72)
+	_edit_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_edit_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_edit_bg)
+	move_child(_edit_bg, 0)
+
+	_edit_panel = PanelContainer.new()
+	_edit_panel.name = "TouchEditorToolbar"
+	_edit_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_edit_panel.offset_left = 180.0
+	_edit_panel.offset_right = -180.0
+	_edit_panel.offset_top = 14.0
+	_edit_panel.offset_bottom = 178.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.095, 0.115, 0.95)
+	sb.border_color = COL_AMBER
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	_edit_panel.add_theme_stylebox_override("panel", sb)
+	add_child(_edit_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	_edit_panel.add_child(vbox)
+
+	var top_row := HBoxContainer.new()
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_theme_constant_override("separation", 18)
+	vbox.add_child(top_row)
+
+	_edit_title_lbl = Label.new()
+	if PIXEL_FONT:
+		_edit_title_lbl.add_theme_font_override("font", PIXEL_FONT)
+	_edit_title_lbl.add_theme_font_size_override("font_size", 20)
+	_edit_title_lbl.add_theme_color_override("font_color", COL_AMBER)
+	top_row.add_child(_edit_title_lbl)
+
+	_edit_sel_lbl = Label.new()
+	if PIXEL_FONT:
+		_edit_sel_lbl.add_theme_font_override("font", PIXEL_FONT)
+	_edit_sel_lbl.add_theme_font_size_override("font_size", 18)
+	_edit_sel_lbl.add_theme_color_override("font_color", COL_CYAN)
+	top_row.add_child(_edit_sel_lbl)
+
+	_edit_hint_lbl = Label.new()
+	_edit_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if PIXEL_FONT:
+		_edit_hint_lbl.add_theme_font_override("font", PIXEL_FONT)
+	_edit_hint_lbl.add_theme_font_size_override("font_size", 13)
+	_edit_hint_lbl.add_theme_color_override("font_color", Color(0.82, 0.85, 0.90, 0.9))
+	vbox.add_child(_edit_hint_lbl)
+
+	var sliders_row := HBoxContainer.new()
+	sliders_row.add_theme_constant_override("separation", 24)
+	vbox.add_child(sliders_row)
+
+	# Size slider
+	var sz_box := HBoxContainer.new()
+	sz_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sz_box.add_theme_constant_override("separation", 10)
+	_edit_size_lbl = Label.new()
+	if PIXEL_FONT:
+		_edit_size_lbl.add_theme_font_override("font", PIXEL_FONT)
+	_edit_size_lbl.add_theme_font_size_override("font_size", 14)
+	_edit_size_lbl.custom_minimum_size = Vector2(140, 0)
+	sz_box.add_child(_edit_size_lbl)
+	_edit_size_slider = HSlider.new()
+	_edit_size_slider.min_value = 60.0
+	_edit_size_slider.max_value = 160.0
+	_edit_size_slider.step = 5.0
+	_edit_size_slider.value = 100.0
+	_edit_size_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_edit_size_slider.custom_minimum_size = Vector2(140, 32)
+	_edit_size_slider.value_changed.connect(func(v: float):
+		if _edit_selected_btn:
+			_apply_button_scale(_edit_selected_btn, v / 100.0)
+		_update_editor_labels())
+	sz_box.add_child(_edit_size_slider)
+	sliders_row.add_child(sz_box)
+
+	# Opacity slider
+	var op_box := HBoxContainer.new()
+	op_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	op_box.add_theme_constant_override("separation", 10)
+	_edit_opa_lbl = Label.new()
+	if PIXEL_FONT:
+		_edit_opa_lbl.add_theme_font_override("font", PIXEL_FONT)
+	_edit_opa_lbl.add_theme_font_size_override("font_size", 14)
+	_edit_opa_lbl.custom_minimum_size = Vector2(150, 0)
+	op_box.add_child(_edit_opa_lbl)
+	_edit_opa_slider = HSlider.new()
+	_edit_opa_slider.min_value = 30.0
+	_edit_opa_slider.max_value = 100.0
+	_edit_opa_slider.step = 5.0
+	_edit_opa_slider.value = 100.0
+	_edit_opa_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_edit_opa_slider.custom_minimum_size = Vector2(140, 32)
+	_edit_opa_slider.value_changed.connect(func(v: float):
+		_hud_opacity = clampf(v / 100.0, 0.30, 1.0)
+		_apply_hud_opacity()
+		_update_editor_labels())
+	op_box.add_child(_edit_opa_slider)
+	sliders_row.add_child(op_box)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 20)
+	vbox.add_child(btn_row)
+
+	_edit_reset_btn = Button.new()
+	_edit_reset_btn.custom_minimum_size = Vector2(190, 40)
+	if PIXEL_FONT:
+		_edit_reset_btn.add_theme_font_override("font", PIXEL_FONT)
+	_edit_reset_btn.add_theme_font_size_override("font_size", 15)
+	_edit_reset_btn.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35, 1.0))
+	_edit_reset_btn.pressed.connect(_reset_touch_layout_defaults)
+	btn_row.add_child(_edit_reset_btn)
+
+	_edit_save_btn = Button.new()
+	_edit_save_btn.custom_minimum_size = Vector2(220, 40)
+	if PIXEL_FONT:
+		_edit_save_btn.add_theme_font_override("font", PIXEL_FONT)
+	_edit_save_btn.add_theme_font_size_override("font_size", 15)
+	_edit_save_btn.add_theme_color_override("font_color", COL_CRT_GREEN)
+	_edit_save_btn.pressed.connect(func(): close_layout_editor(true))
+	btn_row.add_child(_edit_save_btn)
+
+
+func _handle_edit_input(event: InputEvent) -> void :
+	if event.is_action_pressed("esc") or event.is_action_pressed("ui_cancel"):
+		close_layout_editor(true)
+		get_viewport().set_input_as_handled()
+		return
+	var panel_rect: Rect2 = _edit_panel.get_global_rect() if _edit_panel else Rect2()
+	if event is InputEventScreenTouch:
+		var ev := event as InputEventScreenTouch
+		if ev.pressed:
+			if panel_rect.has_point(ev.position):
+				return
+			for i in range(_buttons.size() - 1, -1, -1):
+				var b := _buttons[i]
+				if b.get_global_rect().grow(10.0).has_point(ev.position):
+					_select_edit_button(b)
+					_edit_drag_btn = b
+					_edit_drag_touch_id = ev.index
+					_edit_drag_last_pos = ev.position
+					get_viewport().set_input_as_handled()
+					return
+		else:
+			if ev.index == _edit_drag_touch_id:
+				_edit_drag_btn = null
+				_edit_drag_touch_id = -1
+				get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var ev := event as InputEventScreenDrag
+		if _edit_drag_btn != null and ev.index == _edit_drag_touch_id:
+			var d := ev.position - _edit_drag_last_pos
+			_edit_drag_last_pos = ev.position
+			_edit_drag_btn.offset_left += d.x
+			_edit_drag_btn.offset_right += d.x
+			_edit_drag_btn.offset_top += d.y
+			_edit_drag_btn.offset_bottom += d.y
+			_clamp_button_to_viewport(_edit_drag_btn)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		var ev := event as InputEventMouseButton
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				if panel_rect.has_point(ev.position):
+					return
+				for i in range(_buttons.size() - 1, -1, -1):
+					var b := _buttons[i]
+					if b.get_global_rect().grow(10.0).has_point(ev.position):
+						_select_edit_button(b)
+						_edit_drag_btn = b
+						_edit_drag_touch_id = -99
+						_edit_drag_last_pos = ev.position
+						get_viewport().set_input_as_handled()
+						return
+			else:
+				if _edit_drag_touch_id == -99:
+					_edit_drag_btn = null
+					_edit_drag_touch_id = -1
+					get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion:
+		var ev := event as InputEventMouseMotion
+		if _edit_drag_btn != null and _edit_drag_touch_id == -99:
+			var d := ev.position - _edit_drag_last_pos
+			_edit_drag_last_pos = ev.position
+			_edit_drag_btn.offset_left += d.x
+			_edit_drag_btn.offset_right += d.x
+			_edit_drag_btn.offset_top += d.y
+			_edit_drag_btn.offset_bottom += d.y
+			_clamp_button_to_viewport(_edit_drag_btn)
+			get_viewport().set_input_as_handled()
