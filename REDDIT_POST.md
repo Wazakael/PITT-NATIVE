@@ -18,5 +18,6 @@ Hey everyone! I'm **Wazakael**, and I'm excited to share **P.I.T.T NATIVE v1.0.0
 ### Download & Source Code
 - **GitHub Repository & APK Release (v1.0.0)**: `https://github.com/Wazakael/PITT-NATIVE`
 - **APK SHA-256**: `11EA8B6D29437CF49E3A00E4890466CF85C0CA3B975F364AD0AECB7F0CB33D05`
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/11ea8b6d29437cf49e3a00e4890466cf85c0ca3b975f364ad0aecb7f0cb33d05
 
 Tested on Snapdragon 8 Elite Gen 5 (Adreno 840, 2688×1216 20:9, Android 16) — running buttery smooth at 120+ FPS with LSFG 3.1! Feedback and device reports on other Snapdragon / Mali / Exynos phones are super welcome!
