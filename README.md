@@ -157,8 +157,9 @@ scons platform=android arch=arm64 target=template_release swappy=yes use_volk=ye
 ## 👥 Contributors
 - **[@Wazakael](https://github.com/Wazakael)** — Creator & Lead Maintainer (Android ARM64 port, Zero-ADB LSFG 3.1 integration, Qualcomm SGSR v1/v2, retro touch controls, LAN co-op & launcher)
 
-## ❤️ Credits
+## ❤️ Credits & Transparency
 - **Android Port, Launcher, SGSR v1/v2 Shaders, Touch UI, LAN & Zero-ADB LSFG Integration**: **Wazakael**
+- **AI Development Assistance**: Developed with assistance from **Google Gemini** & **Antigravity** (Vulkan `volk.c` layer patch, SGSR shader porting, Android SAF launcher & GDScript optimizations)
 - **Original Game**: *Project P.I.T.T.* developers
 - **Vulkan Frame Generation Layer**: `lsfg-vk` / `lsfg-vk-android`
 - **Archive Extraction**: `7-Zip-JBinding-4Android`
