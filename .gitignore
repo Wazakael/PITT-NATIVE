@@ -1,0 +1,40 @@
+# Secrets & Signing Keys (NEVER COMMIT!)
+*.keystore
+*.jks
+export_presets.cfg
+
+# Copyrighted Game Data & Third-Party Binaries (NEVER COMMIT!)
+*.pck
+*.dll
+*.zip
+*.rar
+*.apk
+*.aab
+*.mp3
+*.wav
+*.ogg
+*.mp3str
+*.sample
+*.ctex
+*.scn
+*.glb
+*.gltf
+*.exr
+*.translation
+assets/
+scenes/*.tscn
+textures/
+translations/
+camera_feed/
+data/
+addons/
+
+# Godot / Android Build Artifacts
+.godot/
+.autoconverted/
+android/build/build/
+android/build/.gradle/
+android/build/libs/
+*.import
+*.uid
+gdre_export.log
