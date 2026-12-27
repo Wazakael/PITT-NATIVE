@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="pitt_native_icon.png" alt="P.I.T.T NATIVE Logo" width="160" />
+  <img src="launcher/pitt_native_icon.png" alt="P.I.T.T NATIVE Logo" width="160" />
 </p>
 
 <h1 align="center">P.I.T.T NATIVE</h1>
@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Platform-Android%20ARM64-3DDC84?logo=android&logoColor=white" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2%20Vulkan-478CBF?logo=godotengine&logoColor=white" />
   <img src="https://img.shields.io/badge/Frame%20Gen-LSFG%203.1%20(No%20ADB)-F7BA14" />
-  <img src="https://img.shields.io/badge/Version-1.0.0-blue" />
+  <img src="https://img.shields.io/badge/Version-1.1.0-blue" />
   <img src="https://img.shields.io/badge/Author-Wazakael-orange" />
   <a href="https://youtu.be/qTW1iAPc_xo"><img src="https://img.shields.io/badge/YouTube-Watch%20Trailer-FF0000?logo=youtube&logoColor=white" /></a>
 </p>
@@ -52,13 +52,17 @@
 - **Custom FPS Limit (`20–144 FPS`)**: Dial in your exact native base FPS for LSFG (e.g., `60 → 120 FPS` with `x2`, `40 → 120 FPS` with `x3`, `45 → 90 FPS` with `x2`).
 - **Low-End Friendly "Potato (CPU)" Mode**: Reduces physics tick rate (`30 Hz`) and increases mesh LOD aggressiveness for entry-level devices.
 - **True 20:9 / Edge-to-Edge Fullscreen**: Toggle **"Fill Screen"** live without restarting (`expand` vs `keep`).
-- **Custom Retro Touch Controls + Auto-Switch Gamepad**:
+- **Custom Retro Touch Controls + Layout Editor + Auto-Switch Gamepad**:
   - Styled to match the game's retro yellow/dark-grey industrial aesthetic.
+  - **NEW in v1.1.0 — Full Touch Layout Editor**: Drag every button freely (edge-clamped), resize each button individually (`60%–160%`), adjust global HUD opacity (`30%–100%`), reset or save (`touch_layout.cfg`).
   - Left virtual stick + right-half camera look, tap to grab, double-tap to throw, hold-and-drag Sprint, contextual `ROT` / `RESET` / `DIST` (vertical drag distance) & unlock-gated buttons (`JUMP`, `SPRINT`, `DUCK`), plus a dedicated `X BACK` button inside the Upgrade Terminal.
   - Automatically hides when you press any USB-C / Bluetooth gamepad button and reappears when you touch the screen.
+- **NEW in v1.1.0 — 1-Click Quick Graphics Profiles & Bug Report Exporter**:
+  - Instant presets (*Potato Low-End CPU*, *Battery Saver 60 FPS*, *Balanced SGSR v2*, *Ultra 120 FPS SGSR v2 + LSFG*) + 1-click **Export Bug Report** (copies full device/Vulkan/LSFG diagnostics to clipboard).
+- **NEW in v1.1.0 — Automatic GitHub Update Checker**: Discreet non-blocking banner on the Main Menu when a new release is available.
 - **Interactive Performance HUD**: Shows real-time **FPS** (with native + generated breakdown for LSFG), **CPU temp / thermal load**, and **Battery % & °C**. Drag anywhere on screen (edge-clamped) and short-tap to toggle **Inline ↔ Compact** layout.
-- **Local Wi-Fi (LAN) Multiplayer**: Play co-op on the same Wi-Fi network without Steamworks.
-- **Full 10-Language Support**: English, Français, Español, Deutsch, Português (BR), Polski, Русский, 中文, 日本語, 한국어.
+- **Local Wi-Fi (LAN) Multiplayer with UDP Auto-Discovery**: Play co-op on the same Wi-Fi network without Steamworks — lobbies appear automatically with 1-tap join.
+- **Full 100% 10-Language Support**: English, Français, Español, Deutsch, Português (BR), Polski, Русский, 中文, 日本語, 한국어 across launcher, all custom settings, touch editor, LAN menu, and game translations.
 
 ### 📱 Requirements
 - **Android 10+** (ARM64 / `arm64-v8a` only)
@@ -67,7 +71,7 @@
 - *(Optional)* A legal Steam copy of **Lossless Scaling** (`Lossless.dll`) for LSFG 3.1 Frame Generation
 
 ### 🚀 Installation Guide
-1. Download **`PITT_NATIVE_v1.0.0.apk`** from the [Releases](../../releases) tab and install it.
+1. Download **`PITT_NATIVE_v1.1.0.apk`** from the [Releases](../../releases) tab and install it.
    > *Note: Google Play Protect may ask to scan the APK since it is sideloaded outside the Play Store. You can verify the SHA-256 checksum in the Release notes.*
 2. Compress your Steam `Project P.I.T.T` folder (containing `projectpitt.pck`) into a `.zip` or `.rar` archive and copy it to your phone.
 3. Launch **P.I.T.T NATIVE**, pick your language, and tap **"Load Game Data (.zip / .rar)"**.
@@ -94,15 +98,18 @@
 - **Limite de FPS personnalisée (`20 – 144 FPS`)** : réglez exactement vos FPS natifs de base avant multiplication LSFG (ex. `60 → 120 FPS` en `x2`, `40 → 120 FPS` en `x3`).
 - **Mode « Potato (CPU) »** : optimisé pour les téléphones d'entrée de gamme (`30 Hz` physique + LOD agressif).
 - **Plein écran 20:9 / Edge-to-Edge** : option **« Remplir l'écran »** appliquée en direct sans redémarrage.
-- **Contrôles tactiles rétro + Manette (bascule automatique)** :
+- **Contrôles tactiles rétro + Éditeur tactile + Manette (bascule automatique)** :
+  - **NOUVEAU en v1.1.0 — Éditeur de disposition tactile** : déplace chaque bouton librement au doigt, redimensionne individuellement (`60 % – 160 %`), règle l'opacité globale (`30 % – 100 %`), réinitialise ou sauvegarde (`touch_layout.cfg`).
   - Interface jaune/gris industriel fidèle au jeu, caméra sur la moitié droite, tap = prendre, double-tap = lancer, sprint maintenu + rotation caméra, boutons contextuels (`ROT`, `RESET`, `DIST`) et boutons débloqués au fil de la progression (`SAUT`, `SPRINT`, `BAS`), + bouton `X RETOUR` dans le terminal d'amélioration.
   - Disparaît automatiquement dès qu'on appuie sur une manette USB-C / Bluetooth et réapparaît au toucher.
+- **NOUVEAU en v1.1.0 — Profils rapides en 1 clic, Export de rapport de bug & Vérificateur de mise à jour** :
+  - Profils instantanés (*Potato*, *Batterie 60 FPS*, *Équilibré SGSR v2*, *Ultra 120 FPS SGSR v2 + LSFG*), export diagnostic en 1 clic dans le presse-papiers, et bandeau discret de mise à jour GitHub sur le menu principal.
 - **HUD de performance interactif** : FPS en direct (natifs + générés LSFG), température CPU et batterie (`%` + `°C`). Déplaçable librement au doigt (bloqué sur les bords) et appui court pour basculer **En ligne ↔ Compact**.
-- **Multijoueur local Wi-Fi (LAN)** : jouez en coop sur le même réseau Wi-Fi sans Steamworks.
-- **10 langues intégrales** : Français, English, Español, Deutsch, Português, Polski, Русский, 中文, 日本語, 한국어.
+- **Multijoueur local Wi-Fi (LAN) avec découverte UDP automatique** : jouez en coop sur le même réseau Wi-Fi sans Steamworks.
+- **10 langues 100 % intégrales** : Français, English, Español, Deutsch, Português, Polski, Русский, 中文, 日本語, 한국어 (lanceur, tous les paramètres, éditeur tactile, LAN et jeu).
 
 ### 🚀 Installation
-1. Téléchargez et installez **`PITT_NATIVE_v1.0.0.apk`** depuis l'onglet [Releases](../../releases).
+1. Téléchargez et installez **`PITT_NATIVE_v1.1.0.apk`** depuis l'onglet [Releases](../../releases).
 2. Compressez votre dossier Steam `Project P.I.T.T` (contenant `projectpitt.pck`) en `.zip` ou `.rar` et copiez-le sur votre téléphone.
 3. Lancez **P.I.T.T NATIVE**, choisissez votre langue et appuyez sur **« Charger les données du jeu (.zip / .rar) »**.
 4. Une fois extrait, vous pouvez supprimer l'archive d'origine — les futures mises à jour conserveront vos données, sauvegardes, réglages et `Lossless.dll`.
@@ -127,12 +134,13 @@
 - **Límite de FPS personalizado (`20 – 144 FPS`)**: configura exactamente tus FPS base antes de multiplicar con LSFG (ej. `60 → 120 FPS` con `x2`, `40 → 120 FPS` con `x3`).
 - **Modo « Potato (CPU) »**: pensado para teléfonos de gama baja (`30 Hz` de física + LOD agresivo).
 - **Pantalla completa 20:9 / Edge-to-Edge**: opción **« Fill Screen »** en tiempo real sin reiniciar.
-- **Controles táctiles retro + Mando automático**: diseño industrial retro, cámara en la mitad derecha, toque = agarrar, doble toque = lanzar, botones contextuales y cambio automático entre mando USB-C/Bluetooth y pantalla táctil.
+- **Controles táctiles retro + Editor táctil + Mando automático**: mueve y redimensiona cada botón (`60%–160%`), ajusta la opacidad (`30%–100%`), diseño industrial retro, cámara en la mitad derecha, toque = agarrar, doble toque = lanzar, botones contextuales y cambio automático entre mando USB-C/Bluetooth y pantalla táctil.
+- **NUEVO en v1.1.0**: **Perfiles gráficos rápidos en 1 toque**, **Exportar informe de error** al portapapeles, **Aviso automático de actualizaciones de GitHub** y **100% traducido a los 10 idiomas**.
 - **HUD de rendimiento interactivo**: FPS en vivo (nativos + generados), temperatura de CPU y batería. Arrastrable con el dedo y toque corto para alternar **En línea ↔ Compacto**.
-- **Multijugador local Wi-Fi (LAN)** y soporte completo para **10 idiomas**.
+- **Multijugador local Wi-Fi (LAN) con detección UDP automática** y soporte completo para **10 idiomas**.
 
 ### 🚀 Instalación
-1. Descarga e instala **`PITT_NATIVE_v1.0.0.apk`** desde [Releases](../../releases).
+1. Descarga e instala **`PITT_NATIVE_v1.1.0.apk`** desde [Releases](../../releases).
 2. Comprime tu carpeta de Steam `Project P.I.T.T` (con `projectpitt.pck`) en `.zip` o `.rar` y pásala al teléfono.
 3. Abre **P.I.T.T NATIVE**, elige tu idioma y pulsa **« Cargar datos del juego (.zip / .rar) »**.
 4. *(Opcional — LSFG 3.1)* Copia tu `Lossless.dll` de Steam al teléfono → **Ajustes → PostProcess → Frame Generation (LSFG)** → **« Elegir archivo (.dll) »** → elige **`x2` / `x3` / `x4`** → **« Reiniciar ahora »**.
