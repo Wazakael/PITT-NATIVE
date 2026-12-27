@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="launcher/pitt_native_icon.png" alt="P.I.T.T NATIVE Logo" width="160" />
+  <img src="pitt_native_icon.png" alt="P.I.T.T NATIVE Logo" width="160" />
 </p>
 
 <h1 align="center">P.I.T.T NATIVE</h1>
