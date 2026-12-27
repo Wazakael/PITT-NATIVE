@@ -591,11 +591,12 @@ func apply_graphics_preset(preset_name: String):
 	else:
 		_toggle_shadows(true)
 
-	# Mode Potato: low-end CPU optimizations (30 Hz physics, aggressive mesh LOD, fewer physics steps)
+	# Mode Potato: low-end CPU optimizations (30 Hz physics solo, 60 Hz locked in Co-op LAN to prevent physics desync)
 	var vp_root := get_viewport()
+	var in_coop: bool = Net != null and Net.in_session()
 	if preset_name == "potato":
-		Engine.physics_ticks_per_second = 30
-		Engine.max_physics_steps_per_frame = 2
+		Engine.physics_ticks_per_second = 60 if in_coop else 30
+		Engine.max_physics_steps_per_frame = 4 if in_coop else 2
 		if vp_root:
 			vp_root.mesh_lod_threshold = 8.0
 	else:
