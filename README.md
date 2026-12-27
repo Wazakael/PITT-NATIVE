@@ -20,6 +20,12 @@
   <img src="https://img.shields.io/badge/Author-Wazakael-orange" />
 </p>
 
+## 📸 Screenshots
+
+| Gameplay & Retro Touch Controls + LSFG HUD | Settings (SGSR v1/v2, FSR, LSFG 3.1) |
+| :---: | :---: |
+| ![Touch Controls & Perf HUD](docs/screenshots/gameplay_touch_hud.jpg) | ![Settings Upscaling & LSFG](docs/screenshots/settings_upscaling_lsfg.jpg) |
+
 ---
 
 ## 🇬🇧 English
