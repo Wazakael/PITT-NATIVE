@@ -140,6 +140,15 @@ python misc/scripts/install_swappy_android.py
 scons platform=android arch=arm64 target=template_release swappy=yes use_volk=yes production=yes debug_symbols=no -j16
 ```
 
+## 💻 Tech Stack & Languages
+- **GDScript** — Android launcher, 10-language UI, retro touch controls, interactive performance HUD, SGSR v2 compositor, LAN multiplayer & Steamworks offline stubs
+- **Java (Android SDK / SAF)** — `GodotApp.java` native `.zip`/`.rar` (`7-Zip-JBinding`) & `Lossless.dll` SAF importer, hardware telemetry, high refresh rate & 1-click LSFG restart
+- **C / Vulkan (`volk.c`)** — Custom Godot `4.7.2-stable` Vulkan loader patch chaining `libVkLayer_LS_frame_generation.so` (`LSFG 3.1`) directly without ADB or Root + safe `waitIdle()` swapchain drain
+- **GLSL / Godot Shading Language** — Qualcomm Snapdragon GSR v1 (spatial) & GSR v2 (temporal 2-pass Vulkan compute shaders)
+
+## 👥 Contributors
+- **[@Wazakael](https://github.com/Wazakael)** — Creator & Lead Maintainer (Android ARM64 port, Zero-ADB LSFG 3.1 integration, Qualcomm SGSR v1/v2, retro touch controls, LAN co-op & launcher)
+
 ## ❤️ Credits
 - **Android Port, Launcher, SGSR v1/v2 Shaders, Touch UI, LAN & Zero-ADB LSFG Integration**: **Wazakael**
 - **Original Game**: *Project P.I.T.T.* developers
