@@ -1,0 +1,1397 @@
+extends CanvasLayer
+
+
+@onready var psx_toggle = $Background / MenuContainer / TabContainer / PostProcess / HBoxContainerPixelation / CheckBox
+@onready var graphics_preset_dropdown = $Background / MenuContainer / TabContainer / PostProcess / HBoxContainerDither / OptionButton
+@onready var brightness_slider = $Background / MenuContainer / TabContainer / PostProcess / HBoxContainerBrightness / HSlider
+@onready var brightness_label = $Background / MenuContainer / TabContainer / PostProcess / HBoxContainerBrightness / BrightnessValue
+@onready var fps_limit_dropdown = $Background / MenuContainer / TabContainer / Resolution / HBoxContainerRenderScale / OptionButton
+@onready var resolution_dropdown = $Background / MenuContainer / TabContainer / Resolution / HBoxContainerResolution / OptionButton
+@onready var window_mode_dropdown = $Background / MenuContainer / TabContainer / Resolution / HBoxContainerWindowMode / OptionButton
+@onready var fov_slider = $Background / MenuContainer / TabContainer / Resolution / HBoxContainerFOV / HBoxContainer / HSlider
+@onready var fov_label = $Background / MenuContainer / TabContainer / Resolution / HBoxContainerFOV / HBoxContainer / FOVValue
+@onready var ui_scale_dropdown = $Background / MenuContainer / TabContainer / PostProcess / HBoxContainerUIScale / OptionButton
+@onready var screen_shake_slider = $Background / MenuContainer / TabContainer / Accessibility / HBoxContainerScreenShake / HBoxContainer / HSlider
+@onready var screen_shake_label = $Background / MenuContainer / TabContainer / Accessibility / HBoxContainerScreenShake / HBoxContainer / ShakeValue
+@onready var dynamic_fov_toggle = $Background / MenuContainer / TabContainer / Accessibility / HBoxContainerDynamicFOV / CheckBox
+@onready var crouch_mode_dropdown = $Background / MenuContainer / TabContainer / Accessibility / HBoxContainerCrouchMode / OptionButton
+@onready var sprint_mode_dropdown = $Background / MenuContainer / TabContainer / Accessibility / HBoxContainerSprintMode / OptionButton
+@onready var auto_craft_toggle = $Background / MenuContainer / TabContainer / General / HBoxContainerAutoCraft / CheckBox
+@onready var autosave_dropdown = $Background / MenuContainer / TabContainer / General / HBoxContainerAutosave / OptionButton
+@onready var vsync_toggle = $Background / MenuContainer / TabContainer / General / HBoxContainerVSync / CheckBox
+@onready var auto_rack_toggle = $Background / MenuContainer / TabContainer / General / HBoxContainerAutoRack / CheckBox
+
+@export var hover_sound: AudioStream
+@export var click_sound: AudioStream
+var ui_audio_player: = AudioStreamPlayer.new()
+
+
+var available_resolutions = [
+	Vector2i(3840, 2160), 
+	Vector2i(3440, 1440), 
+	Vector2i(2560, 1600), 
+	Vector2i(2560, 1440), 
+	Vector2i(2560, 1080), 
+	Vector2i(1920, 1200), 
+	Vector2i(1920, 1080), 
+	Vector2i(1600, 900), 
+	Vector2i(1440, 900), 
+	Vector2i(1366, 768), 
+	Vector2i(1280, 800), 
+]
+
+enum WindowModes{
+	WINDOWED, 
+	FULLSCREEN, 
+	BORDERLESS_FULLSCREEN
+}
+
+
+var autosave_timer: Timer
+var autosave_delay: float = 0.5
+
+
+var psx_enabled: bool = true
+var fill_screen_toggle: CheckBox = null
+var render_scale_dropdown: OptionButton = null
+var render_scale_slider: HSlider = null
+var render_scale_value_label: Label = null
+var aa_dropdown: OptionButton = null
+var upscaling_dropdown: OptionButton = null
+var aniso_dropdown: OptionButton = null
+var retro_res_dropdown: OptionButton = null
+var lsfg_dropdown: OptionButton = null
+var lsfg_note_label: Label = null
+var _lsfg_dll_btn: Button = null
+var _lsfg_change_dll_btn: Button = null
+var _lsfg_restart_btn: Button = null
+var _lsfg_dll_polling: bool = false
+var _lsfg_dll_poll_accum: float = 0.0
+var perf_hud_toggle: CheckBox = null
+var _perf_hud_label: Label = null
+var touch_mode_dropdown: OptionButton = null
+var _language_dropdown: OptionButton = null
+var _fill_screen_label: Label = null
+var _render_scale_title_label: Label = null
+var _fps_custom_slider: HSlider = null
+var _fps_custom_label: Label = null
+var _fps_custom_row: Control = null
+
+const QUALITY_TIER_NAMES := [
+	"Ultra Qualité",
+	"Qualité",
+	"Équilibré",
+	"Performance",
+	"Ultra Performance"
+]
+const RETRO_RES_STEPS := [360.0, 540.0, 720.0, 0.0]
+
+var _aa_row: Control = null
+var _retro_res_row: Control = null
+var _tab_scrolls: Array[ScrollContainer] = []
+var _touch_scroll_id: int = -1
+var _touch_scroll_last_y: float = 0.0
+var _touch_scroll_active: ScrollContainer = null
+
+const UI_SCALE_STEPS: = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+
+func _ready():
+	add_child(ui_audio_player)
+	ui_audio_player.bus = "UI"
+	ui_audio_player.volume_db = -8
+
+
+	autosave_timer = Timer.new()
+	autosave_timer.one_shot = true
+	autosave_timer.timeout.connect(_on_autosave_timeout)
+	add_child(autosave_timer)
+
+	_setup_fill_screen_control()
+	setup_ui_controls()
+	update_ui_from_settings()
+	MenuManager.register_scaled_menu($Background)
+	MenuManager.register_scaled_rect($Background / MenuContainer / TabContainer)
+
+	ui_scale_dropdown.clear()
+	for s in UI_SCALE_STEPS:
+		ui_scale_dropdown.add_item("%d%%" % int(round(s * 100.0)))
+
+	var saved: float = MenuManager.settings.ui.menu_scale
+
+	for i in UI_SCALE_STEPS.size():
+		if is_equal_approx(UI_SCALE_STEPS[i], saved):
+			ui_scale_dropdown.select(i)
+
+	ui_scale_dropdown.item_selected.connect(_on_ui_scale_selected)
+	_setup_accessibility_controls()
+
+
+func setup_ui_controls():
+
+	psx_toggle.toggled.connect(_on_psx_toggled)
+
+
+	graphics_preset_dropdown.clear()
+	graphics_preset_dropdown.add_item("Potato (CPU)", 3)
+	graphics_preset_dropdown.add_item(tr("VISUALS_LOW"), 0)
+	graphics_preset_dropdown.add_item(tr("VISUALS_MEDIUM"), 1)
+	graphics_preset_dropdown.add_item(tr("VISUALS_HIGH"), 2)
+	graphics_preset_dropdown.item_selected.connect(_on_graphics_preset_selected)
+
+
+
+
+
+
+
+
+
+	fps_limit_dropdown.clear()
+	fps_limit_dropdown.add_item("30 FPS", 30)
+	fps_limit_dropdown.add_item("40 FPS", 40)
+	fps_limit_dropdown.add_item("45 FPS", 45)
+	fps_limit_dropdown.add_item("60 FPS", 60)
+	fps_limit_dropdown.add_item("72 FPS", 72)
+	fps_limit_dropdown.add_item("90 FPS", 90)
+	fps_limit_dropdown.add_item("120 FPS", 120)
+	fps_limit_dropdown.add_item(tr("VISUALS_UNLIMITED"), 0)
+	fps_limit_dropdown.add_item(LocalizationManager.tr_ui("Q_CUSTOM"), -1)
+	fps_limit_dropdown.item_selected.connect(_on_fps_limit_selected)
+	_setup_custom_fps_slider()
+
+
+	resolution_dropdown.clear()
+	for i in range(available_resolutions.size()):
+		var res = available_resolutions[i]
+		var ratio_text = get_aspect_ratio_text(res)
+		resolution_dropdown.add_item(str(res.x) + " x " + str(res.y) + " (" + ratio_text + ")")
+
+	resolution_dropdown.item_selected.connect(_on_resolution_selected)
+
+
+	window_mode_dropdown.clear()
+	window_mode_dropdown.add_item(tr("VISUALS_WINDOWED"))
+	window_mode_dropdown.add_item(tr("VISUALS_FULLSCREEN"))
+	window_mode_dropdown.add_item(tr("VISUALS_BORDERLESS_FULLSCREEN"))
+	window_mode_dropdown.item_selected.connect(_on_window_mode_selected)
+
+
+	fov_slider.min_value = 60.0
+	fov_slider.max_value = 120.0
+	fov_slider.step = 1.0
+	fov_slider.value_changed.connect(_on_fov_changed)
+
+
+	brightness_slider.min_value = 0.5
+	brightness_slider.max_value = 2.0
+	brightness_slider.step = 0.01
+	brightness_slider.value_changed.connect(_on_brightness_changed)
+
+
+	for dd in [graphics_preset_dropdown, fps_limit_dropdown, resolution_dropdown, window_mode_dropdown]:
+		dd.get_popup().popup_hide.connect(_on_dropdown_closed.bind(dd))
+
+
+func _setup_accessibility_controls():
+	var gp: Dictionary = MenuManager.settings.gameplay
+
+
+	screen_shake_slider.min_value = 0.0
+	screen_shake_slider.max_value = 100.0
+	screen_shake_slider.step = 5.0
+	screen_shake_slider.value = gp.screen_shake * 100.0
+	_update_shake_label()
+	screen_shake_slider.value_changed.connect(_on_screen_shake_changed)
+
+
+	dynamic_fov_toggle.button_pressed = gp.dynamic_fov
+
+	dynamic_fov_toggle.text = tr("VISUALS_ON") if gp.dynamic_fov else tr("VISUALS_OFF")
+	dynamic_fov_toggle.toggled.connect(_on_dynamic_fov_toggled)
+
+
+	for dd in [crouch_mode_dropdown, sprint_mode_dropdown]:
+		dd.clear()
+		dd.add_item(tr("VISUALS_MODE_HOLD"), 0)
+		dd.add_item(tr("VISUALS_MODE_TOGGLE"), 1)
+
+	crouch_mode_dropdown.select(1 if gp.crouch_toggle else 0)
+	sprint_mode_dropdown.select(1 if gp.sprint_toggle else 0)
+	crouch_mode_dropdown.item_selected.connect(_on_crouch_mode_selected)
+	sprint_mode_dropdown.item_selected.connect(_on_sprint_mode_selected)
+
+
+	auto_craft_toggle.button_pressed = gp.auto_craft
+
+	auto_craft_toggle.text = tr("VISUALS_ON") if gp.auto_craft else tr("VISUALS_OFF")
+	auto_craft_toggle.toggled.connect(_on_auto_craft_toggled)
+
+
+	auto_rack_toggle.button_pressed = gp.auto_rack
+
+	auto_rack_toggle.text = tr("VISUALS_ON") if gp.auto_rack else tr("VISUALS_OFF")
+	auto_rack_toggle.toggled.connect(_on_auto_rack_toggled)
+
+
+	autosave_dropdown.clear()
+	autosave_dropdown.add_item(tr("VISUALS_OFF"), 0)
+	autosave_dropdown.add_item(tr("VISUALS_EVERY_MINUTES") % 2, 120)
+	autosave_dropdown.add_item(tr("VISUALS_EVERY_MINUTES") % 5, 300)
+	autosave_dropdown.add_item(tr("VISUALS_EVERY_MINUTES") % 10, 600)
+	_select_autosave_dropdown(gp.autosave_enabled, int(gp.autosave_interval))
+	autosave_dropdown.item_selected.connect(_on_autosave_selected)
+
+
+	vsync_toggle.button_pressed = PostProcessManager.vsync_enabled
+
+	vsync_toggle.text = tr("VISUALS_ON") if PostProcessManager.vsync_enabled else tr("VISUALS_OFF")
+	vsync_toggle.toggled.connect(_on_vsync_toggled)
+
+	_setup_perf_hud_control()
+	if LocalizationManager and not LocalizationManager.locale_changed.is_connected(_on_locale_changed):
+		LocalizationManager.locale_changed.connect(_on_locale_changed)
+
+
+	for dd in [crouch_mode_dropdown, sprint_mode_dropdown, autosave_dropdown]:
+		dd.get_popup().popup_hide.connect(_on_dropdown_closed.bind(dd))
+
+
+func _update_shake_label():
+	screen_shake_label.text = "%d%%" % int(round(screen_shake_slider.value))
+
+
+func _on_screen_shake_changed(value: float):
+	MenuManager.settings.gameplay.screen_shake = value / 100.0
+	_update_shake_label()
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _on_dynamic_fov_toggled(pressed: bool):
+	MenuManager.settings.gameplay.dynamic_fov = pressed
+
+	dynamic_fov_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _on_crouch_mode_selected(index: int):
+	MenuManager.settings.gameplay.crouch_toggle = (index == 1)
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _on_sprint_mode_selected(index: int):
+	MenuManager.settings.gameplay.sprint_toggle = (index == 1)
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _on_auto_craft_toggled(pressed: bool):
+	MenuManager.settings.gameplay.auto_craft = pressed
+
+	auto_craft_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _on_auto_rack_toggled(pressed: bool):
+	MenuManager.settings.gameplay.auto_rack = pressed
+
+	auto_rack_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _select_autosave_dropdown(enabled: bool, interval: int):
+	if not enabled:
+		autosave_dropdown.select(0)
+		return
+
+	for i in range(autosave_dropdown.item_count):
+		if autosave_dropdown.get_item_id(i) == interval:
+			autosave_dropdown.select(i)
+			return
+
+	autosave_dropdown.select(2)
+
+
+func _on_autosave_selected(index: int):
+	var seconds = autosave_dropdown.get_item_id(index)
+
+	if seconds == 0:
+		MenuManager.settings.gameplay.autosave_enabled = false
+	else:
+		MenuManager.settings.gameplay.autosave_enabled = true
+		MenuManager.settings.gameplay.autosave_interval = float(seconds)
+
+	MenuManager.apply_gameplay_settings()
+	_play_ui_sound(click_sound)
+	MenuManager.save_settings()
+
+
+func _on_vsync_toggled(pressed: bool):
+	PostProcessManager.vsync_enabled = pressed
+	PostProcessManager.apply_vsync()
+	vsync_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _setup_perf_hud_control():
+	var gen_tab: VBoxContainer = $Background / MenuContainer / TabContainer / General
+	if not gen_tab:
+		return
+
+	var row := VBoxContainer.new()
+	row.name = "HBoxContainerPerfHUD"
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var lbl := Label.new()
+	lbl.text = LocalizationManager.tr_ui("PERF_HUD")
+	_perf_hud_label = lbl
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
+	if pixel_font:
+		lbl.add_theme_font_override("font", pixel_font)
+	lbl.add_theme_font_size_override("font_size", 42)
+	row.add_child(lbl)
+
+	perf_hud_toggle = CheckBox.new()
+	perf_hud_toggle.name = "CheckBox"
+	perf_hud_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	perf_hud_toggle.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if pixel_font:
+		perf_hud_toggle.add_theme_font_override("font", pixel_font)
+	perf_hud_toggle.add_theme_font_size_override("font_size", 32)
+	perf_hud_toggle.button_pressed = PostProcessManager.show_perf_hud
+	perf_hud_toggle.text = tr("VISUALS_ON") if PostProcessManager.show_perf_hud else tr("VISUALS_OFF")
+	perf_hud_toggle.toggled.connect(_on_perf_hud_toggled)
+	perf_hud_toggle.mouse_entered.connect(_on_mouse_entered)
+	row.add_child(perf_hud_toggle)
+
+	gen_tab.add_child(row)
+	var return_btn = gen_tab.get_node_or_null("Return")
+	if return_btn:
+		gen_tab.move_child(row, return_btn.get_index())
+
+	# Touch Controls Mode (Auto / ON / OFF)
+	touch_mode_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("TOUCH_CONTROLS"), 42)
+	_populate_touch_dropdown()
+	touch_mode_dropdown.item_selected.connect(_on_touch_mode_selected)
+
+	# Language selector (accessible directly in General settings too!)
+	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), 42)
+	for i in range(LocalizationManager.SUPPORTED_LOCALES.size()):
+		_language_dropdown.add_item(LocalizationManager.LOCALE_DISPLAY_NAMES[i], i)
+	var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
+	_language_dropdown.select(cur_loc_idx if cur_loc_idx >= 0 else 0)
+	_language_dropdown.item_selected.connect(_on_visuals_language_selected)
+
+
+func _populate_touch_dropdown() -> void :
+	if touch_mode_dropdown == null:
+		return
+	touch_mode_dropdown.clear()
+	touch_mode_dropdown.add_item(LocalizationManager.tr_ui("TOUCH_AUTO"), 0)
+	touch_mode_dropdown.add_item(tr("VISUALS_ON"), 1)
+	touch_mode_dropdown.add_item(tr("VISUALS_OFF"), 2)
+	touch_mode_dropdown.select(clampi(PostProcessManager.touch_controls_mode, 0, 2))
+
+
+func _on_visuals_language_selected(index: int) -> void :
+	if index >= 0 and index < LocalizationManager.SUPPORTED_LOCALES.size():
+		LocalizationManager.set_locale(LocalizationManager.SUPPORTED_LOCALES[index])
+		var upgrade_ui = get_tree().get_first_node_in_group("UpgradeUI")
+		if upgrade_ui and upgrade_ui.has_method("update_ui"):
+			upgrade_ui.update_ui()
+	_play_ui_sound(click_sound)
+
+
+func _on_locale_changed(_loc: String) -> void :
+	_retranslate_custom_ui()
+
+
+func _set_row_title(dd: OptionButton, title: String) -> void :
+	if dd and dd.get_parent() and dd.get_parent().get_child_count() > 0:
+		var lbl := dd.get_parent().get_child(0) as Label
+		if lbl:
+			lbl.text = title
+
+
+func _retranslate_custom_ui() -> void :
+	if _perf_hud_label:
+		_perf_hud_label.text = LocalizationManager.tr_ui("PERF_HUD")
+	if perf_hud_toggle:
+		perf_hud_toggle.text = tr("VISUALS_ON") if PostProcessManager.show_perf_hud else tr("VISUALS_OFF")
+	if _fill_screen_label:
+		_fill_screen_label.text = LocalizationManager.tr_ui("FILL_SCREEN")
+	if fill_screen_toggle:
+		fill_screen_toggle.text = tr("VISUALS_ON") if PostProcessManager.fill_screen else tr("VISUALS_OFF")
+	if _render_scale_title_label:
+		_render_scale_title_label.text = LocalizationManager.tr_ui("RENDER_SCALE")
+	_set_row_title(touch_mode_dropdown, LocalizationManager.tr_ui("TOUCH_CONTROLS"))
+	_populate_touch_dropdown()
+	_set_row_title(_language_dropdown, LocalizationManager.tr_ui("LANGUAGE"))
+	if _language_dropdown:
+		var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
+		if cur_loc_idx >= 0:
+			_language_dropdown.select(cur_loc_idx)
+	_set_row_title(aa_dropdown, LocalizationManager.tr_ui("ANTIALIASING"))
+	if aa_dropdown:
+		aa_dropdown.clear()
+		aa_dropdown.add_item(tr("VISUALS_OFF"), 0)
+		aa_dropdown.add_item(LocalizationManager.tr_ui("FXAA_FAST"), 1)
+		aa_dropdown.add_item("MSAA 2x", 2)
+		aa_dropdown.add_item(LocalizationManager.tr_ui("MSAA_4X_HEAVY"), 3)
+		aa_dropdown.select(clampi(PostProcessManager.aa_mode, 0, 3))
+	_set_row_title(retro_res_dropdown, LocalizationManager.tr_ui("RETRO_RES"))
+	if retro_res_dropdown:
+		retro_res_dropdown.clear()
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_360"), 0)
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_540"), 1)
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_720"), 2)
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_SCALE"), 3)
+		var r_idx := 2
+		for i in range(RETRO_RES_STEPS.size()):
+			if is_equal_approx(RETRO_RES_STEPS[i], PostProcessManager.retro_target_height):
+				r_idx = i
+				break
+		retro_res_dropdown.select(r_idx)
+	_set_row_title(upscaling_dropdown, LocalizationManager.tr_ui("UPSCALING"))
+	if upscaling_dropdown:
+		upscaling_dropdown.clear()
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_OFF"), 0)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR1"), 1)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR2"), 2)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR1"), 3)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR2"), 4)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_NEAREST"), 5)
+		upscaling_dropdown.select(clampi(PostProcessManager.upscaling_mode, 0, 5))
+	_set_row_title(render_scale_dropdown, LocalizationManager.tr_ui("UPSCALE_MODE"))
+	_populate_quality_dropdown()
+	_set_row_title(lsfg_dropdown, LocalizationManager.tr_ui("FRAME_GEN"))
+	if lsfg_dropdown:
+		lsfg_dropdown.clear()
+		lsfg_dropdown.add_item(tr("VISUALS_OFF"), 0)
+		lsfg_dropdown.add_item(LocalizationManager.tr_ui("FG_X2"), 2)
+		lsfg_dropdown.add_item(LocalizationManager.tr_ui("FG_X3"), 3)
+		lsfg_dropdown.add_item(LocalizationManager.tr_ui("FG_X4"), 4)
+		var l_idx := [0, 2, 3, 4].find(PostProcessManager.lsfg_multiplier)
+		lsfg_dropdown.select(l_idx if l_idx >= 0 else 0)
+	if lsfg_note_label:
+		lsfg_note_label.text = (LocalizationManager.tr_ui("FG_NOTE_ON") % PostProcessManager.lsfg_multiplier) if PostProcessManager.lsfg_multiplier >= 2 else LocalizationManager.tr_ui("FG_NOTE_OFF")
+	if _lsfg_dll_btn:
+		_lsfg_dll_btn.text = LocalizationManager.tr_ui("FG_CHOOSE_DLL")
+	if _lsfg_change_dll_btn:
+		_lsfg_change_dll_btn.text = LocalizationManager.tr_ui("FG_CHANGE_DLL")
+	if _lsfg_restart_btn:
+		_lsfg_restart_btn.text = LocalizationManager.tr_ui("FG_RESTART_BTN")
+	_refresh_lsfg_dll_ui()
+	_set_row_title(aniso_dropdown, LocalizationManager.tr_ui("ANISO"))
+	if aniso_dropdown:
+		aniso_dropdown.clear()
+		aniso_dropdown.add_item(tr("VISUALS_OFF"), 0)
+		aniso_dropdown.add_item("4x", 2)
+		aniso_dropdown.add_item("8x", 3)
+		aniso_dropdown.add_item("16x", 4)
+		var a_idx := [0, 2, 3, 4].find(PostProcessManager.anisotropic_level)
+		aniso_dropdown.select(a_idx if a_idx >= 0 else 3)
+
+
+func _on_touch_mode_selected(index: int):
+	PostProcessManager.touch_controls_mode = clampi(index, 0, 2)
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_perf_hud_toggled(pressed: bool):
+	PostProcessManager.show_perf_hud = pressed
+	PostProcessManager.apply_perf_hud()
+	if perf_hud_toggle:
+		perf_hud_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_dropdown_closed(dropdown: OptionButton):
+	if InputManager.using_gamepad and is_instance_valid(dropdown):
+		dropdown.grab_focus.call_deferred()
+
+
+func get_aspect_ratio_text(resolution: Vector2i) -> String:
+	var gcd_value: float = gcd(resolution.x, resolution.y)
+	var ratio_x = int(resolution.x / gcd_value)
+	var ratio_y = int(resolution.y / gcd_value)
+	return str(ratio_x) + ":" + str(ratio_y)
+
+
+func gcd(a: int, b: int) -> int:
+	while b != 0:
+		var temp = b
+		b = a % b
+		a = temp
+
+	return a
+
+
+func update_ui_from_settings():
+	if PostProcessManager:
+
+		psx_enabled = PostProcessManager.psx_enabled
+		psx_toggle.set_pressed_no_signal(psx_enabled)
+
+		if psx_enabled:
+			psx_toggle.text = tr("VISUALS_ON")
+		else:
+			psx_toggle.text = tr("VISUALS_OFF")
+
+
+		match PostProcessManager.current_preset:
+			"potato": graphics_preset_dropdown.selected = 0
+			"low": graphics_preset_dropdown.selected = 1
+			"medium": graphics_preset_dropdown.selected = 2
+			"high": graphics_preset_dropdown.selected = 3
+
+
+		for i in range(available_resolutions.size()):
+			if available_resolutions[i] == PostProcessManager.window_size:
+				resolution_dropdown.selected = i
+				break
+
+
+	var current_mode = DisplayServer.window_get_mode()
+
+	match current_mode:
+		DisplayServer.WINDOW_MODE_WINDOWED:
+			window_mode_dropdown.selected = WindowModes.WINDOWED
+
+		DisplayServer.WINDOW_MODE_FULLSCREEN:
+			window_mode_dropdown.selected = WindowModes.FULLSCREEN
+
+		DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+			window_mode_dropdown.selected = WindowModes.BORDERLESS_FULLSCREEN
+
+
+	fov_slider.set_value_no_signal(PostProcessManager.fov_value)
+	update_fov_label()
+
+
+	brightness_slider.set_value_no_signal(PostProcessManager.brightness)
+	update_brightness_label()
+
+
+	var limit = PostProcessManager.fps_limit_choice if PostProcessManager else Engine.max_fps
+	var found = false
+
+	for i in range(fps_limit_dropdown.item_count):
+		if fps_limit_dropdown.get_item_id(i) == limit:
+			fps_limit_dropdown.selected = i
+			found = true
+			break
+
+
+
+	if not found:
+		var target_id := -1 if limit > 0 else 0
+		for i in range(fps_limit_dropdown.item_count):
+			if fps_limit_dropdown.get_item_id(i) == target_id:
+				fps_limit_dropdown.selected = i
+				break
+	_sync_custom_fps_ui(limit)
+
+
+	if fill_screen_toggle and PostProcessManager:
+		fill_screen_toggle.set_pressed_no_signal(PostProcessManager.fill_screen)
+		fill_screen_toggle.text = tr("VISUALS_ON") if PostProcessManager.fill_screen else tr("VISUALS_OFF")
+
+	if render_scale_dropdown and PostProcessManager:
+		_populate_quality_dropdown()
+	if render_scale_slider and PostProcessManager:
+		render_scale_slider.set_value_no_signal(round(PostProcessManager.render_scale * 100.0))
+		_update_render_scale_label()
+
+	if aa_dropdown and PostProcessManager:
+		aa_dropdown.select(clampi(PostProcessManager.aa_mode, 0, 3))
+
+	if upscaling_dropdown and PostProcessManager:
+		upscaling_dropdown.select(clampi(PostProcessManager.upscaling_mode, 0, 5))
+
+	if aniso_dropdown and PostProcessManager:
+		var aniso_map := [0, 2, 3, 4]
+		var idx := aniso_map.find(PostProcessManager.anisotropic_level)
+		aniso_dropdown.select(idx if idx >= 0 else 3)
+
+	if retro_res_dropdown and PostProcessManager:
+		var r_idx := 1
+		for i in range(RETRO_RES_STEPS.size()):
+			if is_equal_approx(RETRO_RES_STEPS[i], PostProcessManager.retro_target_height):
+				r_idx = i
+				break
+		retro_res_dropdown.select(r_idx)
+
+	if lsfg_dropdown and PostProcessManager:
+		var mult_map := [0, 2, 3, 4]
+		var l_idx := mult_map.find(PostProcessManager.lsfg_multiplier)
+		lsfg_dropdown.select(l_idx if l_idx >= 0 else 0)
+	_refresh_lsfg_dll_ui()
+
+	_refresh_upscaler_option_visibility()
+
+
+func _make_option_row(parent_box: VBoxContainer, title_text: String, font_sz: int = 52) -> OptionButton:
+	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
+	var row := VBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var lbl := Label.new()
+	lbl.text = title_text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		lbl.add_theme_font_override("font", pixel_font)
+	lbl.add_theme_font_size_override("font_size", font_sz)
+	row.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	opt.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	opt.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		opt.add_theme_font_override("font", pixel_font)
+	opt.add_theme_font_size_override("font_size", 32)
+	opt.mouse_entered.connect(_on_mouse_entered)
+	opt.get_popup().popup_hide.connect(_on_dropdown_closed.bind(opt))
+	row.add_child(opt)
+
+	parent_box.add_child(row)
+	var return_btn = parent_box.get_node_or_null("Return")
+	if return_btn:
+		parent_box.move_child(row, return_btn.get_index())
+	return opt
+
+
+func _setup_fill_screen_control():
+	var res_tab: VBoxContainer = $Background / MenuContainer / TabContainer / Resolution
+	if not res_tab:
+		return
+
+	if OS.has_feature("android"):
+		var res_box = res_tab.get_node_or_null("HBoxContainerResolution")
+		var win_box = res_tab.get_node_or_null("HBoxContainerWindowMode")
+		if res_box:
+			res_box.visible = false
+		if win_box:
+			win_box.visible = false
+
+	var row: = VBoxContainer.new()
+	row.name = "HBoxContainerFillScreen"
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var lbl: = Label.new()
+	lbl.name = "FillScreenLabel"
+	lbl.text = LocalizationManager.tr_ui("FILL_SCREEN")
+	_fill_screen_label = lbl
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
+	if pixel_font:
+		lbl.add_theme_font_override("font", pixel_font)
+	lbl.add_theme_font_size_override("font_size", 56)
+	row.add_child(lbl)
+
+	fill_screen_toggle = CheckBox.new()
+	fill_screen_toggle.name = "CheckBox"
+	fill_screen_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	fill_screen_toggle.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if pixel_font:
+		fill_screen_toggle.add_theme_font_override("font", pixel_font)
+	fill_screen_toggle.add_theme_font_size_override("font_size", 32)
+	fill_screen_toggle.button_pressed = PostProcessManager.fill_screen
+	fill_screen_toggle.text = tr("VISUALS_ON") if PostProcessManager.fill_screen else tr("VISUALS_OFF")
+	fill_screen_toggle.toggled.connect(_on_fill_screen_toggled)
+	fill_screen_toggle.mouse_entered.connect(_on_mouse_entered)
+	row.add_child(fill_screen_toggle)
+
+	res_tab.add_child(row)
+	var return_btn = res_tab.get_node_or_null("Return")
+	if return_btn:
+		res_tab.move_child(row, return_btn.get_index())
+
+	# Antialiasing (FXAA fast / MSAA 2x / MSAA 4x) — hidden when FSR 2.2 or SGSR v2 is active
+	aa_dropdown = _make_option_row(res_tab, LocalizationManager.tr_ui("ANTIALIASING"), 52)
+	_aa_row = aa_dropdown.get_parent() as Control
+	aa_dropdown.add_item(tr("VISUALS_OFF"), 0)
+	aa_dropdown.add_item(LocalizationManager.tr_ui("FXAA_FAST"), 1)
+	aa_dropdown.add_item("MSAA 2x", 2)
+	aa_dropdown.add_item(LocalizationManager.tr_ui("MSAA_4X_HEAVY"), 3)
+	aa_dropdown.item_selected.connect(_on_aa_selected)
+
+	# PostProcess tab: wrap existing items + ALL upscaling controls in a clean ScrollContainer
+	var pp_tab: VBoxContainer = $Background / MenuContainer / TabContainer / PostProcess
+	if pp_tab:
+		var pp_scroll := ScrollContainer.new()
+		pp_scroll.name = "PostProcessScroll"
+		pp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pp_scroll.follow_focus = true
+		_tab_scrolls.append(pp_scroll)
+
+		var pp_content := VBoxContainer.new()
+		pp_content.name = "PostProcessContent"
+		pp_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pp_content.add_theme_constant_override("separation", 10)
+		pp_scroll.add_child(pp_content)
+
+		var pp_return := pp_tab.get_node_or_null("Return")
+		var existing_children: Array[Node] = []
+		for ch in pp_tab.get_children():
+			if ch != pp_return:
+				existing_children.append(ch)
+		for ch in existing_children:
+			ch.reparent(pp_content)
+
+		pp_tab.add_child(pp_scroll)
+		if pp_return:
+			pp_tab.move_child(pp_scroll, pp_return.get_index())
+
+		retro_res_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("RETRO_RES"), 40)
+		_retro_res_row = retro_res_dropdown.get_parent() as Control
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_360"), 0)
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_540"), 1)
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_720"), 2)
+		retro_res_dropdown.add_item(LocalizationManager.tr_ui("RETRO_SCALE"), 3)
+		retro_res_dropdown.item_selected.connect(_on_retro_res_selected)
+
+		# Unified Upscaling Block on ONE page:
+		# 1. Sharpness / Upscaling
+		upscaling_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("UPSCALING"), 42)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_OFF"), 0)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR1"), 1)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR2"), 2)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR1"), 3)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR2"), 4)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_NEAREST"), 5)
+		upscaling_dropdown.item_selected.connect(_on_upscaling_selected)
+
+		# 2. Upscaling Mode (Ultra Quality -> Ultra Performance + Custom)
+		render_scale_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("UPSCALE_MODE"), 42)
+		_populate_quality_dropdown()
+		render_scale_dropdown.item_selected.connect(_on_render_scale_selected)
+
+		# 3. Render Scale (interactive slider 33% -> 100%, auto-synced with Upscaling Mode)
+		var scale_row := VBoxContainer.new()
+		scale_row.name = "HBoxContainerRenderScaleSlider"
+		var scale_lbl := Label.new()
+		scale_lbl.text = LocalizationManager.tr_ui("RENDER_SCALE")
+		_render_scale_title_label = scale_lbl
+		scale_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if pixel_font:
+			scale_lbl.add_theme_font_override("font", pixel_font)
+		scale_lbl.add_theme_font_size_override("font_size", 40)
+		scale_row.add_child(scale_lbl)
+
+		var slider_hbox := HBoxContainer.new()
+		slider_hbox.add_theme_constant_override("separation", 16)
+		render_scale_slider = HSlider.new()
+		render_scale_slider.min_value = 33.0
+		render_scale_slider.max_value = 100.0
+		render_scale_slider.step = 1.0
+		render_scale_slider.custom_minimum_size = Vector2(0, 44)
+		render_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		render_scale_slider.value = round(PostProcessManager.render_scale * 100.0)
+		render_scale_slider.value_changed.connect(_on_render_scale_slider_changed)
+		slider_hbox.add_child(render_scale_slider)
+
+		render_scale_value_label = Label.new()
+		if pixel_font:
+			render_scale_value_label.add_theme_font_override("font", pixel_font)
+		render_scale_value_label.add_theme_font_size_override("font_size", 36)
+		render_scale_value_label.custom_minimum_size = Vector2(110, 0)
+		render_scale_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		slider_hbox.add_child(render_scale_value_label)
+		scale_row.add_child(slider_hbox)
+		pp_content.add_child(scale_row)
+		_update_render_scale_label()
+
+		# 4. Frame Generation (Standalone Lossless Scaling LSFG 3.1 — user-supplied Lossless.dll)
+		lsfg_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("FRAME_GEN"), 40)
+		lsfg_dropdown.add_item(tr("VISUALS_OFF"), 0)
+		lsfg_dropdown.add_item(LocalizationManager.tr_ui("FG_X2"), 2)
+		lsfg_dropdown.add_item(LocalizationManager.tr_ui("FG_X3"), 3)
+		lsfg_dropdown.add_item(LocalizationManager.tr_ui("FG_X4"), 4)
+		lsfg_dropdown.item_selected.connect(_on_lsfg_selected)
+
+		var lsfg_row := lsfg_dropdown.get_parent() as VBoxContainer
+		_lsfg_dll_btn = Button.new()
+		_lsfg_dll_btn.name = "ChooseLsfgDllButton"
+		_lsfg_dll_btn.text = LocalizationManager.tr_ui("FG_CHOOSE_DLL")
+		_lsfg_dll_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_lsfg_dll_btn.custom_minimum_size = Vector2(360, 56)
+		if pixel_font:
+			_lsfg_dll_btn.add_theme_font_override("font", pixel_font)
+		_lsfg_dll_btn.add_theme_font_size_override("font_size", 24)
+		_lsfg_dll_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2, 1.0))
+		_lsfg_dll_btn.pressed.connect(_on_choose_lsfg_dll_pressed)
+		_lsfg_dll_btn.mouse_entered.connect(_on_mouse_entered)
+		if lsfg_row:
+			lsfg_row.add_child(_lsfg_dll_btn)
+
+		_lsfg_change_dll_btn = Button.new()
+		_lsfg_change_dll_btn.name = "ChangeLsfgDllButton"
+		_lsfg_change_dll_btn.text = LocalizationManager.tr_ui("FG_CHANGE_DLL")
+		_lsfg_change_dll_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if pixel_font:
+			_lsfg_change_dll_btn.add_theme_font_override("font", pixel_font)
+		_lsfg_change_dll_btn.add_theme_font_size_override("font_size", 16)
+		_lsfg_change_dll_btn.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75, 0.85))
+		_lsfg_change_dll_btn.pressed.connect(_on_choose_lsfg_dll_pressed)
+		_lsfg_change_dll_btn.mouse_entered.connect(_on_mouse_entered)
+		if lsfg_row:
+			lsfg_row.add_child(_lsfg_change_dll_btn)
+
+		lsfg_note_label = Label.new()
+		lsfg_note_label.text = (LocalizationManager.tr_ui("FG_NOTE_ON") % PostProcessManager.lsfg_multiplier) if PostProcessManager.lsfg_multiplier >= 2 else LocalizationManager.tr_ui("FG_NOTE_OFF")
+		lsfg_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if pixel_font:
+			lsfg_note_label.add_theme_font_override("font", pixel_font)
+		lsfg_note_label.add_theme_font_size_override("font_size", 18)
+		lsfg_note_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28, 0.9))
+		lsfg_note_label.visible = PostProcessManager.lsfg_multiplier >= 2
+		pp_content.add_child(lsfg_note_label)
+
+		_lsfg_restart_btn = Button.new()
+		_lsfg_restart_btn.name = "RestartLsfgButton"
+		_lsfg_restart_btn.text = LocalizationManager.tr_ui("FG_RESTART_BTN")
+		_lsfg_restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_lsfg_restart_btn.custom_minimum_size = Vector2(320, 48)
+		if pixel_font:
+			_lsfg_restart_btn.add_theme_font_override("font", pixel_font)
+		_lsfg_restart_btn.add_theme_font_size_override("font_size", 20)
+		_lsfg_restart_btn.add_theme_color_override("font_color", Color(0.25, 0.95, 1.0, 1.0))
+		_lsfg_restart_btn.visible = false
+		_lsfg_restart_btn.pressed.connect(_on_lsfg_restart_pressed)
+		_lsfg_restart_btn.mouse_entered.connect(_on_mouse_entered)
+		pp_content.add_child(_lsfg_restart_btn)
+		_refresh_lsfg_dll_ui()
+
+		# 5. Anisotropic Filtering
+		aniso_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("ANISO"), 40)
+		aniso_dropdown.add_item(tr("VISUALS_OFF"), 0)
+		aniso_dropdown.add_item("4x", 2)
+		aniso_dropdown.add_item("8x", 3)
+		aniso_dropdown.add_item("16x", 4)
+		aniso_dropdown.item_selected.connect(_on_aniso_selected)
+
+	# Wrap General and Resolution tabs in ScrollContainers too for clean touch & gamepad scrolling
+	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / General, "GeneralScroll")
+	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / Resolution, "ResolutionScroll")
+
+
+func _wrap_tab_in_scroll(tab_vbox: VBoxContainer, scroll_name: String) -> void :
+	if tab_vbox == null or tab_vbox.get_node_or_null(scroll_name) != null:
+		return
+	var sc := ScrollContainer.new()
+	sc.name = scroll_name
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.follow_focus = true
+	var content := VBoxContainer.new()
+	content.name = scroll_name + "Content"
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 10)
+	sc.add_child(content)
+	var ret := tab_vbox.get_node_or_null("Return")
+	var items: Array[Node] = []
+	for ch in tab_vbox.get_children():
+		if ch != ret:
+			items.append(ch)
+	for ch in items:
+		ch.reparent(content)
+	tab_vbox.add_child(sc)
+	if ret:
+		tab_vbox.move_child(sc, ret.get_index())
+	_tab_scrolls.append(sc)
+
+
+func _get_active_scroll() -> ScrollContainer:
+	for sc in _tab_scrolls:
+		if is_instance_valid(sc) and sc.is_visible_in_tree():
+			return sc
+	return null
+
+
+func _process(delta: float) -> void :
+	if _lsfg_dll_polling:
+		_lsfg_dll_poll_accum += delta
+		if _lsfg_dll_poll_accum >= 0.25:
+			_lsfg_dll_poll_accum = 0.0
+			_poll_lsfg_dll_status()
+	if not visible or MenuManager.current_menu != self:
+		return
+	# Gamepad Right Stick vertical scroll (JOY_AXIS_RIGHT_Y)
+	var dev_id: int = InputManager.active_device if (InputManager and InputManager.active_device >= 0) else 0
+	var ry := Input.get_joy_axis(dev_id, JOY_AXIS_RIGHT_Y)
+	if absf(ry) > 0.20:
+		var sc := _get_active_scroll()
+		if sc:
+			sc.scroll_vertical = maxi(0, sc.scroll_vertical + int(round(ry * 920.0 * delta)))
+
+
+func _input(event: InputEvent) -> void :
+	if not visible or MenuManager.current_menu != self:
+		return
+	# Smooth finger drag vertical scrolling anywhere inside the active ScrollContainer
+	if event is InputEventScreenTouch:
+		var ev := event as InputEventScreenTouch
+		if ev.pressed:
+			var sc := _get_active_scroll()
+			if sc and sc.get_global_rect().has_point(ev.position):
+				_touch_scroll_id = ev.index
+				_touch_scroll_last_y = ev.position.y
+				_touch_scroll_active = sc
+		elif ev.index == _touch_scroll_id:
+			_touch_scroll_id = -1
+			_touch_scroll_active = null
+	elif event is InputEventScreenDrag:
+		var ev := event as InputEventScreenDrag
+		if ev.index == _touch_scroll_id and is_instance_valid(_touch_scroll_active):
+			var dy := ev.position.y - _touch_scroll_last_y
+			_touch_scroll_last_y = ev.position.y
+			if absf(dy) > 0.5:
+				_touch_scroll_active.scroll_vertical = maxi(0, _touch_scroll_active.scroll_vertical - int(round(dy * 1.15)))
+
+
+func _on_fill_screen_toggled(pressed: bool):
+	PostProcessManager.fill_screen = pressed
+	PostProcessManager.apply_fill_screen()
+	if fill_screen_toggle:
+		fill_screen_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _populate_quality_dropdown() -> void :
+	if render_scale_dropdown == null or not PostProcessManager:
+		return
+	var scales: Array = PostProcessManager.get_scales_for_upscaler(PostProcessManager.upscaling_mode)
+	var keys := ["Q_ULTRA_QUALITY", "Q_QUALITY", "Q_BALANCED", "Q_PERFORMANCE", "Q_ULTRA_PERF"]
+	render_scale_dropdown.clear()
+	for i in range(keys.size()):
+		var pct: int = int(round(float(scales[i]) * 100.0))
+		render_scale_dropdown.add_item("%s (%d%%)" % [LocalizationManager.tr_ui(keys[i]), pct], i)
+	render_scale_dropdown.add_item(LocalizationManager.tr_ui("Q_CUSTOM"), 5)
+	render_scale_dropdown.select(clampi(PostProcessManager.quality_preset_index, 0, 5))
+
+
+func _update_render_scale_label() -> void :
+	if render_scale_value_label and render_scale_slider:
+		render_scale_value_label.text = "%d%%" % int(round(render_scale_slider.value))
+
+
+func _on_render_scale_selected(index: int):
+	PostProcessManager.set_quality_preset(index)
+	if render_scale_slider:
+		render_scale_slider.set_value_no_signal(round(PostProcessManager.render_scale * 100.0))
+		_update_render_scale_label()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_render_scale_slider_changed(value: float):
+	PostProcessManager.quality_preset_index = 5 # Personnalisé
+	PostProcessManager.set_render_scale(value / 100.0)
+	if render_scale_dropdown:
+		render_scale_dropdown.select(5)
+	_update_render_scale_label()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_aa_selected(index: int):
+	PostProcessManager.aa_mode = clampi(index, 0, 3)
+	PostProcessManager.apply_quality_extras()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_retro_res_selected(index: int):
+	PostProcessManager.retro_target_height = RETRO_RES_STEPS[clampi(index, 0, RETRO_RES_STEPS.size() - 1)]
+	PostProcessManager.apply_render_scale()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_upscaling_selected(index: int):
+	PostProcessManager.upscaling_mode = clampi(index, 0, 5)
+	if PostProcessManager.upscaling_mode in [2, 3, 4]:
+		# Disable Retro PSX when SGSR v1, SGSR v2, or FSR 2.2 is selected
+		psx_enabled = false
+		if psx_toggle:
+			psx_toggle.set_pressed_no_signal(false)
+			psx_toggle.text = tr("VISUALS_OFF")
+	PostProcessManager.set_quality_preset(PostProcessManager.quality_preset_index)
+	_populate_quality_dropdown()
+	if render_scale_slider:
+		render_scale_slider.set_value_no_signal(round(PostProcessManager.render_scale * 100.0))
+		_update_render_scale_label()
+	_refresh_upscaler_option_visibility()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _has_lsfg_dll() -> bool:
+	if not OS.has_feature("android"):
+		return true
+	return FileAccess.file_exists("user://lsfg/Lossless.dll")
+
+
+func _refresh_lsfg_dll_ui() -> void :
+	var has_dll := _has_lsfg_dll()
+	if lsfg_dropdown:
+		lsfg_dropdown.visible = has_dll
+	if _lsfg_dll_btn:
+		_lsfg_dll_btn.visible = not has_dll
+	if _lsfg_change_dll_btn:
+		_lsfg_change_dll_btn.visible = has_dll and OS.has_feature("android")
+	if not has_dll and PostProcessManager and PostProcessManager.lsfg_multiplier >= 2:
+		PostProcessManager.set_lsfg_multiplier(0)
+
+
+func _on_choose_lsfg_dll_pressed() -> void :
+	_play_ui_sound(click_sound)
+	if not OS.has_feature("android"):
+		return
+	var st_path := "user://pitt_dll_status.txt"
+	if FileAccess.file_exists(st_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(st_path))
+	var f := FileAccess.open("user://pitt_zip_cmd.txt", FileAccess.WRITE)
+	if f:
+		f.store_string("PICK_DLL")
+		f.close()
+	_lsfg_dll_polling = true
+	_lsfg_dll_poll_accum = 0.0
+	if lsfg_note_label:
+		lsfg_note_label.visible = true
+		lsfg_note_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28, 0.95))
+		lsfg_note_label.text = LocalizationManager.tr_ui("FG_DLL_IMPORTING")
+
+
+func _poll_lsfg_dll_status() -> void :
+	var st_path := "user://pitt_dll_status.txt"
+	if not FileAccess.file_exists(st_path):
+		return
+	var state := ""
+	for line in FileAccess.get_file_as_string(st_path).split("\n"):
+		if line.begins_with("state="):
+			state = line.substr(6).strip_edges()
+			break
+	if state == "" or state == "PICKING" or state == "IMPORTING":
+		return
+	_lsfg_dll_polling = false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(st_path))
+	if state == "DONE":
+		_refresh_lsfg_dll_ui()
+		if lsfg_note_label:
+			lsfg_note_label.visible = true
+			lsfg_note_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.55, 0.95))
+			lsfg_note_label.text = LocalizationManager.tr_ui("FG_DLL_OK")
+	elif state == "CANCELLED":
+		if lsfg_note_label:
+			lsfg_note_label.visible = PostProcessManager.lsfg_multiplier >= 2
+			lsfg_note_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28, 0.9))
+			lsfg_note_label.text = (LocalizationManager.tr_ui("FG_NOTE_ON") % PostProcessManager.lsfg_multiplier) if PostProcessManager.lsfg_multiplier >= 2 else LocalizationManager.tr_ui("FG_NOTE_OFF")
+	else:
+		if lsfg_note_label:
+			lsfg_note_label.visible = true
+			lsfg_note_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35, 0.95))
+			lsfg_note_label.text = LocalizationManager.tr_ui("FG_DLL_INVALID")
+
+
+func _on_lsfg_restart_pressed() -> void :
+	_play_ui_sound(click_sound)
+	save_graphics_settings()
+	if OS.has_feature("android"):
+		var f := FileAccess.open("user://pitt_zip_cmd.txt", FileAccess.WRITE)
+		if f:
+			f.store_string("RESTART_APP")
+			f.close()
+
+
+func _on_lsfg_selected(index: int):
+	var mult := lsfg_dropdown.get_item_id(index)
+	PostProcessManager.set_lsfg_multiplier(mult)
+	if mult >= 2:
+		psx_enabled = false
+		if psx_toggle:
+			psx_toggle.set_pressed_no_signal(false)
+			psx_toggle.text = tr("VISUALS_OFF")
+	if lsfg_note_label:
+		lsfg_note_label.visible = true
+		lsfg_note_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28, 0.95))
+		lsfg_note_label.text = (LocalizationManager.tr_ui("FG_NOTE_ON") % mult) if mult >= 2 else LocalizationManager.tr_ui("FG_NOTE_OFF")
+	if _lsfg_restart_btn and OS.has_feature("android"):
+		_lsfg_restart_btn.visible = true
+	_sync_custom_fps_ui(PostProcessManager.fps_limit_choice)
+	_refresh_upscaler_option_visibility()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _refresh_upscaler_option_visibility() -> void :
+	if not PostProcessManager:
+		return
+	var mode: int = PostProcessManager.upscaling_mode
+	var lsfg_on: bool = PostProcessManager.lsfg_multiplier >= 2
+	var hide_retro: bool = (mode in [2, 3, 4]) or lsfg_on # FSR 2.2, SGSR v1, SGSR v2, LSFG
+	var hide_aa: bool = mode in [2, 4]                    # FSR 2.2, SGSR v2 (temporal AA built-in)
+
+	var retro_row := get_node_or_null("Background/MenuContainer/TabContainer/PostProcess/PostProcessScroll/PostProcessContent/HBoxContainerPixelation") as Control
+	if retro_row == null:
+		retro_row = get_node_or_null("Background/MenuContainer/TabContainer/PostProcess/HBoxContainerPixelation") as Control
+	if retro_row:
+		retro_row.visible = not hide_retro
+	if _retro_res_row:
+		_retro_res_row.visible = not hide_retro
+	if _aa_row:
+		_aa_row.visible = not hide_aa
+
+
+func _on_aniso_selected(index: int):
+	var level_id := aniso_dropdown.get_item_id(index)
+	PostProcessManager.anisotropic_level = clampi(level_id, 0, 4)
+	PostProcessManager.apply_quality_extras()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func update_fov_label():
+	if int(fov_slider.value) < 100:
+		fov_label.text = " " + str(int(fov_slider.value)) + "°"
+	else:
+		fov_label.text = str(int(fov_slider.value)) + "°"
+
+
+func update_brightness_label():
+	brightness_label.text = "%.2f" % brightness_slider.value
+
+
+func _on_psx_toggled(enabled: bool):
+	psx_enabled = enabled
+
+	PostProcessManager.apply_psx_toggle(enabled)
+
+	if enabled:
+		psx_toggle.text = tr("VISUALS_ON")
+	else:
+		psx_toggle.text = tr("VISUALS_OFF")
+
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_graphics_preset_selected(index: int):
+	var preset_name = ""
+
+	match index:
+		0: preset_name = "potato"
+		1: preset_name = "low"
+		2: preset_name = "medium"
+		3: preset_name = "high"
+
+	PostProcessManager.apply_graphics_preset(preset_name)
+
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _setup_custom_fps_slider() -> void :
+	if _fps_custom_row != null or fps_limit_dropdown == null:
+		return
+	var parent_box := fps_limit_dropdown.get_parent()
+	if parent_box == null:
+		return
+	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
+	var row := HBoxContainer.new()
+	row.name = "CustomFpsRow"
+	row.add_theme_constant_override("separation", 14)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	_fps_custom_slider = HSlider.new()
+	_fps_custom_slider.min_value = 20.0
+	_fps_custom_slider.max_value = 144.0
+	_fps_custom_slider.step = 1.0
+	_fps_custom_slider.custom_minimum_size = Vector2(280, 42)
+	_fps_custom_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fps_custom_slider.value = clampf(float(PostProcessManager.fps_limit_choice if PostProcessManager and PostProcessManager.fps_limit_choice > 0 else 60), 20.0, 144.0)
+	_fps_custom_slider.value_changed.connect(_on_custom_fps_slider_changed)
+	row.add_child(_fps_custom_slider)
+
+	_fps_custom_label = Label.new()
+	if pixel_font:
+		_fps_custom_label.add_theme_font_override("font", pixel_font)
+	_fps_custom_label.add_theme_font_size_override("font_size", 24)
+	_fps_custom_label.add_theme_color_override("font_color", Color(0.97, 0.78, 0.18, 1.0))
+	_fps_custom_label.custom_minimum_size = Vector2(210, 0)
+	_fps_custom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(_fps_custom_label)
+
+	parent_box.add_child(row)
+	_fps_custom_row = row
+	_sync_custom_fps_ui(PostProcessManager.fps_limit_choice if PostProcessManager else 60)
+
+
+func _sync_custom_fps_ui(limit: int) -> void :
+	if _fps_custom_slider == null or _fps_custom_label == null:
+		return
+	var mult: int = PostProcessManager.lsfg_multiplier if PostProcessManager else 0
+	if limit <= 0:
+		_fps_custom_label.text = tr("VISUALS_UNLIMITED")
+	else:
+		_fps_custom_slider.set_value_no_signal(clampf(float(limit), 20.0, 144.0))
+		if mult >= 2:
+			_fps_custom_label.text = "%d -> %d FPS" % [limit, limit * mult]
+		else:
+			_fps_custom_label.text = "%d FPS" % limit
+
+
+func _on_custom_fps_slider_changed(value: float) -> void :
+	var fps_value := int(round(value))
+	PostProcessManager.fps_limit_choice = fps_value
+	PostProcessManager.apply_fps_limit()
+	# Select matching preset or Custom (-1)
+	var matched := false
+	for i in range(fps_limit_dropdown.item_count):
+		if fps_limit_dropdown.get_item_id(i) == fps_value:
+			fps_limit_dropdown.select(i)
+			matched = true
+			break
+	if not matched:
+		for i in range(fps_limit_dropdown.item_count):
+			if fps_limit_dropdown.get_item_id(i) == -1:
+				fps_limit_dropdown.select(i)
+				break
+	_sync_custom_fps_ui(fps_value)
+	trigger_autosave()
+
+
+func _on_fps_limit_selected(index: int):
+	var fps_value = fps_limit_dropdown.get_item_id(index)
+	if fps_value == -1:
+		fps_value = int(round(_fps_custom_slider.value)) if _fps_custom_slider else 60
+	PostProcessManager.fps_limit_choice = fps_value
+	PostProcessManager.apply_fps_limit()
+	_sync_custom_fps_ui(fps_value)
+
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_fov_changed(value: float):
+	PostProcessManager.fov_value = value
+	update_fov_label()
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_resolution_selected(index: int):
+	var new_resolution = available_resolutions[index]
+
+
+	if PostProcessManager:
+		PostProcessManager.set_window_size(new_resolution)
+	else:
+		DisplayServer.window_set_size(new_resolution)
+
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_window_mode_selected(index: int):
+	match index:
+		WindowModes.WINDOWED:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+		WindowModes.FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+		WindowModes.BORDERLESS_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+
+func trigger_autosave():
+	autosave_timer.start(autosave_delay)
+
+
+func _on_autosave_timeout():
+	save_graphics_settings()
+
+
+func save_graphics_settings():
+	PostProcessManager.save_graphics_settings()
+	print("[VisualsMenu] Settings auto-saved")
+
+
+func _on_return_pressed():
+	_play_ui_sound(click_sound)
+	if autosave_timer.time_left > 0:
+		save_graphics_settings()
+
+	MenuManager.go_back()
+
+
+func _play_ui_sound(stream: AudioStream, pitch_variation: float = 0.05):
+	MenuManager.play_ui_sound(stream, pitch_variation)
+
+
+func _on_mouse_entered() -> void :
+	_play_ui_sound(hover_sound)
+
+
+func _unhandled_input(event: InputEvent) -> void :
+	if MenuManager.current_menu == self and (event.is_action_pressed("esc") or event.is_action_pressed("ui_cancel")):
+		_on_return_pressed()
+		get_viewport().set_input_as_handled()
+		return
+
+	if not InputManager.using_gamepad:
+		return
+
+	if event is InputEventJoypadButton and event.pressed:
+		var tabs: TabContainer = $Background / MenuContainer / TabContainer
+
+		match event.button_index:
+			JOY_BUTTON_LEFT_SHOULDER:
+				tabs.current_tab = wrapi(tabs.current_tab - 1, 0, tabs.get_tab_count())
+				MenuManager._grab_first_focus.call_deferred(tabs.get_current_tab_control())
+				get_viewport().set_input_as_handled()
+
+			JOY_BUTTON_RIGHT_SHOULDER:
+				tabs.current_tab = wrapi(tabs.current_tab + 1, 0, tabs.get_tab_count())
+				MenuManager._grab_first_focus.call_deferred(tabs.get_current_tab_control())
+				get_viewport().set_input_as_handled()
+
+
+func _exit_tree():
+	if autosave_timer and autosave_timer.time_left > 0:
+		save_graphics_settings()
+
+
+func _on_brightness_changed(value: float):
+	PostProcessManager.brightness = value
+	PostProcessManager.apply_brightness()
+
+	update_brightness_label()
+
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_ui_scale_selected(index: int) -> void :
+	_play_ui_sound(click_sound)
+	MenuManager.settings.ui.menu_scale = UI_SCALE_STEPS[index]
+	MenuManager.apply_menu_scales()
+	MenuManager.save_settings()

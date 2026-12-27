@@ -1,0 +1,827 @@
+/**************************************************************************/
+/*  GodotApp.java                                                         */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+package com.godot.game;
+
+import org.godotengine.godot.Godot;
+import org.godotengine.godot.GodotActivity;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HardwarePropertiesManager;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.DocumentsContract;
+import android.system.Os;
+import android.util.Log;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import net.sf.sevenzipjbinding.IInArchive;
+import net.sf.sevenzipjbinding.SevenZip;
+import net.sf.sevenzipjbinding.impl.RandomAccessFileInStream;
+import net.sf.sevenzipjbinding.simple.ISimpleInArchive;
+import net.sf.sevenzipjbinding.simple.ISimpleInArchiveItem;
+
+import androidx.activity.EdgeToEdge;
+import androidx.core.splashscreen.SplashScreen;
+
+/**
+ * Template activity for Godot Android builds.
+ * Feel free to extend and modify this class for your custom logic.
+ */
+public class GodotApp extends GodotActivity {
+	static {
+		// .NET libraries.
+		if (BuildConfig.FLAVOR.equals("mono")) {
+			try {
+				Log.v("GODOT", "Loading System.Security.Cryptography.Native.Android library");
+				System.loadLibrary("System.Security.Cryptography.Native.Android");
+			} catch (UnsatisfiedLinkError e) {
+				Log.e("GODOT", "Unable to load System.Security.Cryptography.Native.Android library");
+			}
+		}
+	}
+
+	private final Runnable updateWindowAppearance = () -> {
+		Godot godot = getGodot();
+		if (godot != null) {
+			godot.enableImmersiveMode(godot.isInImmersiveMode(), true);
+			godot.enableEdgeToEdge(godot.isInEdgeToEdgeMode(), true);
+			godot.setSystemBarsAppearance();
+		}
+	};
+
+	private void configureLsfgIfEnabled() {
+		try {
+			File cfg = new File(getFilesDir(), "lsfg_settings.cfg");
+			if (!cfg.exists()) {
+				return;
+			}
+			int multiplier = 0;
+			float flowScale = 0.75f;
+			int perfMode = 1;
+			try (BufferedReader br = new BufferedReader(new FileReader(cfg))) {
+				String line;
+				while ((line = br.readLine()) != null) {
+					line = line.trim();
+					if (line.startsWith("multiplier=")) {
+						multiplier = Integer.parseInt(line.substring("multiplier=".length()).trim());
+					} else if (line.startsWith("flow_scale=")) {
+						flowScale = Float.parseFloat(line.substring("flow_scale=".length()).trim());
+					} else if (line.startsWith("performance_mode=")) {
+						perfMode = Integer.parseInt(line.substring("performance_mode=".length()).trim());
+					}
+				}
+			}
+			if (multiplier < 2 || multiplier > 4) {
+				Log.i("PITT_LSFG", "LSFG disabled (multiplier=" + multiplier + ")");
+				return;
+			}
+
+			File lsfgDir = new File(getFilesDir(), "lsfg");
+			if (!lsfgDir.exists()) {
+				lsfgDir.mkdirs();
+			}
+
+			// User-supplied Lossless.dll ONLY (never bundled in APK!)
+			File dllFile = new File(lsfgDir, "Lossless.dll");
+			if (!dllFile.exists() || dllFile.length() < 500000) {
+				Log.i("PITT_LSFG", "LSFG skipped: user Lossless.dll not imported yet");
+				return;
+			}
+
+			File volkStatusFile = new File(getFilesDir(), "pitt_lsfg_volk.txt");
+			if (volkStatusFile.exists()) volkStatusFile.delete();
+
+			// Write Vulkan explicit layer manifest pointing to nativeLibraryDir/libVkLayer_LS_frame_generation.so
+			String soPath = getApplicationInfo().nativeLibraryDir + "/libVkLayer_LS_frame_generation.so";
+			File jsonFile = new File(lsfgDir, "VkLayer_LS_frame_generation.json");
+			String json = "{\n"
+				+ "  \"file_format_version\": \"1.0.0\",\n"
+				+ "  \"layer\": {\n"
+				+ "    \"name\": \"VK_LAYER_LS_frame_generation\",\n"
+				+ "    \"type\": \"GLOBAL\",\n"
+				+ "    \"api_version\": \"1.4.313\",\n"
+				+ "    \"implementation_version\": \"1\",\n"
+				+ "    \"library_path\": \"" + soPath + "\",\n"
+				+ "    \"description\": \"Lossless Scaling Frame Generation (Android)\",\n"
+				+ "    \"functions\": {\n"
+				+ "      \"vkGetInstanceProcAddr\": \"layer_vkGetInstanceProcAddr\",\n"
+				+ "      \"vkGetDeviceProcAddr\": \"layer_vkGetDeviceProcAddr\"\n"
+				+ "    }\n"
+				+ "  }\n"
+				+ "}\n";
+			try (FileWriter fw = new FileWriter(jsonFile)) {
+				fw.write(json);
+			}
+
+			// Write lsfg-vk config.toml (supported by lsfg-vk v1.x+) in addition to env vars
+			File tomlFile = new File(lsfgDir, "lsfg_config.toml");
+			String toml = "version = 1\n\n"
+				+ "[global]\n"
+				+ "dll = \"" + dllFile.getAbsolutePath() + "\"\n\n"
+				+ "[[game]]\n"
+				+ "exe = \"com.froke.projectpitt\"\n"
+				+ "multiplier = " + multiplier + "\n"
+				+ "flow_scale = " + flowScale + "\n"
+				+ "performance_mode = " + (perfMode != 0 ? "true" : "false") + "\n"
+				+ "experimental_present_mode = \"mailbox\"\n";
+			try (FileWriter fw = new FileWriter(tomlFile)) {
+				fw.write(toml);
+			}
+
+			// Export environment variables BEFORE Godot loads Vulkan
+			Os.setenv("PITT_LSFG_SO_PATH", soPath, true);
+			Os.setenv("PITT_LSFG_STATUS_FILE", volkStatusFile.getAbsolutePath(), true);
+			Os.setenv("VK_LAYER_PATH", lsfgDir.getAbsolutePath(), true);
+			Os.setenv("VK_ADD_LAYER_PATH", lsfgDir.getAbsolutePath(), true);
+			Os.setenv("VK_INSTANCE_LAYERS", "VK_LAYER_LS_frame_generation", true);
+			Os.setenv("ENABLE_LSFG_VK", "1", true);
+			Os.setenv("LSFG_CONFIG", tomlFile.getAbsolutePath(), true);
+			Os.setenv("LSFG_PROCESS", "com.froke.projectpitt", true);
+			Os.setenv("LSFG_DLL_PATH", dllFile.getAbsolutePath(), true);
+			Os.setenv("LSFG_MULTIPLIER", String.valueOf(multiplier), true);
+			Os.setenv("LSFG_FLOW_SCALE", String.valueOf(flowScale), true);
+			Os.setenv("LSFG_PERFORMANCE_MODE", String.valueOf(perfMode), true);
+			Os.setenv("LSFG_EXPERIMENTAL_PRESENT_MODE", "mailbox", true);
+			Log.i("PITT_LSFG", "LSFG-VK enabled: x" + multiplier + " dll=" + dllFile.getAbsolutePath());
+		} catch (Throwable t) {
+			Log.e("PITT_LSFG", "LSFG init failed (falling back cleanly to native Vulkan): " + t.getMessage());
+		}
+	}
+
+	private void requestHighestRefreshRate() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+			return;
+		}
+		try {
+			android.view.Display display = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+				? getDisplay()
+				: getWindowManager().getDefaultDisplay();
+			if (display == null) {
+				return;
+			}
+			android.view.Display.Mode[] modes = display.getSupportedModes();
+			android.view.Display.Mode best = null;
+			for (android.view.Display.Mode m : modes) {
+				if (best == null || m.getRefreshRate() > best.getRefreshRate()) {
+					best = m;
+				}
+			}
+			if (best != null && getWindow() != null) {
+				android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+				lp.preferredDisplayModeId = best.getModeId();
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+					lp.preferredRefreshRate = best.getRefreshRate();
+				}
+				getWindow().setAttributes(lp);
+				Log.i("PITT_DISPLAY", "Requested highest refresh rate: " + best.getRefreshRate() + " Hz");
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	@Override
+	public void onCreate(Bundle savedInstanceState) {
+		configureLsfgIfEnabled();
+		SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
+		EdgeToEdge.enable(this);
+		super.onCreate(savedInstanceState);
+		requestHighestRefreshRate();
+
+		Godot godot = getGodot();
+		if (godot != null && godot.getDisableGodotSplash()) {
+			splashScreen.setKeepOnScreenCondition(() -> godot.getRunStatus() != Godot.RunStatus.STARTED);
+		}
+	}
+
+	private final Handler telemetryHandler = new Handler(Looper.getMainLooper());
+	private boolean telemetryRunning = false;
+	private String cachedCpuZonePath = null;
+	private boolean cpuZoneProbed = false;
+
+	private final Runnable telemetryTick = new Runnable() {
+		@Override
+		public void run() {
+			if (!telemetryRunning) {
+				return;
+			}
+			writeTelemetrySnapshot();
+			telemetryHandler.postDelayed(this, 1000);
+		}
+	};
+
+	private void writeTelemetrySnapshot() {
+		int batPct = -1;
+		float batTemp = -1.0f;
+		boolean batChg = false;
+		float cpuTemp = -1.0f;
+		int thermStatus = -1;
+		float thermHeadroom = -1.0f;
+
+		Context ctx = getApplicationContext();
+		try {
+			Intent batt = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+			if (batt != null) {
+				int lvl = batt.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+				int scl = batt.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+				if (lvl >= 0 && scl > 0) {
+					batPct = (lvl * 100) / scl;
+				}
+				int tt = batt.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+				if (tt > 0) {
+					batTemp = tt / 10.0f;
+				}
+				int st = batt.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+				batChg = (st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL);
+			}
+		} catch (Throwable ignored) {}
+
+		if (batPct < 0) {
+			try {
+				BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
+				if (bm != null) {
+					int cap = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+					if (cap >= 0 && cap <= 100) batPct = cap;
+				}
+			} catch (Throwable ignored) {}
+		}
+
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			try {
+				PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+				if (pm != null) {
+					thermStatus = pm.getCurrentThermalStatus();
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+						float hr = pm.getThermalHeadroom(10);
+						if (!Float.isNaN(hr) && hr >= 0.0f) {
+							thermHeadroom = hr;
+						}
+					}
+				}
+			} catch (Throwable ignored) {}
+		}
+
+		// Try HardwarePropertiesManager -> sysfs thermal zones (Qualcomm/Nubia paths)
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+			try {
+				HardwarePropertiesManager hpm = (HardwarePropertiesManager) ctx.getSystemService(Context.HARDWARE_PROPERTIES_SERVICE);
+				if (hpm != null) {
+					float[] ts = hpm.getDeviceTemperatures(HardwarePropertiesManager.DEVICE_TEMPERATURE_CPU, HardwarePropertiesManager.TEMPERATURE_CURRENT);
+					if (ts != null) {
+						for (float t : ts) {
+							if (t != HardwarePropertiesManager.UNDEFINED_TEMPERATURE && t > cpuTemp) cpuTemp = t;
+						}
+					}
+				}
+			} catch (Throwable ignored) {}
+		}
+
+		if (cpuTemp <= 5.0f) {
+			cpuTemp = readCpuTempSysfsDirect();
+		}
+
+		boolean lsfgLoaded = isLsfgLayerMapped();
+
+		try {
+			File out = new File(getFilesDir(), "pitt_telemetry.txt");
+			StringBuilder sb = new StringBuilder();
+			sb.append("bat_pct=").append(batPct).append('\n');
+			sb.append("bat_temp=").append(batTemp).append('\n');
+			sb.append("bat_chg=").append(batChg ? 1 : 0).append('\n');
+			sb.append("cpu_temp=").append(cpuTemp).append('\n');
+			sb.append("therm_status=").append(thermStatus).append('\n');
+			sb.append("therm_headroom=").append(thermHeadroom).append('\n');
+			sb.append("lsfg_loaded=").append(lsfgLoaded ? 1 : 0).append('\n');
+			try (FileWriter fw = new FileWriter(out)) {
+				fw.write(sb.toString());
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	private boolean isLsfgLayerMapped() {
+		try (BufferedReader br = new BufferedReader(new FileReader("/proc/self/maps"))) {
+			String line;
+			while ((line = br.readLine()) != null) {
+				if (line.contains("libVkLayer_LS_frame_generation")) {
+					return true;
+				}
+			}
+		} catch (Throwable ignored) {}
+		return false;
+	}
+
+	private float readCpuTempSysfsDirect() {
+		if (!cpuZoneProbed) {
+			cpuZoneProbed = true;
+			String[] prefixes = { "/sys/class/thermal/thermal_zone", "/sys/devices/virtual/thermal/thermal_zone" };
+			String fallback = null;
+			for (String pref : prefixes) {
+				for (int i = 0; i < 80; i++) {
+					String tempPath = pref + i + "/temp";
+					float v = parseTempPath(tempPath);
+					if (v <= 5.0f || v >= 130.0f) continue;
+					if (fallback == null) fallback = tempPath;
+					String typ = readLineFile(pref + i + "/type").toLowerCase();
+					if (typ.contains("cpu") || typ.contains("cpuss") || typ.contains("soc")
+							|| typ.contains("tsens") || typ.contains("prime") || typ.contains("big")) {
+						cachedCpuZonePath = tempPath;
+						break;
+					}
+				}
+				if (cachedCpuZonePath != null) break;
+			}
+			if (cachedCpuZonePath == null) cachedCpuZonePath = fallback;
+		}
+		return cachedCpuZonePath != null ? parseTempPath(cachedCpuZonePath) : -1.0f;
+	}
+
+	private float parseTempPath(String path) {
+		String s = readLineFile(path);
+		if (s.isEmpty()) return -1.0f;
+		try {
+			float v = Float.parseFloat(s);
+			if (v > 200.0f) v /= 1000.0f;
+			return v;
+		} catch (Throwable ignored) { return -1.0f; }
+	}
+
+	private String readLineFile(String path) {
+		File f = new File(path);
+		if (!f.exists() || !f.canRead()) return "";
+		try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+			String l = br.readLine();
+			return l != null ? l.trim() : "";
+		} catch (Throwable ignored) { return ""; }
+	}
+
+	private static final int REQ_PICK_GAME_ZIP = 48291;
+	private static final int REQ_PICK_LSFG_DLL = 48292;
+	private Uri lastPickedZipUri = null;
+	private volatile boolean zipExtractBusy = false;
+	private final Handler zipCmdHandler = new Handler(Looper.getMainLooper());
+	private final Runnable zipCmdPoll = new Runnable() {
+		@Override
+		public void run() {
+			if (!telemetryRunning) {
+				return;
+			}
+			checkZipCommandFile();
+			zipCmdHandler.postDelayed(this, 250);
+		}
+	};
+
+	private void writeZipStatus(String state, int progress, String detail) {
+		try {
+			File out = new File(getFilesDir(), "pitt_zip_status.txt");
+			StringBuilder sb = new StringBuilder();
+			sb.append("state=").append(state).append('\n');
+			sb.append("progress=").append(progress).append('\n');
+			sb.append("detail=").append(detail == null ? "" : detail).append('\n');
+			try (FileWriter fw = new FileWriter(out)) {
+				fw.write(sb.toString());
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	private void checkZipCommandFile() {
+		File cmdFile = new File(getFilesDir(), "pitt_zip_cmd.txt");
+		if (!cmdFile.exists()) {
+			return;
+		}
+		String cmd = readLineFile(cmdFile.getAbsolutePath());
+		cmdFile.delete();
+		if ("PICK_ZIP".equals(cmd)) {
+			if (zipExtractBusy) {
+				return;
+			}
+			try {
+				writeZipStatus("PICKING", 0, "");
+				Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+				intent.addCategory(Intent.CATEGORY_OPENABLE);
+				// Use "*/*" WITHOUT EXTRA_MIME_TYPES so Android SAF never greys out .rar files
+				// (format & projectpitt.pck integrity are validated strictly via magic bytes right after selection)
+				intent.setType("*/*");
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+				startActivityForResult(intent, REQ_PICK_GAME_ZIP);
+			} catch (Throwable t) {
+				Log.e("PITT_ZIP", "SAF picker error: " + t.getMessage());
+				writeZipStatus("ERROR", 0, "PICKER_FAILED");
+			}
+		} else if ("PICK_DLL".equals(cmd)) {
+			try {
+				writeDllStatus("PICKING", "");
+				Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+				intent.addCategory(Intent.CATEGORY_OPENABLE);
+				intent.setType("*/*");
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+				startActivityForResult(intent, REQ_PICK_LSFG_DLL);
+			} catch (Throwable t) {
+				Log.e("PITT_LSFG", "DLL picker error: " + t.getMessage());
+				writeDllStatus("ERROR", "PICKER_FAILED");
+			}
+		} else if ("RESTART_APP".equals(cmd)) {
+			try {
+				Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
+				if (launchIntent != null && launchIntent.getComponent() != null) {
+					Intent mainIntent = Intent.makeRestartActivityTask(launchIntent.getComponent());
+					startActivity(mainIntent);
+					Runtime.getRuntime().exit(0);
+				}
+			} catch (Throwable t) {
+				Log.e("PITT_LSFG", "Auto-restart failed: " + t.getMessage());
+			}
+		} else if ("DELETE_ZIP".equals(cmd)) {
+			boolean deleted = false;
+			if (lastPickedZipUri != null) {
+				try {
+					deleted = DocumentsContract.deleteDocument(getContentResolver(), lastPickedZipUri);
+				} catch (Throwable t) {
+					Log.w("PITT_ZIP", "SAF delete refused (non-fatal): " + t.getMessage());
+				}
+				lastPickedZipUri = null;
+			}
+			writeZipStatus(deleted ? "DELETED" : "DELETE_SKIPPED", 100, "");
+		}
+	}
+
+	private void writeDllStatus(String state, String detail) {
+		try {
+			File out = new File(getFilesDir(), "pitt_dll_status.txt");
+			try (FileWriter fw = new FileWriter(out)) {
+				fw.write("state=" + state + "\ndetail=" + (detail == null ? "" : detail) + "\n");
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	private void importLsfgDllAsync(final Uri dllUri) {
+		writeDllStatus("IMPORTING", "");
+		new Thread(() -> {
+			File lsfgDir = new File(getFilesDir(), "lsfg");
+			if (!lsfgDir.exists()) lsfgDir.mkdirs();
+			File tmpDll = new File(lsfgDir, "Lossless.dll.tmp");
+			File finalDll = new File(lsfgDir, "Lossless.dll");
+			if (tmpDll.exists()) tmpDll.delete();
+			try (InputStream is = getContentResolver().openInputStream(dllUri)) {
+				if (is == null) {
+					writeDllStatus("ERROR", "CANNOT_OPEN");
+					return;
+				}
+				byte[] buf = new byte[65536];
+				long total = 0;
+				boolean checkedMz = false;
+				int dxbcCount = 0;
+				try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(tmpDll), 65536)) {
+					int n;
+					while ((n = is.read(buf)) > 0) {
+						if (!checkedMz) {
+							if (n < 2 || buf[0] != 'M' || buf[1] != 'Z') {
+								writeDllStatus("ERROR", "INVALID_DLL");
+								tmpDll.delete();
+								return;
+							}
+							checkedMz = true;
+						}
+						for (int i = 0; i <= n - 4; i++) {
+							if (buf[i] == 'D' && buf[i + 1] == 'X' && buf[i + 2] == 'B' && buf[i + 3] == 'C') {
+								dxbcCount++;
+							}
+						}
+						bos.write(buf, 0, n);
+						total += n;
+					}
+				}
+				if (total < 500000L || dxbcCount < 10) {
+					tmpDll.delete();
+					writeDllStatus("ERROR", "INVALID_DLL");
+					return;
+				}
+				if (finalDll.exists()) finalDll.delete();
+				if (!tmpDll.renameTo(finalDll)) {
+					tmpDll.delete();
+					writeDllStatus("ERROR", "SAVE_FAILED");
+					return;
+				}
+				Log.i("PITT_LSFG", "Imported user Lossless.dll (" + total + " bytes, dxbc=" + dxbcCount + ")");
+				writeDllStatus("DONE", "OK");
+			} catch (Throwable t) {
+				if (tmpDll.exists()) tmpDll.delete();
+				writeDllStatus("ERROR", "IMPORT_ERROR");
+			}
+		}, "PITT-DllImport").start();
+	}
+
+	@Override
+	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+		if (requestCode == REQ_PICK_LSFG_DLL) {
+			if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+				writeDllStatus("CANCELLED", "");
+				return;
+			}
+			importLsfgDllAsync(data.getData());
+			return;
+		}
+		if (requestCode == REQ_PICK_GAME_ZIP) {
+			if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+				writeZipStatus("CANCELLED", 0, "");
+				return;
+			}
+			final Uri uri = data.getData();
+			lastPickedZipUri = uri;
+			try {
+				getContentResolver().takePersistableUriPermission(
+					uri,
+					Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+				);
+			} catch (Throwable ignored) {}
+			extractSteamZipAsync(uri);
+			return;
+		}
+		super.onActivityResult(requestCode, resultCode, data);
+	}
+
+	private void extractSteamZipAsync(final Uri archiveUri) {
+		zipExtractBusy = true;
+		writeZipStatus("EXTRACTING", 1, "SCANNING");
+		new Thread(() -> {
+			File gameDir = new File(getFilesDir(), "game_data");
+			if (!gameDir.exists()) {
+				gameDir.mkdirs();
+			}
+			File tmpPck = new File(gameDir, "projectpitt.pck.tmp");
+			File finalPck = new File(gameDir, "projectpitt.pck");
+			if (tmpPck.exists()) {
+				tmpPck.delete();
+			}
+			try {
+				// 1. Detect archive format by magic bytes (ZIP = PK\x03\x04, RAR4/RAR5 = Rar!\x1A\x07)
+				byte[] header = new byte[8];
+				int hRead = 0;
+				try (InputStream probe = getContentResolver().openInputStream(archiveUri)) {
+					if (probe == null) {
+						writeZipStatus("ERROR", 0, "CANNOT_OPEN");
+						zipExtractBusy = false;
+						return;
+					}
+					hRead = probe.read(header);
+				}
+				boolean isZip = (hRead >= 4 && header[0] == 'P' && header[1] == 'K' && header[2] == 0x03 && header[3] == 0x04);
+				boolean isRar = (hRead >= 6 && header[0] == 'R' && header[1] == 'a' && header[2] == 'r' && header[3] == '!' && header[4] == 0x1A && header[5] == 0x07);
+
+				boolean extractedOk = false;
+				if (isZip) {
+					extractedOk = extractFromZipStream(archiveUri, tmpPck);
+				} else if (isRar) {
+					extractedOk = extractFromRarArchive(archiveUri, tmpPck);
+				} else {
+					writeZipStatus("ERROR", 0, "INVALID_ZIP");
+					zipExtractBusy = false;
+					return;
+				}
+
+				if (!extractedOk) {
+					if (tmpPck.exists()) tmpPck.delete();
+					zipExtractBusy = false;
+					return;
+				}
+				if (finalPck.exists()) {
+					finalPck.delete();
+				}
+				if (!tmpPck.renameTo(finalPck)) {
+					writeZipStatus("ERROR", 0, "SAVE_FAILED");
+					zipExtractBusy = false;
+					return;
+				}
+				writeZipStatus("DONE", 100, "OK");
+			} catch (Throwable t) {
+				Log.e("PITT_ZIP", "Extract failed: " + t.getMessage());
+				if (tmpPck.exists()) tmpPck.delete();
+				writeZipStatus("ERROR", 0, "EXTRACT_ERROR");
+			} finally {
+				zipExtractBusy = false;
+			}
+		}, "PITT-ArchiveExtract").start();
+	}
+
+	private boolean extractFromZipStream(Uri zipUri, File tmpPck) throws Exception {
+		try (InputStream rawIs = getContentResolver().openInputStream(zipUri)) {
+			if (rawIs == null) {
+				writeZipStatus("ERROR", 0, "CANNOT_OPEN");
+				return false;
+			}
+			ZipInputStream zis = new ZipInputStream(new BufferedInputStream(rawIs, 262144));
+			ZipEntry entry;
+			while ((entry = zis.getNextEntry()) != null) {
+				if (entry.isDirectory()) continue;
+				String nameLower = entry.getName().replace('\\', '/').toLowerCase();
+				String baseName = nameLower.contains("/") ? nameLower.substring(nameLower.lastIndexOf('/') + 1) : nameLower;
+				if (baseName.equals("projectpitt.pck") || baseName.equals("project p.i.t.t.pck") || baseName.endsWith(".pck")) {
+					long expectedBytes = entry.getSize() > 0 ? entry.getSize() : 195000000L;
+					byte[] buf = new byte[262144];
+					long totalRead = 0;
+					boolean magicChecked = false;
+					int lastPct = 1;
+					try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(tmpPck), 262144)) {
+						int n;
+						while ((n = zis.read(buf)) > 0) {
+							if (!magicChecked) {
+								if (n < 4 || buf[0] != 'G' || buf[1] != 'D' || buf[2] != 'P' || buf[3] != 'C') {
+									writeZipStatus("ERROR", 0, "INVALID_PCK_MAGIC");
+									return false;
+								}
+								magicChecked = true;
+							}
+							bos.write(buf, 0, n);
+							totalRead += n;
+							int pct = (int) Math.min(98L, Math.max(2L, (totalRead * 98L) / expectedBytes));
+							if (pct != lastPct) {
+								lastPct = pct;
+								writeZipStatus("EXTRACTING", pct, "");
+							}
+						}
+					}
+					if (totalRead < 50L * 1024L * 1024L) {
+						writeZipStatus("ERROR", 0, "INVALID_ZIP");
+						return false;
+					}
+					return true;
+				}
+			}
+		}
+		writeZipStatus("ERROR", 0, "INVALID_ZIP");
+		return false;
+	}
+
+	private boolean extractFromRarArchive(Uri rarUri, File tmpPck) throws Exception {
+		File tmpRar = new File(getCacheDir(), "pitt_import_tmp.rar");
+		if (tmpRar.exists()) tmpRar.delete();
+		try {
+			// Step 1: Copy SAF stream to seekable temp file (progress 1% -> 35%)
+			long estRarSize = 180000000L;
+			try (InputStream is = getContentResolver().openInputStream(rarUri);
+			     BufferedOutputStream fos = new BufferedOutputStream(new FileOutputStream(tmpRar), 262144)) {
+				if (is == null) {
+					writeZipStatus("ERROR", 0, "CANNOT_OPEN");
+					return false;
+				}
+				byte[] buf = new byte[262144];
+				long copied = 0;
+				int lastPct = 1;
+				int n;
+				while ((n = is.read(buf)) > 0) {
+					fos.write(buf, 0, n);
+					copied += n;
+					int pct = (int) Math.min(35L, Math.max(2L, (copied * 35L) / estRarSize));
+					if (pct != lastPct) {
+						lastPct = pct;
+						writeZipStatus("EXTRACTING", pct, "");
+					}
+				}
+			}
+
+			// Step 2: Open RAR4/RAR5 archive via native ARM64 7-Zip-JBinding and extract projectpitt.pck (35% -> 98%)
+			try (RandomAccessFile raf = new RandomAccessFile(tmpRar, "r");
+			     IInArchive inArchive = SevenZip.openInArchive(null, new RandomAccessFileInStream(raf))) {
+				ISimpleInArchive simple = inArchive.getSimpleInterface();
+				ISimpleInArchiveItem targetItem = null;
+				for (ISimpleInArchiveItem item : simple.getArchiveItems()) {
+					if (item.isFolder()) continue;
+					String p = item.getPath();
+					if (p == null) continue;
+					String nameLower = p.replace('\\', '/').toLowerCase();
+					String baseName = nameLower.contains("/") ? nameLower.substring(nameLower.lastIndexOf('/') + 1) : nameLower;
+					if (baseName.equals("projectpitt.pck") || baseName.equals("project p.i.t.t.pck") || baseName.endsWith(".pck")) {
+						targetItem = item;
+						break;
+					}
+				}
+				if (targetItem == null) {
+					writeZipStatus("ERROR", 0, "INVALID_ZIP");
+					return false;
+				}
+
+				final long expectedBytes = (targetItem.getSize() != null && targetItem.getSize() > 0) ? targetItem.getSize() : 195000000L;
+				final long[] totalWritten = { 0L };
+				final boolean[] magicOk = { false };
+				final boolean[] magicBad = { false };
+				final int[] lastPct = { 35 };
+
+				try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(tmpPck), 262144)) {
+					targetItem.extractSlow(data -> {
+						try {
+							if (!magicOk[0] && !magicBad[0]) {
+								if (data.length < 4 || data[0] != 'G' || data[1] != 'D' || data[2] != 'P' || data[3] != 'C') {
+									magicBad[0] = true;
+									return 0;
+								}
+								magicOk[0] = true;
+							}
+							if (magicBad[0]) return 0;
+							bos.write(data);
+							totalWritten[0] += data.length;
+							int pct = 35 + (int) Math.min(63L, (totalWritten[0] * 63L) / expectedBytes);
+							if (pct != lastPct[0]) {
+								lastPct[0] = pct;
+								writeZipStatus("EXTRACTING", pct, "");
+							}
+							return data.length;
+						} catch (Throwable e) {
+							return 0;
+						}
+					});
+				}
+				if (magicBad[0] || totalWritten[0] < 50L * 1024L * 1024L) {
+					writeZipStatus("ERROR", 0, "INVALID_PCK_MAGIC");
+					return false;
+				}
+				return true;
+			}
+		} finally {
+			if (tmpRar.exists()) tmpRar.delete();
+		}
+	}
+
+	@Override
+	public void onResume() {
+		super.onResume();
+		requestHighestRefreshRate();
+		updateWindowAppearance.run();
+		if (!telemetryRunning) {
+			telemetryRunning = true;
+			telemetryHandler.post(telemetryTick);
+			zipCmdHandler.post(zipCmdPoll);
+		}
+	}
+
+	@Override
+	public void onPause() {
+		telemetryRunning = false;
+		telemetryHandler.removeCallbacks(telemetryTick);
+		zipCmdHandler.removeCallbacks(zipCmdPoll);
+		super.onPause();
+	}
+
+	@Override
+	public void onGodotMainLoopStarted() {
+		super.onGodotMainLoopStarted();
+		runOnUiThread(updateWindowAppearance);
+	}
+
+	@Override
+	public void onGodotForceQuit(Godot instance) {
+		if (!BuildConfig.FLAVOR.equals("instrumented")) {
+			// For instrumented builds, we disable force-quitting to allow the instrumented tests to complete
+			// successfully, otherwise they fail when the process crashes.
+			super.onGodotForceQuit(instance);
+		}
+	}
+
+	@Override
+	protected boolean isPiPEnabled() {
+		return true;
+	}
+}
