@@ -18,6 +18,14 @@
   <img src="https://img.shields.io/badge/Frame%20Gen-LSFG%203.1%20(No%20ADB)-F7BA14" />
   <img src="https://img.shields.io/badge/Version-1.0.0-blue" />
   <img src="https://img.shields.io/badge/Author-Wazakael-orange" />
+  <a href="https://youtu.be/qTW1iAPc_xo"><img src="https://img.shields.io/badge/YouTube-Watch%20Trailer-FF0000?logo=youtube&logoColor=white" /></a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/qTW1iAPc_xo">
+    <img src="https://img.youtube.com/vi/qTW1iAPc_xo/maxresdefault.jpg" alt="Watch P.I.T.T NATIVE v1.0.0 Gameplay Trailer on YouTube" width="760" />
+  </a><br/>
+  <sub>▶️ <a href="https://youtu.be/qTW1iAPc_xo"><b>Watch the Official 1080p60 Android Gameplay Trailer on YouTube</b></a> (Captured on Snapdragon 8 Elite Gen 5)</sub>
 </p>
 
 ---
