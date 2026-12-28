@@ -78,6 +78,9 @@ var _participant_voice: Dictionary = {}
 var _peer_to_uid: Dictionary = {}
 var _peer_to_name: Dictionary = {}
 var blocked_players: Array = []
+var _speaking_layer: CanvasLayer = null
+var _speaking_vbox: VBoxContainer = null
+var _speaking_font: Font = null
 
 
 func _ready() -> void :
@@ -88,6 +91,106 @@ func _ready() -> void :
 	_load_voice_settings()
 	_ensure_ptt_input_action()
 	_connect_rtc_signals()
+	_build_speaking_hud()
+	voice_state_changed.connect(_refresh_speaking_hud)
+	participant_speaking_changed.connect(func(_u: String, _s: bool): _refresh_speaking_hud())
+
+
+func _build_speaking_hud() -> void :
+	_speaking_layer = CanvasLayer.new()
+	_speaking_layer.name = "VoiceSpeakingHUD"
+	_speaking_layer.layer = 55
+	_speaking_layer.visible = false
+	add_child(_speaking_layer)
+
+	var pf := load("res://assets/PublicPixel-rv0pA.ttf") as FontFile
+	if pf:
+		var fv := FontVariation.new()
+		fv.base_font = pf
+		var sf := SystemFont.new()
+		sf.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans", "Noto Sans CJK SC", "Arial"])
+		fv.fallbacks = [sf]
+		_speaking_font = fv
+	else:
+		_speaking_font = SystemFont.new()
+
+	_speaking_vbox = VBoxContainer.new()
+	_speaking_vbox.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_speaking_vbox.offset_left = 20.0
+	_speaking_vbox.offset_top = 128.0
+	_speaking_vbox.offset_right = 360.0
+	_speaking_vbox.offset_bottom = 320.0
+	_speaking_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speaking_vbox.add_theme_constant_override("separation", 6)
+	_speaking_layer.add_child(_speaking_vbox)
+
+
+func _refresh_speaking_hud() -> void :
+	if _speaking_layer == null or _speaking_vbox == null:
+		return
+	for ch in _speaking_vbox.get_children():
+		ch.queue_free()
+	if not voice_active_in_lobby or current_mode != NetMode.ONLINE_EOS:
+		_speaking_layer.visible = false
+		return
+
+	var speakers: Array[String] = []
+	if _currently_transmitting:
+		var my_name := String(Net.transport.local_name()) if (Net and Net.transport and Net.transport.has_method("local_name")) else "You"
+		speakers.append(my_name)
+	for uid in _participant_voice.keys():
+		if String(uid) == local_puid:
+			continue
+		var st: Dictionary = _participant_voice[uid]
+		if bool(st.get("speaking", false)) and not bool(st.get("muted", false)):
+			var sname := "Player"
+			for pid in _peer_to_uid.keys():
+				if String(_peer_to_uid[pid]) == String(uid):
+					sname = String(_peer_to_name.get(pid, "Player"))
+					break
+			speakers.append(sname)
+
+	_speaking_layer.visible = not speakers.is_empty()
+	if speakers.is_empty():
+		return
+
+	var tag := LocalizationManager.tr_ui("EOS_SPEAKING") if LocalizationManager else "SPEAKING"
+	for sp in speakers:
+		var pill := PanelContainer.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.14, 0.08, 0.84)
+		sb.border_color = Color(0.22, 0.96, 0.48, 0.95)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(4)
+		sb.set_content_margin_all(6)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 12
+		pill.add_theme_stylebox_override("panel", sb)
+
+		var hb := HBoxContainer.new()
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_theme_constant_override("separation", 8)
+		pill.add_child(hb)
+
+		var dot := ColorRect.new()
+		dot.custom_minimum_size = Vector2(10, 10)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.color = Color(0.25, 1.0, 0.50, 1.0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(dot)
+
+		var lbl := Label.new()
+		lbl.text = "%s (%s)" % [sp, tag]
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _speaking_font:
+			lbl.add_theme_font_override("font", _speaking_font)
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(0.88, 1.0, 0.92, 1.0))
+		hb.add_child(lbl)
+
+		_speaking_vbox.add_child(pill)
 
 
 func _process(delta: float) -> void :

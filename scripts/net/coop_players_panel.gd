@@ -29,6 +29,7 @@ var _armed_block: Dictionary = {}
 
 # En-tête partie + Contrôles vocaux EOS (Menu Pause -> Joueurs)
 var _header_lbl: Label = null
+var _copy_code_btn: Button = null
 var _voice_box: VBoxContainer = null
 var _voice_mode_dd: OptionButton = null
 var _ptt_rebind_btn: Button = null
@@ -59,12 +60,31 @@ func _ready() -> void :
 
 func _build_voice_and_header_ui() -> void :
 	add_theme_constant_override("separation", 10)
+	var hdr_hb := HBoxContainer.new()
+	hdr_hb.name = "RoomHeaderRow"
+	hdr_hb.add_theme_constant_override("separation", 12)
+	add_child(hdr_hb)
+	move_child(hdr_hb, 0)
+
 	_header_lbl = Label.new()
 	_header_lbl.name = "RoomHeader"
+	_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_lbl.add_theme_font_size_override("font_size", font_size)
 	_header_lbl.add_theme_color_override("font_color", Color(0.97, 0.73, 0.08, 1.0))
-	add_child(_header_lbl)
-	move_child(_header_lbl, 0)
+	hdr_hb.add_child(_header_lbl)
+
+	_copy_code_btn = Button.new()
+	_copy_code_btn.name = "CopyCodeBtn"
+	_copy_code_btn.text = LocalizationManager.tr_ui("EOS_COPY_CODE") if LocalizationManager else "Copy Code"
+	_copy_code_btn.add_theme_font_size_override("font_size", max(14, font_size - 2))
+	_copy_code_btn.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
+	_copy_code_btn.visible = false
+	_copy_code_btn.pressed.connect(func():
+		_play(click_sound)
+		if EOSManager and EOSManager.current_room_code != "":
+			DisplayServer.clipboard_set(EOSManager.current_room_code)
+			_copy_code_btn.text = LocalizationManager.tr_ui("LAN_IP_COPIED") if LocalizationManager else "Copied!")
+	hdr_hb.add_child(_copy_code_btn)
 
 	_voice_box = VBoxContainer.new()
 	_voice_box.name = "VoiceControls"
@@ -79,8 +99,8 @@ func _build_voice_and_header_ui() -> void :
 
 	_voice_mode_dd = OptionButton.new()
 	_voice_mode_dd.add_theme_font_size_override("font_size", max(14, font_size - 2))
-	_voice_mode_dd.add_item("Vocal: Continu", 0)
-	_voice_mode_dd.add_item("Vocal: Appuyer (PTT)", 1)
+	_voice_mode_dd.add_item(LocalizationManager.tr_ui("EOS_VOICE_CONT") if LocalizationManager else "Voice: Continuous", 0)
+	_voice_mode_dd.add_item(LocalizationManager.tr_ui("EOS_VOICE_PTT") if LocalizationManager else "Voice: Push-to-Talk", 1)
 	_voice_mode_dd.item_selected.connect(func(idx: int):
 		_play(click_sound)
 		if EOSManager:
@@ -102,7 +122,7 @@ func _build_voice_and_header_ui() -> void :
 	_ptt_rebind_btn.pressed.connect(func():
 		_play(click_sound)
 		_listening_ptt = true
-		_ptt_rebind_btn.text = "Appuyez sur un bouton...")
+		_ptt_rebind_btn.text = LocalizationManager.tr_ui("EOS_PTT_PRESS") if LocalizationManager else "Press a button...")
 	r1.add_child(_ptt_rebind_btn)
 
 	_mic_select_dd = OptionButton.new()
@@ -144,14 +164,17 @@ func _refresh_voice_ui() -> void :
 	if not is_online:
 		return
 	if _voice_mode_dd:
+		_voice_mode_dd.set_item_text(0, LocalizationManager.tr_ui("EOS_VOICE_CONT") if LocalizationManager else "Voice: Continuous")
+		_voice_mode_dd.set_item_text(1, LocalizationManager.tr_ui("EOS_VOICE_PTT") if LocalizationManager else "Voice: Push-to-Talk")
 		_voice_mode_dd.select(clampi(EOSManager.voice_mode, 0, 1))
 	if _local_mute_btn:
-		_local_mute_btn.text = "Micro: COUPÉ" if EOSManager.local_mic_muted else "Micro: ACTIF"
+		_local_mute_btn.text = (LocalizationManager.tr_ui("EOS_MIC_OFF") if LocalizationManager else "Mic: MUTED") if EOSManager.local_mic_muted else (LocalizationManager.tr_ui("EOS_MIC_ON") if LocalizationManager else "Mic: ON")
 		_local_mute_btn.add_theme_color_override("font_color", Color(1.0, 0.35, 0.30, 1.0) if EOSManager.local_mic_muted else Color(0.25, 0.95, 0.50, 1.0))
 	if _ptt_rebind_btn:
 		_ptt_rebind_btn.visible = (EOSManager.voice_mode == EOSManager.VoiceMode.PUSH_TO_TALK)
 		if not _listening_ptt:
-			_ptt_rebind_btn.text = "Touche PTT: " + EOSManager.get_ptt_binding_label()
+			var ptt_lbl := LocalizationManager.tr_ui("EOS_PTT_KEY") if LocalizationManager else "PTT Button: "
+			_ptt_rebind_btn.text = ptt_lbl + EOSManager.get_ptt_binding_label()
 	if _mic_select_dd:
 		_mic_select_dd.clear()
 		var sel_i := 0
@@ -183,10 +206,16 @@ func _refresh() -> void :
 		return
 
 	if _header_lbl:
-		var mode_tag := "EN LIGNE (EOS)" if (EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS) else "LAN (Wi-Fi)"
+		var is_eos := EOSManager != null and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS
+		var mode_tag := "EOS" if is_eos else "LAN"
 		var rname := EOSManager.current_room_name if (EOSManager and EOSManager.current_room_name != "") else "Co-op"
-		var code_suffix := (" | Code: " + EOSManager.current_room_code) if (EOSManager and EOSManager.current_room_code != "") else ""
-		_header_lbl.text = "%s — [%s] (%d/4)%s" % [rname, mode_tag, list.size(), code_suffix]
+		var code_suffix := (" | " + EOSManager.current_room_code) if (is_eos and EOSManager.current_room_code != "") else ""
+		_header_lbl.text = "%s [%s] (%d/4)%s" % [rname, mode_tag, list.size(), code_suffix]
+	if _copy_code_btn:
+		var show_cp := EOSManager != null and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS and EOSManager.current_room_code != ""
+		_copy_code_btn.visible = show_cp
+		if show_cp and _copy_code_btn.text != (LocalizationManager.tr_ui("LAN_IP_COPIED") if LocalizationManager else "Copied!"):
+			_copy_code_btn.text = LocalizationManager.tr_ui("EOS_COPY_CODE") if LocalizationManager else "Copy Code"
 	_refresh_voice_ui()
 
 	var ids: Array = []

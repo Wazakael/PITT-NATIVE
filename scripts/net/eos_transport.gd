@@ -123,7 +123,8 @@ func _create_lobby_async(max_members: int) -> void :
 			HOST_NAME = _local_name,
 			HAS_PASS = "1" if has_pass else "0",
 			PASS_HASH = pass_hash,
-			GAME_VER = String(ProjectSettings.get_setting("application/config/version", "1.3.0")),
+			IN_GAME = "0",
+			GAME_VER = String(ProjectSettings.get_setting("application/config/version", "1.3.1")),
 		},
 	})
 	if new_lobby == null:
@@ -196,6 +197,7 @@ func _search_lobbies_async(room_code_filter: String, auto_join_first: bool) -> v
 			"code": String(lb.get_attribute_value("ROOM_CODE", "")),
 			"locked": has_pw and pw_hash != "" and pw_hash != "NONE",
 			"pass_hash": pw_hash,
+			"in_game": String(lb.get_attribute_value("IN_GAME", "0")) == "1",
 			"players": maxi(1, cur),
 			"max_players": cap,
 		})
@@ -350,6 +352,14 @@ func kick_peer(peer: int) -> void :
 	if EOSManager:
 		EOSManager.unregister_peer(peer)
 	member_left.emit(peer)
+
+
+## Met à jour l'attribut EOS IN_GAME ("1" en partie / "0" en attente dans le lobby).
+func set_in_game(playing: bool) -> void :
+	if not _is_host or _lobby == null:
+		return
+	_lobby.set_attribute("IN_GAME", "1" if playing else "0")
+	_lobby.update_async()
 
 
 func leave_lobby() -> void :

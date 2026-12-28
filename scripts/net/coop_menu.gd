@@ -225,7 +225,7 @@ func _setup_lan_ui() -> void :
 	b_panel.add_child(b_root)
 
 	var b_title := Label.new()
-	b_title.text = "PARTIES DISPONIBLES (EN LIGNE & LAN)"
+	b_title.text = LocalizationManager.tr_ui("EOS_BROWSER_TITLE") if LocalizationManager else "AVAILABLE GAMES (ONLINE & LAN)"
 	b_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		b_title.add_theme_font_override("font", pixel_font)
@@ -239,7 +239,7 @@ func _setup_lan_ui() -> void :
 	_online_join_box.add_theme_constant_override("separation", 8)
 
 	_online_code_input = LineEdit.new()
-	_online_code_input.placeholder_text = "Code EOS (ex: A7K9P2)"
+	_online_code_input.placeholder_text = LocalizationManager.tr_ui("EOS_CODE_HINT") if LocalizationManager else "EOS Code (e.g. A7K9P2)"
 	_online_code_input.custom_minimum_size = Vector2(220, 46)
 	_online_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_online_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -250,7 +250,7 @@ func _setup_lan_ui() -> void :
 	_online_join_box.add_child(_online_code_input)
 
 	_online_code_btn = Button.new()
-	_online_code_btn.text = "Rejoindre"
+	_online_code_btn.text = LocalizationManager.tr_ui("EOS_JOIN") if LocalizationManager else "Join"
 	_online_code_btn.custom_minimum_size = Vector2(145, 46)
 	if pixel_font:
 		_online_code_btn.add_theme_font_override("font", pixel_font)
@@ -262,7 +262,7 @@ func _setup_lan_ui() -> void :
 	_online_join_box.add_child(_online_code_btn)
 
 	_online_refresh_btn = Button.new()
-	_online_refresh_btn.text = "Actualiser"
+	_online_refresh_btn.text = LocalizationManager.tr_ui("EOS_REFRESH") if LocalizationManager else "Refresh"
 	_online_refresh_btn.custom_minimum_size = Vector2(135, 46)
 	if pixel_font:
 		_online_refresh_btn.add_theme_font_override("font", pixel_font)
@@ -297,7 +297,7 @@ func _setup_lan_ui() -> void :
 		_online_scan_label.add_theme_font_override("font", pixel_font)
 	_online_scan_label.add_theme_font_size_override("font_size", 14)
 	_online_scan_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 0.92))
-	_online_scan_label.text = "Recherche des salons en ligne (EOS)..."
+	_online_scan_label.text = LocalizationManager.tr_ui("EOS_SCANNING") if LocalizationManager else "Searching online lobbies (EOS)..."
 	b_list.add_child(_online_scan_label)
 
 	_online_games_box = VBoxContainer.new()
@@ -439,7 +439,7 @@ func open() -> void :
 	# Lancer immédiatement la recherche des salons en ligne EOS dès l'ouverture du menu !
 	if not Net.is_active() and EOSManager and EOSManager.is_eos_plugin_installed() and EOSManager.is_eos_configured():
 		if _online_scan_label:
-			_online_scan_label.text = "Recherche des salons en ligne (EOS)..."
+			_online_scan_label.text = LocalizationManager.tr_ui("EOS_SCANNING") if LocalizationManager else "Searching online lobbies (EOS)..."
 			_online_scan_label.visible = true
 		Net.search_online_lobbies("", false)
 
@@ -547,7 +547,7 @@ func _refresh() -> void :
 			_lan_ip_label.text = "[LAN] %s | %s" % [rname, ip_fmt % Net.get_local_ip()]
 	if _lan_copy_btn:
 		if EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS:
-			_lan_copy_btn.text = "Copier Code"
+			_lan_copy_btn.text = LocalizationManager.tr_ui("EOS_COPY_CODE") if LocalizationManager else "Copy Code"
 		elif LocalizationManager:
 			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
 	if _browser_layer:
@@ -559,7 +559,8 @@ func _refresh() -> void :
 	if _online_games_box:
 		_online_games_box.visible = not active
 	if _blocked_open_btn and EOSManager:
-		_blocked_open_btn.text = "Joueurs bloqués (%d)" % EOSManager.blocked_players.size()
+		var blk_fmt := LocalizationManager.tr_ui("EOS_BLOCKED_BTN") if LocalizationManager else "Blocked Players (%d)"
+		_blocked_open_btn.text = blk_fmt % EOSManager.blocked_players.size()
 	if _lan_ip_input and LocalizationManager:
 		_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT")
 	if _lan_join_btn and LocalizationManager:
@@ -637,7 +638,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	panel.add_child(vb)
 
 	var title := Label.new()
-	title.text = "HÉBERGER UNE PARTIE (4 MAX)"
+	title.text = LocalizationManager.tr_ui("EOS_HOST_TITLE") if LocalizationManager else "HOST A GAME (4 MAX)"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: title.add_theme_font_override("font", pixel_font)
 	title.add_theme_font_size_override("font_size", 22)
@@ -650,7 +651,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	vb.add_child(mode_hb)
 
 	_host_mode_eos_btn = Button.new()
-	_host_mode_eos_btn.text = "En ligne (EOS + Vocal)"
+	_host_mode_eos_btn.text = LocalizationManager.tr_ui("EOS_MODE_ONLINE") if LocalizationManager else "Online (EOS + Voice)"
 	_host_mode_eos_btn.custom_minimum_size = Vector2(300, 56)
 	if pixel_font: _host_mode_eos_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: _host_mode_eos_btn.theme = btn_theme
@@ -661,7 +662,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	mode_hb.add_child(_host_mode_eos_btn)
 
 	_host_mode_lan_btn = Button.new()
-	_host_mode_lan_btn.text = "LAN (Wi-Fi local)"
+	_host_mode_lan_btn.text = LocalizationManager.tr_ui("EOS_MODE_LAN") if LocalizationManager else "LAN (Local Wi-Fi)"
 	_host_mode_lan_btn.custom_minimum_size = Vector2(260, 56)
 	if pixel_font: _host_mode_lan_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: _host_mode_lan_btn.theme = btn_theme
@@ -672,7 +673,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	mode_hb.add_child(_host_mode_lan_btn)
 
 	var r_lbl := Label.new()
-	r_lbl.text = "Nom de la partie (3-24 caractères, vide = auto) :"
+	r_lbl.text = LocalizationManager.tr_ui("EOS_ROOM_NAME_LBL") if LocalizationManager else "Room name (3-24 chars, empty = auto):"
 	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: r_lbl.add_theme_font_override("font", pixel_font)
 	r_lbl.add_theme_font_size_override("font_size", 14)
@@ -695,7 +696,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	vb.add_child(_host_eos_opts_box)
 
 	var p_lbl := Label.new()
-	p_lbl.text = "Mot de passe (optionnel, 4-12 car., vide = libre) :"
+	p_lbl.text = LocalizationManager.tr_ui("EOS_ROOM_PASS_LBL") if LocalizationManager else "Password (optional, 4-12 chars, empty = open):"
 	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: p_lbl.add_theme_font_override("font", pixel_font)
 	p_lbl.add_theme_font_size_override("font_size", 14)
@@ -703,7 +704,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	_host_eos_opts_box.add_child(p_lbl)
 
 	_host_pass_input = LineEdit.new()
-	_host_pass_input.placeholder_text = "Vide = ouvert | Sinon cadenas + mot de passe"
+	_host_pass_input.placeholder_text = LocalizationManager.tr_ui("EOS_ROOM_PASS_HINT") if LocalizationManager else "Empty = open | Otherwise padlock + password"
 	_host_pass_input.max_length = 12
 	_host_pass_input.custom_minimum_size = Vector2(520, 50)
 	_host_pass_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -730,7 +731,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	vb.add_child(act_hb)
 
 	var create_btn := Button.new()
-	create_btn.text = "CRÉER LA PARTIE"
+	create_btn.text = LocalizationManager.tr_ui("EOS_CREATE_BTN") if LocalizationManager else "CREATE GAME"
 	create_btn.custom_minimum_size = Vector2(260, 56)
 	if pixel_font: create_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: create_btn.theme = btn_theme
@@ -740,7 +741,7 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	act_hb.add_child(create_btn)
 
 	var cancel_btn := Button.new()
-	cancel_btn.text = "ANNULER"
+	cancel_btn.text = LocalizationManager.tr_ui("EOS_CANCEL_BTN") if LocalizationManager else "CANCEL"
 	cancel_btn.custom_minimum_size = Vector2(180, 56)
 	if pixel_font: cancel_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: cancel_btn.theme = btn_theme
@@ -834,7 +835,7 @@ func _on_online_lobbies_updated(lobbies: Array) -> void :
 		return
 	if _online_scan_label:
 		if lobbies.is_empty():
-			_online_scan_label.text = "Aucun salon en ligne actif pour le moment."
+			_online_scan_label.text = LocalizationManager.tr_ui("EOS_NO_LOBBIES") if LocalizationManager else "No active online lobbies right now."
 			_online_scan_label.visible = visible
 		else:
 			_online_scan_label.visible = false
@@ -842,14 +843,18 @@ func _on_online_lobbies_updated(lobbies: Array) -> void :
 	var btn_theme: Theme = load("res://assets/main_menu.tres")
 	if _lock_icon_tex == null:
 		_lock_icon_tex = _make_lock_icon()
+	var lbl_ingame := LocalizationManager.tr_ui("EOS_STATUS_INGAME") if LocalizationManager else "IN GAME"
+	var lbl_lobby := LocalizationManager.tr_ui("EOS_STATUS_LOBBY") if LocalizationManager else "WAITING"
 	for info in lobbies:
 		var is_locked: bool = bool(info.get("locked", false))
+		var in_game: bool = bool(info.get("in_game", false))
+		var st_tag := lbl_ingame if in_game else lbl_lobby
 		var btn := Button.new()
 		btn.text = "%s (%d/%d) [%s]" % [
 			String(info.get("name", "Partie EOS")),
 			int(info.get("players", 1)),
 			int(info.get("max_players", 4)),
-			String(info.get("code", ""))
+			st_tag
 		]
 		if is_locked and _lock_icon_tex != null:
 			btn.icon = _lock_icon_tex
@@ -941,7 +946,7 @@ func _build_password_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	vb.add_child(_pass_modal_title)
 
 	_pass_modal_input = LineEdit.new()
-	_pass_modal_input.placeholder_text = "Entrez le mot de passe..."
+	_pass_modal_input.placeholder_text = LocalizationManager.tr_ui("EOS_PASS_HINT") if LocalizationManager else "Enter password..."
 	_pass_modal_input.secret = true
 	_pass_modal_input.max_length = 12
 	_pass_modal_input.custom_minimum_size = Vector2(460, 52)
@@ -968,7 +973,7 @@ func _build_password_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	vb.add_child(hb)
 
 	var ok_btn := Button.new()
-	ok_btn.text = "REJOINDRE"
+	ok_btn.text = LocalizationManager.tr_ui("EOS_JOIN") if LocalizationManager else "Join"
 	ok_btn.custom_minimum_size = Vector2(210, 52)
 	if pixel_font: ok_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: ok_btn.theme = btn_theme
@@ -978,7 +983,7 @@ func _build_password_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	hb.add_child(ok_btn)
 
 	var cancel_btn := Button.new()
-	cancel_btn.text = "ANNULER"
+	cancel_btn.text = LocalizationManager.tr_ui("EOS_CANCEL_BTN") if LocalizationManager else "CANCEL"
 	cancel_btn.custom_minimum_size = Vector2(180, 52)
 	if pixel_font: cancel_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: cancel_btn.theme = btn_theme
@@ -1010,7 +1015,7 @@ func _on_confirm_password_pressed() -> void :
 	var entered_hash := ("PITT_PW:" + entered).sha256_text()
 	if entered == "" or entered_hash != expected_hash:
 		if _pass_modal_err:
-			_pass_modal_err.text = "Mot de passe incorrect !"
+			_pass_modal_err.text = LocalizationManager.tr_ui("EOS_PASS_WRONG") if LocalizationManager else "Wrong password!"
 			_pass_modal_err.visible = true
 		return
 	var lid := String(_pass_pending_lobby.get("lobby_id", ""))
@@ -1054,7 +1059,7 @@ func _build_blocked_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	panel.add_child(vb)
 
 	var title := Label.new()
-	title.text = "JOUEURS BLOQUÉS"
+	title.text = LocalizationManager.tr_ui("EOS_BLOCKED_TITLE") if LocalizationManager else "BLOCKED PLAYERS"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: title.add_theme_font_override("font", pixel_font)
 	title.add_theme_font_size_override("font_size", 22)
@@ -1072,7 +1077,7 @@ func _build_blocked_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	sc.add_child(_blocked_rows_box)
 
 	var close_btn := Button.new()
-	close_btn.text = "FERMER"
+	close_btn.text = LocalizationManager.tr_ui("EOS_CLOSE_BTN") if LocalizationManager else "CLOSE"
 	close_btn.custom_minimum_size = Vector2(200, 50)
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	if pixel_font: close_btn.add_theme_font_override("font", pixel_font)
@@ -1099,7 +1104,7 @@ func _rebuild_blocked_rows() -> void :
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	if EOSManager.blocked_players.is_empty():
 		var empty := Label.new()
-		empty.text = "Aucun joueur bloqué."
+		empty.text = LocalizationManager.tr_ui("EOS_BLOCKED_EMPTY") if LocalizationManager else "No blocked players."
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if pixel_font: empty.add_theme_font_override("font", pixel_font)
 		empty.add_theme_font_size_override("font_size", 16)
@@ -1116,7 +1121,7 @@ func _rebuild_blocked_rows() -> void :
 			hb.add_child(lbl)
 
 			var unb := Button.new()
-			unb.text = "Débloquer"
+			unb.text = LocalizationManager.tr_ui("EOS_UNBLOCK") if LocalizationManager else "Unblock"
 			unb.custom_minimum_size = Vector2(150, 42)
 			if pixel_font: unb.add_theme_font_override("font", pixel_font)
 			unb.add_theme_font_size_override("font_size", 14)

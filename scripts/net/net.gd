@@ -1026,6 +1026,8 @@ func _track_scene() -> void :
 		return
 
 	_in_world = now_in_world
+	if is_host() and transport != null and transport.has_method("set_in_game"):
+		transport.call("set_in_game", now_in_world)
 
 	if now_in_world:
 		_reloading = false

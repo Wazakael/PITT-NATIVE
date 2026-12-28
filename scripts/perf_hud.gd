@@ -499,14 +499,29 @@ func _refresh_text() -> void :
 	_bat_lbl.text = bat_str
 	_bat_lbl.add_theme_color_override("font_color", bat_col)
 
-	# 4b. Live LAN Ping badge (visible only during active Co-op session)
+	# 4b. Live EOS / LAN Ping badge (visible during any active Co-op session — Guest OR Host!)
 	var show_ping: bool = Net != null and Net.in_session()
-	var ping_ms: int = int(round(Net.rtt_ms)) if show_ping else 0
-	var ping_str := "PING %dms" % ping_ms
+	var ping_ms: int = 0
+	if show_ping:
+		if Net.is_guest():
+			ping_ms = int(round(Net.rtt_ms))
+		elif Net.is_host():
+			var sum_rtt := 0.0
+			var cnt_rtt := 0
+			for mid in Net.members():
+				var r: float = Net.member_rtt(int(mid))
+				if r >= 0.0:
+					sum_rtt += r
+					cnt_rtt += 1
+			if cnt_rtt > 0:
+				ping_ms = int(round(sum_rtt / float(cnt_rtt)))
+	var is_eos_net: bool = EOSManager != null and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS
+	var ping_prefix := "EOS" if is_eos_net else "LAN"
+	var ping_str := "%s %dms" % [ping_prefix, ping_ms]
 	var ping_col := Color(0.35, 0.95, 0.55, 1.0)
-	if ping_ms >= 100:
+	if ping_ms >= 120:
 		ping_col = Color(1.0, 0.30, 0.30, 1.0)
-	elif ping_ms >= 40:
+	elif ping_ms >= 60:
 		ping_col = PITT_YELLOW
 	if _ping_sep:
 		_ping_sep.visible = show_ping
