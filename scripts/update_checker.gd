@@ -1,9 +1,9 @@
 extends CanvasLayer
 class_name UpdateChecker
 
-# Lightweight non-blocking GitHub Releases update checker for P.I.T.T NATIVE.
+# Lightweight non-blocking GitHub Releases OTA updater for P.I.T.T NATIVE.
 # Queries https://api.github.com/repos/Wazakael/PITT-NATIVE/releases/latest once per session.
-# Shows a discreet industrial banner on MainMenu only when a newer semver release exists.
+# On Android, downloads the signed APK directly in-app and launches Android's native installer!
 
 const API_URL := "https://api.github.com/repos/Wazakael/PITT-NATIVE/releases/latest"
 const FALLBACK_URL := "https://github.com/Wazakael/PITT-NATIVE/releases/latest"
@@ -12,12 +12,39 @@ const PIXEL_FONT: FontFile = preload("res://launcher/PublicPixel-rv0pA.ttf")
 static var _checked_this_session: bool = false
 static var _cached_latest_tag: String = ""
 static var _cached_release_url: String = ""
+static var _cached_apk_url: String = ""
 static var _dismissed: bool = false
 
 var _http: HTTPRequest = null
 var _panel: PanelContainer = null
 var _label: Label = null
 var _dl_btn: Button = null
+var _close_btn: Button = null
+var _ota_polling: bool = false
+var _ota_poll_accum: float = 0.0
+var _manual_cb: Callable = Callable()
+
+
+func check_now(cb: Callable = Callable()) -> void :
+	_manual_cb = cb
+	_dismissed = false
+	if _http != null:
+		return
+	_http = HTTPRequest.new()
+	_http.timeout = 6.0
+	add_child(_http)
+	_http.request_completed.connect(_on_request_completed)
+	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
+	var headers := PackedStringArray([
+		"User-Agent: PITT-NATIVE/" + cur_ver,
+		"Accept: application/vnd.github+json",
+	])
+	if _http.request(API_URL, headers) != OK:
+		_http.queue_free()
+		_http = null
+		if _manual_cb.is_valid():
+			_manual_cb.call(false, cur_ver)
+			_manual_cb = Callable()
 
 
 func _ready() -> void :
@@ -34,7 +61,7 @@ func _ready() -> void :
 	_http.timeout = 6.0
 	add_child(_http)
 	_http.request_completed.connect(_on_request_completed)
-	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.1.0"))
+	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.1.2"))
 	var headers := PackedStringArray([
 		"User-Agent: PITT-NATIVE/" + cur_ver,
 		"Accept: application/vnd.github+json",
@@ -61,11 +88,27 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	var url := String(data.get("html_url", FALLBACK_URL)).strip_edges()
 	if tag == "":
 		return
-	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.1.0"))
+	var apk_url := ""
+	var assets: Variant = data.get("assets", [])
+	if assets is Array:
+		for a in assets:
+			if a is Dictionary:
+				var aname := String(a.get("name", "")).to_lower()
+				if aname.ends_with(".apk"):
+					apk_url = String(a.get("browser_download_url", "")).strip_edges()
+					break
+	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
 	if _is_newer_version(tag, cur_ver):
 		_cached_latest_tag = tag
 		_cached_release_url = url if url != "" else FALLBACK_URL
+		_cached_apk_url = apk_url
 		_show_banner(_cached_latest_tag, _cached_release_url)
+		if _manual_cb.is_valid():
+			_manual_cb.call(true, tag)
+			_manual_cb = Callable()
+	elif _manual_cb.is_valid():
+		_manual_cb.call(false, cur_ver)
+		_manual_cb = Callable()
 
 
 static func _parse_semver(v: String) -> Array[int]:
@@ -99,10 +142,10 @@ func _show_banner(tag: String, url: String) -> void :
 		return
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_panel.offset_left = -560.0
+	_panel.offset_left = -620.0
 	_panel.offset_right = -20.0
 	_panel.offset_top = 16.0
-	_panel.offset_bottom = 74.0
+	_panel.offset_bottom = 78.0
 
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.085, 0.105, 0.94)
@@ -133,32 +176,112 @@ func _show_banner(tag: String, url: String) -> void :
 
 	_dl_btn = Button.new()
 	_dl_btn.text = LocalizationManager.tr_ui("UPDATE_BTN") if LocalizationManager else "Download"
-	_dl_btn.custom_minimum_size = Vector2(130, 36)
+	_dl_btn.custom_minimum_size = Vector2(145, 38)
 	if PIXEL_FONT:
 		_dl_btn.add_theme_font_override("font", PIXEL_FONT)
 	_dl_btn.add_theme_font_size_override("font_size", 13)
 	_dl_btn.add_theme_color_override("font_color", Color(0.16, 0.96, 0.48, 1.0))
-	_dl_btn.pressed.connect(func(): OS.shell_open(url))
+	_dl_btn.pressed.connect(_on_download_pressed.bind(url))
 	hbox.add_child(_dl_btn)
 
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(36, 36)
+	_close_btn = Button.new()
+	_close_btn.text = "X"
+	_close_btn.custom_minimum_size = Vector2(36, 38)
 	if PIXEL_FONT:
-		close_btn.add_theme_font_override("font", PIXEL_FONT)
-	close_btn.add_theme_font_size_override("font_size", 13)
-	close_btn.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85, 0.9))
-	close_btn.pressed.connect(func():
+		_close_btn.add_theme_font_override("font", PIXEL_FONT)
+	_close_btn.add_theme_font_size_override("font_size", 13)
+	_close_btn.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85, 0.9))
+	_close_btn.pressed.connect(func():
 		_dismissed = true
+		_ota_polling = false
 		if _panel:
 			_panel.visible = false)
-	hbox.add_child(close_btn)
+	hbox.add_child(_close_btn)
 
 	if LocalizationManager and not LocalizationManager.locale_changed.is_connected(_on_locale_changed):
 		LocalizationManager.locale_changed.connect(_on_locale_changed)
 
 
+func _on_download_pressed(release_url: String) -> void :
+	# On Android with a direct .apk asset URL, download & install directly in-app!
+	if OS.has_feature("android") and _cached_apk_url != "":
+		if _ota_polling:
+			return
+		var f := FileAccess.open("user://pitt_zip_cmd.txt", FileAccess.WRITE)
+		if f:
+			f.store_string("OTA_UPDATE|" + _cached_apk_url)
+			f.close()
+			_ota_polling = true
+			_ota_poll_accum = 0.0
+			if _dl_btn:
+				_dl_btn.disabled = true
+				_dl_btn.text = "0%"
+			if _label:
+				_label.text = "%s — 0%%" % _cached_latest_tag
+			return
+	# Fallback (PC or no APK asset): open GitHub Releases page
+	OS.shell_open(release_url)
+
+
+func _process(delta: float) -> void :
+	if not _ota_polling:
+		return
+	_ota_poll_accum += delta
+	if _ota_poll_accum < 0.2:
+		return
+	_ota_poll_accum = 0.0
+	if not FileAccess.file_exists("user://pitt_ota_status.txt"):
+		return
+	var f := FileAccess.open("user://pitt_ota_status.txt", FileAccess.READ)
+	if f == null:
+		return
+	var txt := f.get_as_text()
+	f.close()
+	var kv := {}
+	for line in txt.split("\n"):
+		var eq := line.find("=")
+		if eq > 0:
+			kv[line.substr(0, eq).strip_edges()] = line.substr(eq + 1).strip_edges()
+	var st: String = String(kv.get("state", ""))
+	var pct: int = int(String(kv.get("pct", "0")))
+	var mb_d: int = int(String(kv.get("mb_done", "0")))
+	var mb_t: int = int(String(kv.get("mb_total", "0")))
+	if st == "DOWNLOADING":
+		if _dl_btn:
+			_dl_btn.text = "%d%%" % pct
+		if _label:
+			if mb_t > 0:
+				_label.text = "%s — %d%% (%d/%d MB)" % [_cached_latest_tag, pct, mb_d, mb_t]
+			else:
+				_label.text = "%s — %d%%" % [_cached_latest_tag, pct]
+	elif st == "NEED_PERM":
+		if _label:
+			_label.text = "Autorisez l'installation puis retour" if (LocalizationManager and LocalizationManager.get_locale() == "fr") else "Allow install permission & return"
+		if _dl_btn:
+			_dl_btn.text = "..."
+	elif st == "INSTALLING":
+		_ota_polling = false
+		if _label:
+			_label.text = "Installation %s..." % _cached_latest_tag
+		if _dl_btn:
+			_dl_btn.disabled = false
+			_dl_btn.text = LocalizationManager.tr_ui("UPDATE_BTN") if LocalizationManager else "Download"
+	elif st == "ERROR":
+		_ota_polling = false
+		if _label:
+			var err_msg: String = String(kv.get("detail", "ERR"))
+			_label.text = "OTA Err: %s" % err_msg.substr(0, 26)
+		if _dl_btn:
+			_dl_btn.disabled = false
+			_dl_btn.text = "GitHub"
+			if _dl_btn.pressed.is_connected(_on_download_pressed):
+				_dl_btn.pressed.disconnect(_on_download_pressed)
+			_dl_btn.pressed.connect(func(): OS.shell_open(_cached_release_url))
+
+
 func _on_locale_changed(_loc: String) -> void :
+	if _ota_polling:
+		return
 	if _label and _cached_latest_tag != "" and LocalizationManager:
 		_label.text = LocalizationManager.tr_ui("UPDATE_AVAIL") % _cached_latest_tag
 	if _dl_btn and LocalizationManager:

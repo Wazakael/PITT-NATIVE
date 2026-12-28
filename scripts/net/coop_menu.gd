@@ -40,7 +40,10 @@ signal back_requested
 @onready var _rejoin: Button = get_node_or_null("%CoopRejoin")
 
 var _lan_discovery: LanDiscovery = null
+var _lan_nick_input: LineEdit = null
+var _lan_ip_box: HBoxContainer = null
 var _lan_ip_label: Label = null
+var _lan_copy_btn: Button = null
 var _lan_scan_label: Label = null
 var _lan_games_box: VBoxContainer = null
 var _lan_manual_box: HBoxContainer = null
@@ -70,6 +73,7 @@ func _ready() -> void :
 
 
 func _setup_lan_ui() -> void :
+	add_theme_constant_override("separation", 16)
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	var btn_theme: Theme = load("res://assets/main_menu.tres")
 
@@ -78,49 +82,89 @@ func _setup_lan_ui() -> void :
 	_lan_discovery.lobbies_updated.connect(_on_lan_lobbies_updated)
 	add_child(_lan_discovery)
 
+	_lan_nick_input = LineEdit.new()
+	_lan_nick_input.placeholder_text = LocalizationManager.tr_ui("LAN_NICK_HINT") if LocalizationManager else "Your LAN Nickname"
+	_lan_nick_input.custom_minimum_size = Vector2(360, 52)
+	_lan_nick_input.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_lan_nick_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lan_nick_input.max_length = 20
+	if pixel_font:
+		_lan_nick_input.add_theme_font_override("font", pixel_font)
+	_lan_nick_input.add_theme_font_size_override("font_size", 22)
+	if Net.transport and Net.transport.has_method("local_name"):
+		_lan_nick_input.text = String(Net.transport.call("local_name"))
+	_lan_nick_input.text_changed.connect(func(t: String):
+		if Net.transport and Net.transport.has_method("set_local_name"):
+			Net.transport.call("set_local_name", t))
+	add_child(_lan_nick_input)
+	move_child(_lan_nick_input, _status.get_index() + 1)
+
+	_lan_ip_box = HBoxContainer.new()
+	_lan_ip_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_lan_ip_box.add_theme_constant_override("separation", 16)
+	_lan_ip_box.visible = false
+
 	_lan_ip_label = Label.new()
 	_lan_ip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_lan_ip_label.add_theme_font_override("font", pixel_font)
 	_lan_ip_label.add_theme_font_size_override("font_size", 24)
 	_lan_ip_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
-	_lan_ip_label.visible = false
-	add_child(_lan_ip_label)
-	move_child(_lan_ip_label, _status.get_index() + 1)
+	_lan_ip_box.add_child(_lan_ip_label)
+
+	_lan_copy_btn = Button.new()
+	_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP") if LocalizationManager else "Copy IP"
+	_lan_copy_btn.custom_minimum_size = Vector2(180, 50)
+	if pixel_font:
+		_lan_copy_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme:
+		_lan_copy_btn.theme = btn_theme
+	_lan_copy_btn.add_theme_font_size_override("font_size", 20)
+	_lan_copy_btn.pressed.connect(func():
+		var ip_txt := "%s:24680" % Net.get_local_ip()
+		DisplayServer.clipboard_set(ip_txt)
+		_play_sound(click_sound)
+		if _lan_copy_btn and LocalizationManager:
+			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_IP_COPIED"))
+	_lan_copy_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	_lan_ip_box.add_child(_lan_copy_btn)
+
+	add_child(_lan_ip_box)
+	move_child(_lan_ip_box, _status.get_index() + 1)
 
 	_lan_scan_label = Label.new()
 	_lan_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_lan_scan_label.add_theme_font_override("font", pixel_font)
-	_lan_scan_label.add_theme_font_size_override("font_size", 18)
-	_lan_scan_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 0.85))
+	_lan_scan_label.add_theme_font_size_override("font_size", 20)
+	_lan_scan_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 0.90))
 	_lan_scan_label.text = LocalizationManager.tr_ui("LAN_SCANNING") if LocalizationManager else "Scanning Wi-Fi for LAN games..."
 	_lan_scan_label.visible = false
 	add_child(_lan_scan_label)
 	move_child(_lan_scan_label, _host.get_index() + 1)
 
 	_lan_games_box = VBoxContainer.new()
-	_lan_games_box.add_theme_constant_override("separation", 8)
+	_lan_games_box.add_theme_constant_override("separation", 12)
 	add_child(_lan_games_box)
 	move_child(_lan_games_box, _lan_scan_label.get_index() + 1)
 
 	_lan_manual_box = HBoxContainer.new()
 	_lan_manual_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_lan_manual_box.add_theme_constant_override("separation", 10)
+	_lan_manual_box.add_theme_constant_override("separation", 14)
 
 	_lan_ip_input = LineEdit.new()
 	_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT") if LocalizationManager else "Wi-Fi IP (e.g. 192.168.1.42)"
-	_lan_ip_input.custom_minimum_size = Vector2(300, 48)
+	_lan_ip_input.custom_minimum_size = Vector2(360, 56)
 	_lan_ip_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_lan_ip_input.add_theme_font_override("font", pixel_font)
-	_lan_ip_input.add_theme_font_size_override("font_size", 20)
+	_lan_ip_input.add_theme_font_size_override("font_size", 22)
 	_lan_ip_input.text_submitted.connect( func(_t: String): _on_manual_join_pressed())
 	_lan_manual_box.add_child(_lan_ip_input)
 
 	_lan_join_btn = Button.new()
 	_lan_join_btn.text = LocalizationManager.tr_ui("LAN_JOIN_IP") if LocalizationManager else "Join IP"
-	_lan_join_btn.custom_minimum_size = Vector2(180, 48)
+	_lan_join_btn.custom_minimum_size = Vector2(220, 56)
 	if pixel_font:
 		_lan_join_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme:
@@ -177,6 +221,7 @@ func _on_lan_lobbies_updated(lobbies: Array) -> void :
 			int(info.get("max_players", 4)),
 			String(info.get("ip", ""))
 		]
+		btn.custom_minimum_size = Vector2(520, 56)
 		if pixel_font:
 			btn.add_theme_font_override("font", pixel_font)
 		if btn_theme:
@@ -236,11 +281,11 @@ func _refresh() -> void :
 	_invite.visible = host and Net.supports_invites()
 	_invite.disabled = Net.lobby_id == 0 or Net.is_full()
 	_play.visible = host
-	_play.disabled = not Net.in_session()
+	_play.disabled = (Net.lobby_id == 0)
 
 	if _sandbox:
 		_sandbox.visible = host
-		_sandbox.disabled = not Net.in_session() or not SaveManager.is_game_completed()
+		_sandbox.disabled = (Net.lobby_id == 0) or not SaveManager.is_game_completed()
 	_leave.visible = active
 
 	if _rejoin:
@@ -253,11 +298,15 @@ func _refresh() -> void :
 
 	_status.text = status
 
-	if _lan_ip_label:
-		_lan_ip_label.visible = host
-		if host:
-			var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
-			_lan_ip_label.text = ip_fmt % Net.get_local_ip()
+	if _lan_nick_input and LocalizationManager:
+		_lan_nick_input.placeholder_text = LocalizationManager.tr_ui("LAN_NICK_HINT")
+	if _lan_ip_box:
+		_lan_ip_box.visible = host
+	if _lan_ip_label and host:
+		var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
+		_lan_ip_label.text = ip_fmt % Net.get_local_ip()
+	if _lan_copy_btn and LocalizationManager:
+		_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
 	if _lan_ip_input and LocalizationManager:
 		_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT")
 	if _lan_join_btn and LocalizationManager:
@@ -272,9 +321,7 @@ func _refresh() -> void :
 		_lan_games_box.visible = not active
 
 	if _lan_discovery:
-		if host and Net.lobby_id != 0:
-			_lan_discovery.start_broadcast()
-		elif not active and visible:
+		if not active and visible:
 			_lan_discovery.start_listen()
 		else:
 			_lan_discovery.stop_all()
