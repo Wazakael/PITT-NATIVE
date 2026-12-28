@@ -46,13 +46,18 @@ import android.os.HardwarePropertiesManager;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.system.Os;
 import android.util.Log;
+
+import androidx.core.content.FileProvider;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.File;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
@@ -475,6 +480,11 @@ public class GodotApp extends GodotActivity {
 			} catch (Throwable t) {
 				Log.e("PITT_LSFG", "Auto-restart failed: " + t.getMessage());
 			}
+		} else if (cmd != null && cmd.startsWith("OTA_UPDATE|")) {
+			String apkUrl = cmd.substring("OTA_UPDATE|".length()).trim();
+			if (!apkUrl.isEmpty() && !otaBusy) {
+				downloadAndInstallOtaAsync(apkUrl);
+			}
 		} else if ("DELETE_ZIP".equals(cmd)) {
 			boolean deleted = false;
 			if (lastPickedZipUri != null) {
@@ -486,6 +496,126 @@ public class GodotApp extends GodotActivity {
 				lastPickedZipUri = null;
 			}
 			writeZipStatus(deleted ? "DELETED" : "DELETE_SKIPPED", 100, "");
+		}
+	}
+
+	private volatile boolean otaBusy = false;
+	private volatile File pendingOtaApk = null;
+
+	private void writeOtaStatus(String state, int pct, int mbDone, int mbTotal, String detail) {
+		try {
+			File out = new File(getFilesDir(), "pitt_ota_status.txt");
+			try (FileWriter fw = new FileWriter(out)) {
+				fw.write("state=" + state + "\npct=" + pct + "\nmb_done=" + mbDone + "\nmb_total=" + mbTotal + "\ndetail=" + (detail == null ? "" : detail) + "\n");
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	private void downloadAndInstallOtaAsync(final String initialUrl) {
+		otaBusy = true;
+		writeOtaStatus("DOWNLOADING", 0, 0, 0, "");
+		new Thread(() -> {
+			HttpURLConnection conn = null;
+			try {
+				String currentUrl = initialUrl;
+				for (int redir = 0; redir < 6; redir++) {
+					conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+					conn.setInstanceFollowRedirects(false);
+					conn.setConnectTimeout(15000);
+					conn.setReadTimeout(30000);
+					conn.setRequestProperty("User-Agent", "PITT-NATIVE-OTA");
+					int code = conn.getResponseCode();
+					if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+						String loc = conn.getHeaderField("Location");
+						conn.disconnect();
+						if (loc == null || loc.isEmpty()) throw new Exception("Empty redirect");
+						currentUrl = loc;
+					} else if (code == 200) {
+						break;
+					} else {
+						throw new Exception("HTTP " + code);
+					}
+				}
+				if (conn == null) throw new Exception("No connection");
+				long totalBytes = conn.getContentLengthLong();
+				int mbTotal = totalBytes > 0 ? (int) Math.max(1, Math.round(totalBytes / (1024.0 * 1024.0))) : 0;
+
+				File otaDir = new File(getCacheDir(), "ota");
+				if (!otaDir.exists()) otaDir.mkdirs();
+				File tmpFile = new File(otaDir, "pitt_update.apk.tmp");
+				File apkFile = new File(otaDir, "pitt_update.apk");
+				if (tmpFile.exists()) tmpFile.delete();
+
+				long done = 0;
+				int lastPct = -1;
+				try (BufferedInputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
+					 BufferedOutputStream out = new BufferedOutputStream(new java.io.FileOutputStream(tmpFile), 65536)) {
+					byte[] buf = new byte[65536];
+					int read;
+					while ((read = in.read(buf)) != -1) {
+						out.write(buf, 0, read);
+						done += read;
+						int pct = totalBytes > 0 ? (int) Math.min(99, (done * 100L) / totalBytes) : 0;
+						if (pct != lastPct) {
+							lastPct = pct;
+							int mbDone = (int) Math.round(done / (1024.0 * 1024.0));
+							writeOtaStatus("DOWNLOADING", pct, mbDone, mbTotal, "");
+						}
+					}
+					out.flush();
+				}
+				conn.disconnect();
+
+				// Verify valid APK (ZIP magic bytes PK\x03\x04 and > 10 MB)
+				if (tmpFile.length() < 10L * 1024L * 1024L) {
+					tmpFile.delete();
+					throw new Exception("APK too small");
+				}
+				byte[] hdr = new byte[4];
+				try (java.io.FileInputStream fis = new java.io.FileInputStream(tmpFile)) {
+					if (fis.read(hdr) < 4 || hdr[0] != 0x50 || hdr[1] != 0x4B || hdr[2] != 0x03 || hdr[3] != 0x04) {
+						tmpFile.delete();
+						throw new Exception("Invalid APK header");
+					}
+				}
+				if (apkFile.exists()) apkFile.delete();
+				if (!tmpFile.renameTo(apkFile)) {
+					throw new Exception("Rename failed");
+				}
+
+				writeOtaStatus("INSTALLING", 100, mbTotal, mbTotal, "");
+				runOnUiThread(() -> launchApkInstaller(apkFile));
+			} catch (Throwable t) {
+				Log.e("PITT_OTA", "OTA update failed: " + t.getMessage());
+				writeOtaStatus("ERROR", 0, 0, 0, t.getMessage() != null ? t.getMessage() : "FAILED");
+			} finally {
+				if (conn != null) {
+					try { conn.disconnect(); } catch (Throwable ignored) {}
+				}
+				otaBusy = false;
+			}
+		}, "PITT-OTA-Download").start();
+	}
+
+	private void launchApkInstaller(File apkFile) {
+		try {
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+				pendingOtaApk = apkFile;
+				writeOtaStatus("NEED_PERM", 100, 0, 0, "");
+				Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+				permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+				startActivity(permIntent);
+				return;
+			}
+			pendingOtaApk = null;
+			Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".ota_provider", apkFile);
+			Intent installIntent = new Intent(Intent.ACTION_VIEW);
+			installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+			installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+			startActivity(installIntent);
+		} catch (Throwable t) {
+			Log.e("PITT_OTA", "Installer launch failed: " + t.getMessage());
+			writeOtaStatus("ERROR", 0, 0, 0, t.getMessage() != null ? t.getMessage() : "INSTALL_FAILED");
 		}
 	}
 
@@ -794,6 +924,13 @@ public class GodotApp extends GodotActivity {
 			telemetryRunning = true;
 			telemetryHandler.post(telemetryTick);
 			zipCmdHandler.post(zipCmdPoll);
+		}
+		if (pendingOtaApk != null && pendingOtaApk.exists()) {
+			if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
+				File f = pendingOtaApk;
+				pendingOtaApk = null;
+				launchApkInstaller(f);
+			}
 		}
 	}
 

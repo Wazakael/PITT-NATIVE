@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Platform-Android%20ARM64-3DDC84?logo=android&logoColor=white" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2%20Vulkan-478CBF?logo=godotengine&logoColor=white" />
   <img src="https://img.shields.io/badge/Frame%20Gen-LSFG%203.1%20(No%20ADB)-F7BA14" />
-  <img src="https://img.shields.io/badge/Version-1.1.1-blue" />
+  <img src="https://img.shields.io/badge/Version-1.1.2-blue" />
   <img src="https://img.shields.io/badge/Author-Wazakael-orange" />
   <a href="https://youtu.be/qTW1iAPc_xo"><img src="https://img.shields.io/badge/YouTube-Watch%20Trailer-FF0000?logo=youtube&logoColor=white" /></a>
 </p>
@@ -59,7 +59,7 @@
   - Automatically hides when you press any USB-C / Bluetooth gamepad button and reappears when you touch the screen.
 - **NEW in v1.1.0 — 1-Click Quick Graphics Profiles & Bug Report Exporter**:
   - Instant presets (*Potato Low-End CPU*, *Battery Saver 60 FPS*, *Balanced SGSR v2*, *Ultra 120 FPS SGSR v2 + LSFG*) + 1-click **Export Bug Report** (copies full device/Vulkan/LSFG diagnostics to clipboard).
-- **NEW in v1.1.0 — Automatic GitHub Update Checker**: Discreet non-blocking banner on the Main Menu when a new release is available.
+- **NEW in v1.1.2 — Direct In-App OTA Auto-Updater**: Downloads signed APK updates directly in-app with a live progress indicator and launches Android's native installer without opening a browser!
 - **Interactive Performance HUD**: Shows real-time **FPS** (with native + generated breakdown for LSFG), **CPU temp / thermal load**, and **Battery % & °C**. Drag anywhere on screen (edge-clamped) and short-tap to toggle **Inline ↔ Compact** layout.
 - **Local Wi-Fi (LAN) Multiplayer with UDP Auto-Discovery**: Play co-op on the same Wi-Fi network without Steamworks — lobbies appear automatically with 1-tap join.
 - **Full 100% 10-Language Support**: English, Français, Español, Deutsch, Português (BR), Polski, Русский, 中文, 日本語, 한국어 across launcher, all custom settings, touch editor, LAN menu, and game translations.
@@ -71,7 +71,7 @@
 - *(Optional)* A legal Steam copy of **Lossless Scaling** (`Lossless.dll`) for LSFG 3.1 Frame Generation
 
 ### 🚀 Installation Guide
-1. Download **`PITT_NATIVE_v1.1.1.apk`** from the [Releases](../../releases) tab and install it.
+1. Download **`PITT_NATIVE_v1.1.2.apk`** from the [Releases](../../releases) tab and install it.
    > *Note: Google Play Protect may ask to scan the APK since it is sideloaded outside the Play Store. You can verify the SHA-256 checksum in the Release notes.*
 2. Compress your Steam `Project P.I.T.T` folder (containing `projectpitt.pck`) into a `.zip` or `.rar` archive and copy it to your phone.
 3. Launch **P.I.T.T NATIVE**, pick your language, and tap **"Load Game Data (.zip / .rar)"**.
@@ -109,7 +109,7 @@
 - **10 langues 100 % intégrales** : Français, English, Español, Deutsch, Português, Polski, Русский, 中文, 日本語, 한국어 (lanceur, tous les paramètres, éditeur tactile, LAN et jeu).
 
 ### 🚀 Installation
-1. Téléchargez et installez **`PITT_NATIVE_v1.1.1.apk`** depuis l'onglet [Releases](../../releases).
+1. Téléchargez et installez **`PITT_NATIVE_v1.1.2.apk`** depuis l'onglet [Releases](../../releases).
 2. Compressez votre dossier Steam `Project P.I.T.T` (contenant `projectpitt.pck`) en `.zip` ou `.rar` et copiez-le sur votre téléphone.
 3. Lancez **P.I.T.T NATIVE**, choisissez votre langue et appuyez sur **« Charger les données du jeu (.zip / .rar) »**.
 4. Une fois extrait, vous pouvez supprimer l'archive d'origine — les futures mises à jour conserveront vos données, sauvegardes, réglages et `Lossless.dll`.
@@ -140,7 +140,7 @@
 - **Multijugador local Wi-Fi (LAN) con detección UDP automática** y soporte completo para **10 idiomas**.
 
 ### 🚀 Instalación
-1. Descarga e instala **`PITT_NATIVE_v1.1.1.apk`** desde [Releases](../../releases).
+1. Descarga e instala **`PITT_NATIVE_v1.1.2.apk`** desde [Releases](../../releases).
 2. Comprime tu carpeta de Steam `Project P.I.T.T` (con `projectpitt.pck`) en `.zip` o `.rar` y pásala al teléfono.
 3. Abre **P.I.T.T NATIVE**, elige tu idioma y pulsa **« Cargar datos del juego (.zip / .rar) »**.
 4. *(Opcional — LSFG 3.1)* Copia tu `Lossless.dll` de Steam al teléfono → **Ajustes → PostProcess → Frame Generation (LSFG)** → **« Elegir archivo (.dll) »** → elige **`x2` / `x3` / `x4`** → **« Reiniciar ahora »**.
