@@ -3,17 +3,17 @@
 ---
 
 ## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> English — What's New
-- **Fixed Custom FPS Limit (`5 FPS` lock & hidden slider)**:
+- 🎯 **Fixed Custom FPS Limit (`5 FPS` lock & hidden slider)**:
   - Fixed Godot `OptionButton` ID collision (`CUSTOM_FPS_ID = 9999`) so selecting **Custom** immediately reveals the **`20–144+ FPS` slider** with live `Base → LSFG` preview and applies your exact chosen FPS limit.
   - Added an automatic startup safety guard in `PostProcessManager.apply_fps_limit()` that rescues any saved `< 20 FPS` limit back to `60 FPS`.
-- **Full Touch Support for Sandbox Mode & All Overlays**:
+- 🎮 **Full Touch Support for Sandbox Mode & All Overlays**:
   - Added a dedicated contextual **`SANDBOX`** touch medallion (visible only when playing in Sandbox Mode, right beside Pause) to open/close the Sandbox Panel by touch.
   - Extended the **`X BACK`** overlay button (now translated in all **10 languages**) to appear whenever **any** overlay is open (**Upgrade Terminal** *and* **Sandbox Panel**).
-- **Native Android Back Gesture / Button Support**:
+- 📱 **Native Android Back Gesture / Button Support**:
   - Swiping Back or pressing Android's Back button now cleanly closes overlays (Upgrade Terminal, Sandbox Panel, Touch Layout Editor), navigates back through menus, or pauses gameplay without accidentally exiting from the Main Menu.
-- **Universal Multilingual Font Fallback on Touch HUD**:
+- 🎮 **Universal Multilingual Font Fallback on Touch HUD**:
   - Added a `SystemFont` fallback behind `PublicPixel` so accented Latin characters (`É`, `Ü`, `Ż`) and Cyrillic / CJK scripts (`RU`, `CN`, `JP`, `KO`) render crisply on every touch button with zero missing glyphs (`□`).
-- **New Touch & Comfort Settings (Settings → General)**:
+- 🎮 **New Touch & Comfort Settings (Settings → General)**:
   - **Touch Camera Sensitivity + Touch Invert Y-Axis** grouped together and strictly decoupled from Gamepad controls (*Controls* menu stays dedicated to Gamepad/Mouse).
   - **Touch Button Labels** toggle (switch between icons + text or ultra-clean icon-only mode).
   - **Perf HUD Quick Position** (`Top-Left`, `Top-Center`, `Top-Right`, `Bottom-Left`) to keep the performance bar clear of camera punch-holes/notches, in addition to free finger drag.
@@ -24,17 +24,17 @@
 ---
 
 ## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Français — Nouveautés & Correctifs
-- **Correction de la Limite FPS Personnalisée (`5 FPS` et barre masquée)** :
+- 🎯 **Correction de la Limite FPS Personnalisée (`5 FPS` et barre masquée)** :
   - Correction de l'identifiant du menu déroulant (`CUSTOM_FPS_ID = 9999`) : choisir **Personnalisé** affiche immédiatement la **barre `20–144+ FPS`** avec aperçu `Base → LSFG`.
   - Garde-fou automatique au démarrage : toute sauvegarde bloquée sous `20 FPS` est automatiquement remise à `60 FPS`.
-- **Mode Sandbox 100 % jouable au tactile & Bouton `X RETOUR` universel** :
+- 🎮 **Mode Sandbox 100 % jouable au tactile & Bouton `X RETOUR` universel** :
   - Ajout d'un bouton tactile **`SANDBOX`** discret (visible uniquement en mode Sandbox, à côté de Pause) pour ouvrir le panneau Sandbox au doigt.
   - Le bouton **`X RETOUR`** (désormais traduit dans les **10 langues**) s'affiche maintenant sur **tous les overlays** (Terminal d'améliorations **et** Panneau Sandbox).
-- **Geste / Bouton Retour natif Android** :
+- 🎮 **Geste / Bouton Retour natif Android** :
   - Le geste ou bouton Retour d'Android ferme proprement les overlays, l'éditeur tactile, revient en arrière dans les menus ou met en pause en jeu.
-- **Police Fallback multilingue sur le HUD tactile** :
+- 🎮 **Police Fallback multilingue sur le HUD tactile** :
   - Ajout d'une police système de secours derrière `PublicPixel` pour afficher sans aucun carré `□` les accents (`É`, `Ü`, `Ż`) et les alphabets cyrillique / chinois / japonais / coréen.
-- **Nouvelles options de confort (Paramètres → Général)** :
+- 📊 **Nouvelles options de confort (Paramètres → Général)** :
   - **Sensibilité caméra tactile + Inverser l'axe Y (Tactile)** regroupés ensemble et totalement indépendants de la manette (le menu *Commandes* reste dédié à la manette/souris).
   - **Texte des boutons tactiles (ON/OFF)** pour un mode icônes seules ultra-épuré.
   - **Position rapide du HUD Perf** (`Haut-Gauche / Haut-Centre / Haut-Droite / Bas-Gauche`) anti-poinçon caméra.
@@ -45,11 +45,11 @@
 ---
 
 ## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Español — Novedades y Correcciones
-- **Corregido el Límite de FPS Personalizado (`5 FPS` y barra oculta)** + rescate automático a `60 FPS` si se guardó `< 20 FPS`.
-- **Soporte táctil completo para Modo Sandbox**: botón táctil **`SANDBOX`** + botón **`X VOLVER`** traducido a los **10 idiomas** en todos los overlays (Terminal de mejoras y Panel Sandbox).
-- **Gesto / Botón Atrás nativo de Android** para cerrar paneles, volver en los menús o pausar la partida.
-- **Fuente de respaldo multilingüe** en el HUD táctil (sin cuadros `□` en acentos, cirílico, chino, japonés o coreano).
-- **Nuevos ajustes en General**: **Invertir eje Y (Táctil)**, **Texto en botones táctiles (ON/OFF)**, **Posición rápida del HUD Perf** (anti-notch) + indicador **`RAM xxxM`**, **Exportar copia de partida** a `Download/PITT_NATIVE_Backups/` y **Auto-Pausa en Solitario** al cambiar de app o recibir una llamada.
+- 🎯 **Corregido el Límite de FPS Personalizado (`5 FPS` y barra oculta)** + rescate automático a `60 FPS` si se guardó `< 20 FPS`.
+- 🎮 **Soporte táctil completo para Modo Sandbox**: botón táctil **`SANDBOX`** + botón **`X VOLVER`** traducido a los **10 idiomas** en todos los overlays (Terminal de mejoras y Panel Sandbox).
+- 🎮 **Gesto / Botón Atrás nativo de Android** para cerrar paneles, volver en los menús o pausar la partida.
+- 🎮 **Fuente de respaldo multilingüe** en el HUD táctil (sin cuadros `□` en acentos, cirílico, chino, japonés o coreano).
+- 🎮 **Nuevos ajustes en General**: **Invertir eje Y (Táctil)**, **Texto en botones táctiles (ON/OFF)**, **Posición rápida del HUD Perf** (anti-notch) + indicador **`RAM xxxM`**, **Exportar copia de partida** a `Download/PITT_NATIVE_Backups/` y **Auto-Pausa en Solitario** al cambiar de app o recibir una llamada.
 
 ---
 

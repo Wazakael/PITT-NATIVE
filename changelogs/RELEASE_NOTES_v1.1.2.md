@@ -7,7 +7,7 @@
 
 ## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's New in v1.1.2
 
-- **Direct In-App OTA Self-Updater (`GodotApp.java` + `update_checker.gd`)**:
+- ⚡ **Direct In-App OTA Self-Updater (`GodotApp.java` + `update_checker.gd`)**:
   - Tapping **Download** on the Main Menu update banner on Android now **downloads the new signed APK directly inside the app** (no browser / no GitHub page needed!), with live progress (`%` and `MB / MB`) shown directly on the banner.
   - Validates APK integrity (`PK\x03\x04` header + file size check) before launching Android's native **Update P.I.T.T NATIVE?** installer via dedicated `PittOtaFileProvider`.
   - Automatically guides the user to enable *"Install unknown apps"* on the first update and resumes installation immediately on return.
@@ -17,7 +17,7 @@
 
 ## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Nouveautés de la v1.1.2
 
-- **Mise à jour OTA directe dans l'application (`GodotApp.java` + `update_checker.gd`)** :
+- ⚡ **Mise à jour OTA directe dans l'application (`GodotApp.java` + `update_checker.gd`)** :
   - Cliquer sur **Télécharger** sur le bandeau du menu principal télécharge désormais directement le nouvel APK signé **en arrière-plan dans le jeu** (sans ouvrir GitHub dans le navigateur), avec progression en direct (`%` et `Mo / Mo`).
   - Vérifie l'intégrité de l'APK puis ouvre directement la fenêtre native Android **« Mettre à jour P.I.T.T NATIVE ? »** via `PittOtaFileProvider` (avec gestion automatique de la permission *Sources inconnues* au premier coup).
 - Inclut tous les correctifs **v1.1.1** (synchronisation 1:1 Wi-Fi LAN Co-op, suppression des vibrations et du collage fantôme) et les nouveautés **v1.1.0** (Éditeur tactile, 10 langues, Profils rapides, Rapport de bug).
@@ -26,5 +26,5 @@
 
 ## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Novedades en v1.1.2
 
-- **Actualización OTA directa dentro de la app**: pulsar **Descargar** en el aviso del menú principal ahora descarga el APK directamente en segundo plano con progreso en vivo (`%` y `MB`) y abre el instalador nativo de Android sin salir al navegador.
+- 🌐 **Actualización OTA directa dentro de la app**: pulsar **Descargar** en el aviso del menú principal ahora descarga el APK directamente en segundo plano con progreso en vivo (`%` y `MB`) y abre el instalador nativo de Android sin salir al navegador.
 - Incluye todas las correcciones de cooperativo Wi-Fi LAN de la **v1.1.1** y el editor táctil / perfiles rápidos de la **v1.1.0**.

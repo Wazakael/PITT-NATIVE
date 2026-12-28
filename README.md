@@ -46,30 +46,30 @@
 - This is an unofficial community fan port by **Wazakael**, not affiliated with the original developers.
 
 ### ✨ Key Features
-- **100% Native Android ARM64 Vulkan Engine**: Runs directly on a custom-compiled Godot `4.7.2-stable` Forward+ Vulkan runtime — no PC emulator, no Wine/Box64 overhead.
-- **Standalone Lossless Scaling Frame Generation (`LSFG 3.1` — `x2 / x3 / x4`) WITHOUT ADB or Root**:
+- 📱 **100% Native Android ARM64 Vulkan Engine**: Runs directly on a custom-compiled Godot `4.7.2-stable` Forward+ Vulkan runtime — no PC emulator, no Wine/Box64 overhead.
+- 🚀 **Standalone Lossless Scaling Frame Generation (`LSFG 3.1` — `x2 / x3 / x4`) WITHOUT ADB or Root**:
   - Custom `volk.c` Vulkan loader patch chains `libVkLayer_LS_frame_generation.so` (`lsfg-vk`) directly inside Godot's Vulkan initialization.
   - Import your own `Lossless.dll` from Android's file picker in **Settings → PostProcess → Frame Generation (LSFG)** + **LSFG Flow Scale (`50%–100%`)** to lower GPU thermals + 1-click **Restart Now**.
-- **Advanced Mobile Upscaling Suite (All on One Page)**:
+- 🎨 **Advanced Mobile Upscaling Suite (All on One Page)**:
   - **Qualcomm Snapdragon GSR v1** (spatial 1-pass shader optimized for Adreno)
   - **Qualcomm Snapdragon GSR v2** (temporal 2-pass Vulkan compute shader with Halton jitter & depth-reconstructed motion vectors)
   - **AMD FSR 1.0** & **AMD FSR 2.2**
   - 1-click **Quick Graphics Profiles** (*Potato*, *Battery 60 FPS*, *Balanced SGSR v2*, *Ultra 120 FPS*) + **Reset Graphics Defaults** + Adaptive GPU tier shader warm-up.
-- **Dynamic Refresh-Rate-Aware FPS Limit + Custom Slider (`20–144+ FPS`)**:
+- 🎯 **Dynamic Refresh-Rate-Aware FPS Limit + Custom Slider (`20–144+ FPS`)**:
   - Automatically detects your display refresh rate (`60 / 90 / 120 / 144 Hz`) and proposes exact tear-free integer divisors (e.g. `36 / 48 / 72 / 144` on 144 Hz, `30 / 40 / 60 / 120` on 120 Hz) plus a **Custom** slider with live `Base → LSFG` preview.
-- **Full Retro Touch Controls, Sandbox Mode & Gamepad Auto-Switch**:
+- 🎮 **Full Retro Touch Controls, Sandbox Mode & Gamepad Auto-Switch**:
   - **Touch Layout Editor**: Drag every button freely, resize individually (`60%–160%`), adjust global opacity (`30%–100%`), toggle button labels (icon-only mode), haptics, dedicated **Touch Sensitivity** & **Touch Invert Y** (strictly decoupled from Gamepad controls).
-  - **Full Touch Sandbox & Android Back**: Dedicated **`SANDBOX`** touch button in Sandbox Mode, multilingual **`X BACK`** button on all overlays (Upgrade Terminal & Sandbox Panel), and native **Android Back gesture/button** support.
+  - **Full Touch Sandbox & Android Back**: Dedicated **`SANDBOX`** touch button in Sandbox Mode, multilingual **`X BACK`** button on all overlays (Upgrade Terminal & Sandbox Panel), and native **Android Back gesture/button** support (without quitting the app).
   - Automatically hides when you press any USB-C / Bluetooth gamepad button and reappears on screen touch.
-- **Interactive Performance HUD**:
+- 📊 **Interactive Performance HUD**:
   - Live **FPS** (with native + LSFG generated breakdown), **CPU temp / thermal load**, **Battery % & °C**, **LAN Ping**, and **RAM + VRAM**.
   - **Drag** anywhere on screen (or use Quick Position presets to avoid camera punch-holes), **single-tap** to toggle **Horizontal ↔ Compact**, and **double-tap** to toggle **RAM + VRAM** telemetry!
-- **Drop-In Wi-Fi LAN Co-op (Zero Steamworks)**:
-  - Host & play solo while friends join mid-game automatically over local Wi-Fi (UDP auto-discovery + custom LAN nickname + 1-tap Copy IP + live Ping + 60 Hz physics sync).
-- **Direct In-App OTA Auto-Updater, Save Backup & Smart Auto-Pause**:
-  - Downloads signed APK updates directly in-app with live progress and launches Android's installer.
+- 🌐 **Free Online Co-op (EOS + Live Voice Chat) & Drop-In Wi-Fi LAN (4 Players Max)**:
+  - Play online over 4G/5G/Wi-Fi with **zero VPN and no Epic account** (anonymous Device ID), **6-character room codes**, **optional password protection (padlock)**, **high-quality RTC voice chat** (Push-to-Talk / Continuous + tactile mic button), **multilingual profanity filter**, and **Host Kick / Persistent Block List** — or switch anytime to local **Drop-In Wi-Fi LAN**.
+- ⚡ **Direct In-App OTA Auto-Updater (`.pck` & `.apk`), Save Backup & Smart Auto-Pause**:
+  - Automatic `.pck` hot-patching (zero Android install prompt) + fallback `.apk` OTA with auto-relaunch (`ACTION_MY_PACKAGE_REPLACED`).
   - **1-Click Export Save Backup** to `Download/PITT_NATIVE_Backups/` (no root) + **Smart Solo Auto-Pause** on incoming calls or app switch + **Export Bug Report**.
-- **Full 100% 10-Language Support** (with universal multilingual font fallback): <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
+- 🌍 **Full 100% 10-Language Support** (with universal multilingual font fallback): <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 📱 Requirements
 - **Android 10+** (ARM64 / `arm64-v8a` only)
@@ -95,17 +95,18 @@
 - Portage communautaire non officiel créé par **Wazakael**.
 
 ### ✨ Fonctionnalités Principales
-- **Moteur Android ARM64 Vulkan 100 % natif** : Godot `4.7.2-stable` Forward+ recompilé sur mesure — aucun émulateur PC ni Wine/Box64.
-- **Lossless Scaling Frame Generation (`LSFG 3.1` — `x2 / x3 / x4`) autonome SANS ADB ni Root** :
+- 📱 **Moteur Android ARM64 Vulkan 100 % natif** : Godot `4.7.2-stable` Forward+ recompilé sur mesure — aucun émulateur PC ni Wine/Box64.
+- 🚀 **Lossless Scaling Frame Generation (`LSFG 3.1` — `x2 / x3 / x4`) autonome SANS ADB ni Root** :
   - Patch C++ `volk.c` qui chaîne directement `libVkLayer_LS_frame_generation.so` (`lsfg-vk`) dans Godot + **LSFG Flow Scale (`50 % – 100 %`)** pour réduire la chauffe GPU + bouton **« Redémarrer maintenant »** en 1 clic.
-- **Suite d'Upscaling sur une seule page** : **Qualcomm SGSR v1**, **Qualcomm SGSR v2 (Temporel)**, **FSR 1.0**, **FSR 2.2**, **Profils rapides** (*Potato*, *Batterie 60 FPS*, *Équilibré SGSR v2*, *Ultra 120 FPS*) et bouton **Réinitialiser graphismes**.
-- **Limite de FPS dynamique selon les Hz de l'écran + Curseur personnalisé (`20 – 144+ FPS`)** : propose automatiquement les diviseurs exacts de votre écran (`60 / 90 / 120 / 144 Hz`) + barre libre avec aperçu `Base → LSFG`.
-- **Contrôles tactiles rétro complets, Mode Sandbox & Manette (bascule auto)** :
+- 🎨 **Suite d'Upscaling sur une seule page** : **Qualcomm SGSR v1**, **Qualcomm SGSR v2 (Temporel)**, **FSR 1.0**, **FSR 2.2**, **Profils rapides** (*Potato*, *Batterie 60 FPS*, *Équilibré SGSR v2*, *Ultra 120 FPS*) et bouton **Réinitialiser graphismes**.
+- 🎯 **Limite de FPS dynamique selon les Hz de l'écran + Curseur personnalisé (`20 – 144+ FPS`)** : propose automatiquement les diviseurs exacts de votre écran (`60 / 90 / 120 / 144 Hz`) + barre libre avec aperçu `Base → LSFG`.
+- 🎮 **Contrôles tactiles rétro complets, Mode Sandbox & Manette (bascule auto)** :
   - **Éditeur tactile** (position, taille `60 % – 160 %`, opacité `30 % – 100 %`), **Sensibilité & Axe Y tactile** indépendants de la manette, vibrations, mode **icônes seules (texte ON/OFF)**.
-  - **Mode Sandbox 100 % tactile** (bouton `SANDBOX` + `X RETOUR` dans les 10 langues sur tous les overlays) et **geste / bouton Retour natif Android**.
-- **HUD Performances interactif** : FPS (natifs + générés LSFG), température CPU, batterie (`%` + `°C`), Ping LAN et **RAM + VRAM**. **Glisser** pour déplacer (ou positions rapides anti-poinçon), **1 clic** pour **Horizontal ↔ Compact**, **double-clic** pour afficher/masquer **RAM + VRAM**.
-- **Co-op Wi-Fi LAN Drop-In (sans Steamworks)** : lancez seul en hébergeant pendant que vos amis rejoignent en cours de partie, pseudo LAN personnalisé, copie IP en 1 clic et découverte UDP automatique.
-- **Mise à jour OTA directe dans l'appli, Export de sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** (appel / retour bureau) et **10 langues 100 % intégrales** (avec police de secours multilingue) : <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
+  - **Mode Sandbox 100 % tactile** (bouton `SANDBOX` + `X RETOUR` dans les 10 langues sur tous les overlays) et **geste / bouton Retour natif Android** (sans quitter le jeu).
+- 📊 **HUD Performances interactif** : FPS (natifs + générés LSFG), température CPU, batterie (`%` + `°C`), Ping LAN et **RAM + VRAM**. **Glisser** pour déplacer (ou positions rapides anti-poinçon), **1 clic** pour **Horizontal ↔ Compact**, **double-clic** pour afficher/masquer **RAM + VRAM**.
+- 🌐 **Co-op En Ligne gratuit (EOS + Chat Vocal) & Wi-Fi LAN Drop-In (4 joueurs max)** :
+  - Jouez en ligne en 4G/5G/Wi-Fi **sans VPN et sans compte Epic** (Device ID anonyme), **code de salle 6 car.**, **mot de passe optionnel (cadenas)**, **chat vocal RTC haute qualité** (Push-to-Talk / Continu + bouton micro tactile), **filtre anti-insultes multilingue**, et **Virer / Bloquer (persistant)** — ou basculez en **Wi-Fi LAN Drop-In** à tout moment.
+- ⚡ **Mises à jour OTA automatiques (`.pck` & `.apk`), Export sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** et **10 langues 100 % intégrales** : <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Installation
 1. Téléchargez et installez **`PITT_NATIVE_v1.3.0.apk`** depuis l'onglet [Releases](../../releases/latest).
@@ -124,12 +125,13 @@
 - Port comunitario no oficial creado por **Wazakael**.
 
 ### ✨ Características Principales
-- **Motor Nativo Android ARM64 Vulkan** (`Godot 4.7.2-stable`) sin emuladores ni Wine/Box64.
-- **Lossless Scaling Frame Generation (`LSFG 3.1` — `x2 / x3 / x4`) autónomo SIN ADB ni Root** + **LSFG Flow Scale (`50%–100%`)**.
-- **Upscaling móvil unificado**: **Qualcomm SGSR v1 / v2**, **FSR 1.0 / 2.2**, **Perfiles gráficos rápidos** y **Límite de FPS dinámico según los Hz de pantalla** + deslizador personalizado.
-- **Controles táctiles retro + Modo Sandbox + Mando automático**: Editor de diseño táctil, sensibilidad e invertir eje Y táctil independientes del mando, botón táctil **`SANDBOX`**, botón **`X VOLVER`** en 10 idiomas y soporte nativo del **gesto Atrás de Android**.
-- **HUD de rendimiento interactivo**: arrastra libremente (o elige posición anti-notch), **1 toque** para **Horizontal ↔ Compacto**, **doble toque** para activar **RAM + VRAM**.
-- **Co-op Wi-Fi LAN Drop-In** (unirse en mitad de la partida), **Actualizador OTA integrado**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
+- 📱 **Motor Nativo Android ARM64 Vulkan** (`Godot 4.7.2-stable`) sin emuladores ni Wine/Box64.
+- 🚀 **Lossless Scaling Frame Generation (`LSFG 3.1` — `x2 / x3 / x4`) autónomo SIN ADB ni Root** + **LSFG Flow Scale (`50%–100%`)**.
+- 🎨 **Upscaling móvil unificado**: **Qualcomm SGSR v1 / v2**, **FSR 1.0 / 2.2**, **Perfiles gráficos rápidos** y **Límite de FPS dinámico según los Hz de pantalla** + deslizador personalizado.
+- 🎮 **Controles táctiles retro + Modo Sandbox + Mando automático**: Editor de diseño táctil, sensibilidad e invertir eje Y táctil independientes del mando, botón táctil **`SANDBOX`**, botón **`X VOLVER`** en 10 idiomas y soporte nativo del **gesto Atrás de Android**.
+- 📊 **HUD de rendimiento interactivo**: arrastra libremente (o elige posición anti-notch), **1 toque** para **Horizontal ↔ Compacto**, **doble toque** para activar **RAM + VRAM**.
+- 🌐 **Co-op Online gratuito (EOS + Chat de voz + Candado) y Wi-Fi LAN Drop-In** (máx. 4 jugadores, sin VPN ni cuenta Epic, filtro multilingüe y moderación Expulsar/Bloquear).
+- ⚡ **Actualizador OTA automático (`.pck` / `.apk`)**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Instalación
 1. Descarga e instala **`PITT_NATIVE_v1.3.0.apk`** desde [Releases](../../releases/latest).

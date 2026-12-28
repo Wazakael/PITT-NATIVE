@@ -10,9 +10,9 @@
 
 ### 🎮 Touch Layout Editor (Drag, Resize & Opacity)
 - New **"Customize Touch Layout"** button in **Settings → General** (accessible from both Main Menu and Pause Menu).
-- **Drag any of the 8 retro touch buttons** anywhere on screen with automatic edge-clamping.
-- **Per-button scale slider (`60%–160%`)** with live resize & selection highlight frame.
-- **Global Touch HUD opacity slider (`30%–100%`)**, 1-tap **Reset**, and persistent saving in `touch_layout.cfg`.
+- 🎮 **Drag any of the 8 retro touch buttons** anywhere on screen with automatic edge-clamping.
+- 🎮 **Per-button scale slider (`60%–160%`)** with live resize & selection highlight frame.
+- 🎮 **Global Touch HUD opacity slider (`30%–100%`)**, 1-tap **Reset**, and persistent saving in `touch_layout.cfg`.
 
 ### ⚡ 1-Click Quick Graphics Profiles & Bug Report Exporter
 - New **Quick Profile** selector at the top of **Settings → PostProcess**:
@@ -37,8 +37,8 @@
 
 ### 🎮 Éditeur de disposition tactile complet
 - Nouveau bouton **« Personnaliser le tactile »** dans **Paramètres → Général** (accessible depuis le menu principal et en pause).
-- **Déplacement libre au doigt** des 8 boutons rétro (avec blocage automatique sur les bords de l'écran).
-- **Redimensionnement individuel (`60 % – 160 %`)**, **opacité globale (`30 % – 100 %`)**, bouton **Réinitialiser** et sauvegarde persistante dans `touch_layout.cfg`.
+- 🎮 **Déplacement libre au doigt** des 8 boutons rétro (avec blocage automatique sur les bords de l'écran).
+- 🎨 **Redimensionnement individuel (`60 % – 160 %`)**, **opacité globale (`30 % – 100 %`)**, bouton **Réinitialiser** et sauvegarde persistante dans `touch_layout.cfg`.
 
 ### ⚡ Profils graphiques rapides en 1 clic & Export de rapport de bug
 - Nouveau sélecteur **Profil Rapide** en haut de **Paramètres → PostProcess** (*Potato*, *Batterie 60 FPS*, *Équilibré SGSR v2*, *Ultra 120 FPS SGSR v2 + LSFG*).
