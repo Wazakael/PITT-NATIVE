@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Unofficial 100% Native Android (ARM64 Vulkan) Port & Zero-Asset Launcher for <i>Project P.I.T.T.</i></b><br/>
-  Featuring Standalone <b>Lossless Scaling LSFG 3.1</b> (Zero ADB / Zero Root), <b>Qualcomm SGSR v1 & v2</b>, <b>FSR 1.0 / 2.2</b>, Retro Touch Controls + Sandbox, Gamepad Auto-Switch, In-App OTA Updates & Drop-In Wi-Fi LAN Co-op.<br/><br/>
+  Featuring Standalone <b>Lossless Scaling LSFG 3.1</b> (Zero ADB / Zero Root), <b>Qualcomm SGSR v1 & v2</b>, <b>FSR 1.0 / 2.2</b>, <b>Online Co-op (EOS + Live Voice Chat)</b> &amp; Wi-Fi LAN Co-op, Retro Touch Controls (Phone / Claw / Tablet + Sandbox), Gamepad Auto-Switch &amp; Instant In-App `.pck` OTA Updates.<br/><br/>
   <a href="#-english"><img src="https://flagcdn.com/20x15/gb.png" width="18" alt="EN" /> English</a> •
   <a href="#-fran%C3%A7ais"><img src="https://flagcdn.com/20x15/fr.png" width="18" alt="FR" /> Français</a> •
   <a href="#-espa%C3%B1ol"><img src="https://flagcdn.com/20x15/es.png" width="18" alt="ES" /> Español</a> •
@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/Wazakael/PITT-NATIVE/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.3.0%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.4.0%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
   </a>
 </p>
 
