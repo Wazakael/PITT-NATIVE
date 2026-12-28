@@ -1216,6 +1216,10 @@ func _on_coop_back() -> void :
 	coop_menu.close()
 	$Background / MenuButtons.visible = true
 	_temporarily_ignore_input()
+	if EOSManager and not EOSManager.cached_leaderboard.is_empty():
+		_render_lb_data(EOSManager.cached_leaderboard)
+	else:
+		_update_my_rank_footer(0, _get_best_local_score())
 
 	if InputManager.using_gamepad and coop_button:
 		coop_button.grab_focus.call_deferred()
@@ -1606,11 +1610,13 @@ func _render_lb_data(data: Dictionary) -> void :
 		return
 	for r in recs:
 		var rnk: int = int(r.get("rank", 0))
+		var is_me: bool = bool(r.get("is_me", false))
 		var nm: String = String(r.get("name", "Worker"))
+		if is_me and EOSManager and EOSManager.has_method("get_saved_player_name"):
+			nm = EOSManager.get_saved_player_name()
 		if nm.length() > 12:
 			nm = nm.substr(0, 11) + "."
 		var sc: int = int(r.get("score", 0))
-		var is_me: bool = bool(r.get("is_me", false))
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var col := Color(0.90, 0.93, 0.98, 0.95)
