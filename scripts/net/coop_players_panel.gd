@@ -40,13 +40,10 @@ var _listening_ptt: bool = false
 
 func _ready() -> void :
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Repositionne le panneau Joueurs sur la droite à hauteur des yeux (plus écrasé en bas !)
-	set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	offset_left = -640.0
-	offset_right = -24.0
-	offset_top = 104.0
-	offset_bottom = -96.0
-	custom_minimum_size = Vector2(560, 200)
+	# Remplit proprement le sous-menu modal "Joueurs" du Menu Pause (plus écrasé en bas !)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	custom_minimum_size = Vector2(560, 260)
 	_rows = get_node_or_null("Rows") as VBoxContainer
 
 	if _rows == null:

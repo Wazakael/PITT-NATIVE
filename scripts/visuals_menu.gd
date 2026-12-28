@@ -85,7 +85,10 @@ var _touch_invert_y_toggle: CheckBox = null
 var _touch_labels_label: Label = null
 var _touch_labels_toggle: CheckBox = null
 var _backup_save_btn: Button = null
+var _restore_save_btn: Button = null
 var _backup_save_status_lbl: Label = null
+var _thermal_guard_toggle: CheckBox = null
+var _flip_screen_toggle: CheckBox = null
 var _check_update_btn: Button = null
 var _check_update_status_lbl: Label = null
 var _bug_report_btn: Button = null
@@ -579,6 +582,79 @@ func _setup_perf_hud_control():
 	_backup_save_btn.pressed.connect(_on_backup_save_pressed)
 	_backup_save_btn.mouse_entered.connect(_on_mouse_entered)
 	bak_box.add_child(_backup_save_btn)
+
+	# 1-Click Restore Latest Backup (v1.3.3)
+	_restore_save_btn = Button.new()
+	_restore_save_btn.name = "RestoreSaveButton"
+	_restore_save_btn.text = LocalizationManager.tr_ui("RESTORE_SAVE_BTN") if LocalizationManager else "Restore Latest Backup"
+	_restore_save_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_restore_save_btn.custom_minimum_size = Vector2(440, 58)
+	if pixel_font:
+		_restore_save_btn.add_theme_font_override("font", pixel_font)
+	_restore_save_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
+	_restore_save_btn.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
+	_restore_save_btn.pressed.connect(_on_restore_save_pressed)
+	_restore_save_btn.mouse_entered.connect(_on_mouse_entered)
+	bak_box.add_child(_restore_save_btn)
+
+	# Thermal Guard (Auto Cool — OFF par défaut !)
+	var tg_row := VBoxContainer.new()
+	tg_row.name = "HBoxContainerThermalGuard"
+	var tg_lbl := Label.new()
+	tg_lbl.text = LocalizationManager.tr_ui("THERMAL_GUARD") if LocalizationManager else "Thermal Guard (Auto Cool)"
+	tg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		tg_lbl.add_theme_font_override("font", pixel_font)
+	tg_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	tg_row.add_child(tg_lbl)
+	_thermal_guard_toggle = CheckBox.new()
+	_thermal_guard_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_thermal_guard_toggle.custom_minimum_size = Vector2(220, 54)
+	if pixel_font:
+		_thermal_guard_toggle.add_theme_font_override("font", pixel_font)
+	_thermal_guard_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	_thermal_guard_toggle.button_pressed = PostProcessManager.thermal_guard_enabled if PostProcessManager else false
+	_thermal_guard_toggle.text = tr("VISUALS_ON") if _thermal_guard_toggle.button_pressed else tr("VISUALS_OFF")
+	_thermal_guard_toggle.toggled.connect(func(p: bool):
+		_play_ui_sound(click_sound)
+		if PostProcessManager:
+			PostProcessManager.thermal_guard_enabled = p
+			PostProcessManager.save_graphics_settings()
+		_thermal_guard_toggle.text = tr("VISUALS_ON") if p else tr("VISUALS_OFF"))
+	tg_row.add_child(_thermal_guard_toggle)
+	gen_tab.add_child(tg_row)
+	if return_btn:
+		gen_tab.move_child(tg_row, return_btn.get_index())
+
+	# Flip Screen 180° (Landscape reverse pour câble USB-C)
+	var fl_row := VBoxContainer.new()
+	fl_row.name = "HBoxContainerFlipScreen"
+	var fl_lbl := Label.new()
+	fl_lbl.text = LocalizationManager.tr_ui("FLIP_SCREEN_180") if LocalizationManager else "Flip Screen 180°"
+	fl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		fl_lbl.add_theme_font_override("font", pixel_font)
+	fl_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	fl_row.add_child(fl_lbl)
+	_flip_screen_toggle = CheckBox.new()
+	_flip_screen_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_flip_screen_toggle.custom_minimum_size = Vector2(220, 54)
+	if pixel_font:
+		_flip_screen_toggle.add_theme_font_override("font", pixel_font)
+	_flip_screen_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	_flip_screen_toggle.button_pressed = PostProcessManager.flip_screen_180 if PostProcessManager else false
+	_flip_screen_toggle.text = tr("VISUALS_ON") if _flip_screen_toggle.button_pressed else tr("VISUALS_OFF")
+	_flip_screen_toggle.toggled.connect(func(p: bool):
+		_play_ui_sound(click_sound)
+		if PostProcessManager:
+			PostProcessManager.flip_screen_180 = p
+			PostProcessManager.apply_screen_flip()
+			PostProcessManager.save_graphics_settings()
+		_flip_screen_toggle.text = tr("VISUALS_ON") if p else tr("VISUALS_OFF"))
+	fl_row.add_child(_flip_screen_toggle)
+	gen_tab.add_child(fl_row)
+	if return_btn:
+		gen_tab.move_child(fl_row, return_btn.get_index())
 
 	_backup_save_status_lbl = Label.new()
 	_backup_save_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1974,6 +2050,57 @@ func _on_perf_hud_pos_selected(index: int) -> void :
 	if phud and phud.has_method("snap_to_preset"):
 		phud.call("snap_to_preset", clampi(index, 0, 3))
 	_play_ui_sound(click_sound)
+
+
+func _on_restore_save_pressed() -> void :
+	_play_ui_sound(click_sound)
+	var roots: Array[String] = []
+	if OS.has_feature("android"):
+		roots.append("/storage/emulated/0/Download/PITT_NATIVE_Backups")
+	roots.append(ProjectSettings.globalize_path("user://backups"))
+	var latest_dir := ""
+	var latest_name := ""
+	for r in roots:
+		var d := DirAccess.open(r)
+		if d == null:
+			continue
+		d.list_dir_begin()
+		var sub := d.get_next()
+		while sub != "":
+			if d.current_is_dir() and sub.begins_with("backup_") and sub > latest_name:
+				latest_name = sub
+				latest_dir = r.path_join(sub)
+			sub = d.get_next()
+		d.list_dir_end()
+	if latest_dir == "":
+		if _backup_save_status_lbl:
+			_backup_save_status_lbl.text = LocalizationManager.tr_ui("RESTORE_SAVE_NONE") if LocalizationManager else "No backup found."
+			_backup_save_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.30, 1.0))
+			_backup_save_status_lbl.visible = true
+		return
+	var restored := 0
+	var bd := DirAccess.open(latest_dir)
+	if bd:
+		bd.list_dir_begin()
+		var fn := bd.get_next()
+		while fn != "":
+			if not bd.current_is_dir():
+				var low := fn.to_lower()
+				if low.ends_with(".save") or low.ends_with(".cfg") or low.ends_with(".json") or low.ends_with(".dat"):
+					var data := FileAccess.get_file_as_bytes(latest_dir.path_join(fn))
+					if data.size() > 0:
+						var wf := FileAccess.open("user://" + fn, FileAccess.WRITE)
+						if wf:
+							wf.store_buffer(data)
+							wf.close()
+							restored += 1
+			fn = bd.get_next()
+		bd.list_dir_end()
+	if _backup_save_status_lbl:
+		var fmt := LocalizationManager.tr_ui("RESTORE_SAVE_OK") if LocalizationManager else "Backup restored (%d files)!"
+		_backup_save_status_lbl.text = fmt % restored
+		_backup_save_status_lbl.add_theme_color_override("font_color", Color(0.25, 0.96, 0.50, 1.0))
+		_backup_save_status_lbl.visible = true
 
 
 func _on_backup_save_pressed() -> void :

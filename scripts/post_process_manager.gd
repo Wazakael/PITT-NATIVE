@@ -46,6 +46,9 @@ var show_perf_hud: bool = false
 var touch_controls_mode: int = 0 # 0=Auto (Android sans manette), 1=Activé, 2=Désactivé
 var lsfg_multiplier: int = 0 # 0=OFF, 2=x2, 3=x3, 4=x4 (applied at launch via lsfg-vk Vulkan layer)
 var lsfg_flow_scale: float = 0.65 # 0.50, 0.65, 0.75, 1.00 (lower = much cooler GPU!)
+var thermal_guard_enabled: bool = false # Désactivé par défaut (activable dans Options -> Général)
+var thermal_guard_active: bool = false
+var flip_screen_180: bool = false # Inverser l'écran paysage à 180° (pratique pour câble USB-C)
 
 const FrameGenCaptureScript = preload("res://shaders/frame_gen/frame_gen_effect.gd")
 
@@ -348,6 +351,13 @@ func apply_perf_hud() -> void :
 		_setup_perf_hud()
 	if _perf_hud != null:
 		_perf_hud.visible = show_perf_hud
+
+
+func apply_screen_flip() -> void :
+	if OS.has_feature("android"):
+		DisplayServer.screen_set_orientation(
+			DisplayServer.SCREEN_REVERSE_LANDSCAPE if flip_screen_180 else DisplayServer.SCREEN_SENSOR_LANDSCAPE
+		)
 
 
 func get_perf_hud() -> CanvasLayer:
@@ -736,6 +746,8 @@ func save_graphics_settings():
 	config.set_value("graphics", "touch_controls_mode", touch_controls_mode)
 	config.set_value("graphics", "lsfg_multiplier", lsfg_multiplier)
 	config.set_value("graphics", "lsfg_flow_scale", lsfg_flow_scale)
+	config.set_value("graphics", "thermal_guard_enabled", thermal_guard_enabled)
+	config.set_value("graphics", "flip_screen_180", flip_screen_180)
 	config.save("user://graphics_settings.cfg")
 	save_lsfg_bootstrap_config()
 	print("Graphics settings saved - Window: ", window_size, " Render scale: ", render_scale)
@@ -772,7 +784,10 @@ func load_graphics_settings():
 		touch_controls_mode = config.get_value("graphics", "touch_controls_mode", 0)
 		lsfg_multiplier = config.get_value("graphics", "lsfg_multiplier", 0)
 		lsfg_flow_scale = clampf(float(config.get_value("graphics", "lsfg_flow_scale", 0.65)), 0.5, 1.0)
+		thermal_guard_enabled = bool(config.get_value("graphics", "thermal_guard_enabled", false))
+		flip_screen_180 = bool(config.get_value("graphics", "flip_screen_180", false))
 		apply_perf_hud()
+		apply_screen_flip()
 		apply_fill_screen()
 		apply_quality_extras()
 		apply_vsync()

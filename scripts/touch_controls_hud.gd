@@ -1443,6 +1443,29 @@ func _load_touch_layout() -> void :
 		b.queue_redraw()
 
 
+func _apply_claw_4finger_layout() -> void :
+	# Profil optionnel Claw 4 doigts (Saut & Utiliser accessibles aux index en haut)
+	_reset_touch_layout_defaults()
+	if _btn_jump:
+		_btn_jump.offset_left = -210.0
+		_btn_jump.offset_top = 150.0
+		_btn_jump.offset_right = -210.0 + _btn_jump.default_size.x
+		_btn_jump.offset_bottom = 150.0 + _btn_jump.default_size.y
+		_btn_jump.queue_redraw()
+	if _btn_interact:
+		_btn_interact.offset_left = 120.0
+		_btn_interact.offset_top = 150.0
+		_btn_interact.offset_right = 120.0 + _btn_interact.default_size.x
+		_btn_interact.offset_bottom = 150.0 + _btn_interact.default_size.y
+		_btn_interact.queue_redraw()
+	if _btn_sprint:
+		_btn_sprint.offset_left = 230.0
+		_btn_sprint.offset_top = 150.0
+		_btn_sprint.offset_right = 230.0 + _btn_sprint.default_size.x
+		_btn_sprint.offset_bottom = 150.0 + _btn_sprint.default_size.y
+		_btn_sprint.queue_redraw()
+
+
 func _reset_touch_layout_defaults() -> void :
 	_hud_opacity = 1.0
 	_apply_hud_opacity()
@@ -1674,6 +1697,16 @@ func _ensure_editor_ui() -> void :
 	_edit_reset_btn.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35, 1.0))
 	_edit_reset_btn.pressed.connect(_reset_touch_layout_defaults)
 	btn_row.add_child(_edit_reset_btn)
+
+	var claw_btn := Button.new()
+	claw_btn.text = LocalizationManager.tr_ui("TOUCH_PRESET_CLAW") if LocalizationManager else "Claw (4-Finger)"
+	claw_btn.custom_minimum_size = Vector2(210, 40)
+	if PIXEL_FONT:
+		claw_btn.add_theme_font_override("font", PIXEL_FONT)
+	claw_btn.add_theme_font_size_override("font_size", 14)
+	claw_btn.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
+	claw_btn.pressed.connect(_apply_claw_4finger_layout)
+	btn_row.add_child(claw_btn)
 
 	_edit_save_btn = Button.new()
 	_edit_save_btn.custom_minimum_size = Vector2(220, 40)

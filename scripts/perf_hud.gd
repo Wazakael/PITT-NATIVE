@@ -44,6 +44,9 @@ var _c_ping_lbl: Label = null
 
 var _compact_mode: bool = false
 var _show_ram: bool = false
+var _thermal_hot_ticks: int = 0
+var _thermal_cool_ticks: int = 0
+var _thermal_orig_scale: float = -1.0
 var hud_pos_preset: int = 0
 var _accum: float = 0.0
 var _android_plugin: Object = null
@@ -486,7 +489,36 @@ func _refresh_text() -> void :
 		_c_ram_lbl.text = ram_str
 		_c_ram_lbl.add_theme_color_override("font_color", ram_col)
 
-	# 4. Battery badge
+	# 4. Battery badge + Thermal Guard (opt-in uniquement !)
+	if PostProcessManager and PostProcessManager.thermal_guard_enabled:
+		var is_hot: bool = (bat_c >= 42.0) or (cpu_c >= 75.0)
+		var is_cool: bool = (bat_c <= 0.0 or bat_c <= 38.0) and (cpu_c <= 0.0 or cpu_c <= 65.0)
+		if is_hot:
+			_thermal_hot_ticks += 1
+			_thermal_cool_ticks = 0
+			if _thermal_hot_ticks >= 10 and not PostProcessManager.thermal_guard_active:
+				_thermal_orig_scale = PostProcessManager.render_scale
+				var cooled_scale := maxf(0.50, PostProcessManager.render_scale - 0.10)
+				PostProcessManager.thermal_guard_active = true
+				PostProcessManager.render_scale = cooled_scale
+				PostProcessManager.apply_render_scale()
+		elif is_cool and PostProcessManager.thermal_guard_active:
+			_thermal_cool_ticks += 1
+			_thermal_hot_ticks = 0
+			if _thermal_cool_ticks >= 12 and _thermal_orig_scale > 0.0:
+				PostProcessManager.thermal_guard_active = false
+				PostProcessManager.render_scale = _thermal_orig_scale
+				PostProcessManager.apply_render_scale()
+				_thermal_orig_scale = -1.0
+		else:
+			_thermal_hot_ticks = 0
+			_thermal_cool_ticks = 0
+	elif PostProcessManager and PostProcessManager.thermal_guard_active and _thermal_orig_scale > 0.0:
+		PostProcessManager.thermal_guard_active = false
+		PostProcessManager.render_scale = _thermal_orig_scale
+		PostProcessManager.apply_render_scale()
+		_thermal_orig_scale = -1.0
+
 	var bat_str := "BAT --"
 	var bat_col := Color(0.65, 0.70, 0.78, 1.0)
 	if bat_pct >= 0:
