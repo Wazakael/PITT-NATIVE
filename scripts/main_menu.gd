@@ -1546,7 +1546,7 @@ func _refresh_top50_leaderboard_async() -> void :
 		_update_my_rank_footer(0, _get_best_local_score())
 		return
 	_render_lb_status(String(LB_LOADING_I18N.get(_get_lb_locale(), "Loading Top 50...")))
-	var nick: String = Net.get_local_nickname() if Net and Net.has_method("get_local_nickname") else "Worker"
+	var nick: String = EOSManager.get_saved_player_name()
 	var ok_login: bool = await EOSManager.ensure_eos_ready_async(nick)
 	if not is_instance_valid(self):
 		return
@@ -1643,11 +1643,13 @@ func _render_lb_data(data: Dictionary) -> void :
 func _update_my_rank_footer(my_rank: int, my_score: int) -> void :
 	if _lb_my_rank_lbl == null:
 		return
-	var you_lbl: String = String(LB_YOU_I18N.get(_get_lb_locale(), "YOU"))
+	var my_name: String = EOSManager.get_saved_player_name() if EOSManager and EOSManager.has_method("get_saved_player_name") else String(LB_YOU_I18N.get(_get_lb_locale(), "YOU"))
+	if my_name.length() > 11:
+		my_name = my_name.substr(0, 10) + "."
 	var score_txt: String = "$%s" % _compact_money(str(my_score))
 	if my_rank > 0:
-		_lb_my_rank_lbl.text = "%s: #%d  •  %s" % [you_lbl, my_rank, score_txt]
+		_lb_my_rank_lbl.text = "%s: #%d  •  %s" % [my_name, my_rank, score_txt]
 	elif my_score > 0:
-		_lb_my_rank_lbl.text = "%s: #50+  •  %s" % [you_lbl, score_txt]
+		_lb_my_rank_lbl.text = "%s: #50+  •  %s" % [my_name, score_txt]
 	else:
-		_lb_my_rank_lbl.text = "%s: —  •  $0" % you_lbl
+		_lb_my_rank_lbl.text = "%s: —  •  $0" % my_name

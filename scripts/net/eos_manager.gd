@@ -794,11 +794,24 @@ func _exit_tree() -> void :
 	end_metrics_session()
 
 
+func get_saved_player_name() -> String:
+	if Net and Net.transport and Net.transport.has_method("local_name"):
+		var n := String(Net.transport.call("local_name")).strip_edges()
+		if n != "":
+			return TextSanitizer.sanitize_fallback(n, "Worker")
+	var cfg := ConfigFile.new()
+	if cfg.load("user://lan_profile.cfg") == OK:
+		var saved := String(cfg.get_value("lan", "nickname", "")).strip_edges()
+		if saved != "":
+			return TextSanitizer.sanitize_fallback(saved, "Worker")
+	return "Worker"
+
+
 func _notification(what: int) -> void :
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		end_metrics_session()
 	elif what == NOTIFICATION_APPLICATION_RESUMED and eos_logged_in and not _metrics_session_active:
-		start_metrics_session(Net.get_local_nickname() if Net and Net.has_method("get_local_nickname") else "Worker")
+		start_metrics_session(get_saved_player_name())
 
 
 func start_metrics_session(display_name: String = "Worker") -> void :
