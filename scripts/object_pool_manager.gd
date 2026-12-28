@@ -460,7 +460,7 @@ func initialize(loaded_resources: Dictionary) -> void :
 		_create_pool_sync(id, {"scene": scene, "initial": init_count, "max": cfg.max})
 		done += 1
 		LoadingScreen.set_manual_progress(float(done) / float(total))
-		if done % 2 == 0:
+		if done % 6 == 0:
 			await get_tree().process_frame
 
 	_initialized = true
