@@ -16,8 +16,8 @@ var _debug_input_buffer: Array[String] = []
 
 const MAX_MODIFIER_ITEMS: = 12
 const PLAYERS_TITLE_I18N := {
-	"en": "PLAYERS", "fr": "JOUEURS", "es": "JUGADORES", "de": "SPIELER",
-	"pt-br": "JOGADORES", "pl": "GRACZE", "ru": "ИГРОКИ", "cn": "玩家", "jp": "プレイヤー", "ko": "플레이어",
+	"en": "Players", "fr": "Joueurs", "es": "Jugadores", "de": "Spieler",
+	"pt-br": "Jogadores", "pl": "Gracze", "ru": "Игроки", "cn": "玩家", "jp": "プレイヤー", "ko": "플레이어",
 }
 var _players_btn: Button = null
 var _players_subpage: VBoxContainer = null

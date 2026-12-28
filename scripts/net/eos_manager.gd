@@ -306,6 +306,8 @@ func ensure_eos_ready_async(display_name: String) -> bool:
 	if not HPlatform.is_ready():
 		# Créer explicitement le dossier cache EOS (obligatoire sur Android !)
 		DirAccess.make_dir_recursive_absolute(HPlatform.cache_directory)
+		# Garder le salon vocal RTC actif même si une fenêtre système/permission Android apparaît !
+		HPlatform.rtc_options_background_mode = EOS.Platform.RTCBackgroundMode.KeepRoomsAlive
 		var creds := HCredentials.new()
 		creds.product_name = "PITT NATIVE"
 		creds.product_version = String(ProjectSettings.get_setting("application/config/version", "1.3.0"))
@@ -499,10 +501,17 @@ func start_voice_session(lobby_id: String, rtc_room: String = "") -> void :
 	_ptt_grace_timer = 0.0
 	_currently_transmitting = false
 	refresh_audio_input_devices()
-	_apply_input_device_settings()
+	# S'assurer que la réception vocale globale est bien activée pour toute la salle RTC
+	if HPlatform.is_ready() and local_puid != "" and current_rtc_room_name != "":
+		var r_opts := EOS.RTCAudio.UpdateReceivingOptions.new()
+		r_opts.local_user_id = local_puid
+		r_opts.room_name = current_rtc_room_name
+		r_opts.participant_id = ""
+		r_opts.audio_enabled = true
+		EOS.RTCAudio.RTCAudioInterface.update_receiving(r_opts)
 	var want_tx: bool = (voice_mode == VoiceMode.CONTINUOUS and not local_mic_muted)
 	_set_rtc_sending(want_tx, true)
-	# Re-synchronise après connexion asynchrone de la salle RTC EOS (évite le micro ouvert par défaut !)
+	# Re-synchronise après connexion asynchrone de la salle RTC EOS
 	get_tree().create_timer(1.5).timeout.connect(func():
 		if voice_active_in_lobby:
 			var cur_want: bool = (voice_mode == VoiceMode.CONTINUOUS and not local_mic_muted) or (voice_mode == VoiceMode.PUSH_TO_TALK and (_ptt_hw_held or _ptt_touch_held))
@@ -588,8 +597,14 @@ func _set_rtc_sending(enabled: bool, force: bool = false) -> void :
 
 
 func refresh_audio_input_devices() -> void :
+	_refresh_audio_input_devices_async()
+
+
+func _refresh_audio_input_devices_async() -> void :
 	available_input_devices.clear()
 	if HPlatform.is_ready():
+		var q_opts := EOS.RTCAudio.QueryInputDevicesInformationOptions.new()
+		await EOS.RTCAudio.RTCAudioInterface.query_input_devices_information(q_opts).completed
 		var cnt: int = EOS.RTCAudio.RTCAudioInterface.get_input_devices_count()
 		for i in range(cnt):
 			var c_opts := EOS.RTCAudio.CopyInputDeviceInformationByIndexOptions.new()
@@ -617,7 +632,8 @@ func refresh_audio_input_devices() -> void :
 			break
 	if not still_present and not available_input_devices.is_empty():
 		selected_input_device_id = String(available_input_devices[0]["id"])
-		_apply_input_device_settings()
+		if selected_input_device_id != "":
+			_apply_input_device_settings()
 
 	audio_devices_refreshed.emit(available_input_devices)
 
@@ -638,7 +654,7 @@ func select_input_device(device_id: String) -> void :
 
 
 func _apply_input_device_settings() -> void :
-	if not HPlatform.is_ready() or local_puid == "":
+	if not HPlatform.is_ready() or local_puid == "" or selected_input_device_id == "":
 		return
 	var opts := EOS.RTCAudio.SetInputDeviceSettingsOptions.new()
 	opts.local_user_id = local_puid

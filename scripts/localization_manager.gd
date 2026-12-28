@@ -8,7 +8,7 @@ const SETTINGS_PATH: = "user://locale.cfg"
 
 const MULTILANG_STRINGS := {
 	"en": {
-		"PAUSE_PLAYERS_BTN": "PLAYERS",
+		"PAUSE_PLAYERS_BTN": "Players",
 		"THERMAL_GUARD": "Thermal Guard (Auto Cool)",
 		"FLIP_SCREEN_180": "Flip Screen 180°",
 		"RESTORE_SAVE_BTN": "Restore Latest Backup",
@@ -147,7 +147,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X BACK",
 	},
 	"fr": {
-		"PAUSE_PLAYERS_BTN": "JOUEURS",
+		"PAUSE_PLAYERS_BTN": "Joueurs",
 		"THERMAL_GUARD": "Anti-chauffe (Thermal Guard)",
 		"FLIP_SCREEN_180": "Inverser l'écran (180°)",
 		"RESTORE_SAVE_BTN": "Restaurer sauvegarde",
@@ -286,7 +286,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X RETOUR",
 	},
 	"es": {
-		"PAUSE_PLAYERS_BTN": "JUGADORES",
+		"PAUSE_PLAYERS_BTN": "Jugadores",
 		"THERMAL_GUARD": "Protección térmica (Auto)",
 		"FLIP_SCREEN_180": "Girar pantalla 180°",
 		"RESTORE_SAVE_BTN": "Restaurar copia",
@@ -425,7 +425,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X VOLVER",
 	},
 	"de": {
-		"PAUSE_PLAYERS_BTN": "SPIELER",
+		"PAUSE_PLAYERS_BTN": "Spieler",
 		"THERMAL_GUARD": "Hitzeschutz (Thermal Guard)",
 		"FLIP_SCREEN_180": "Bildschirm drehen (180°)",
 		"RESTORE_SAVE_BTN": "Backup wiederherstellen",
@@ -564,7 +564,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X ZURÜCK",
 	},
 	"pt-br": {
-		"PAUSE_PLAYERS_BTN": "JOGADORES",
+		"PAUSE_PLAYERS_BTN": "Jogadores",
 		"THERMAL_GUARD": "Proteção Térmica (Auto)",
 		"FLIP_SCREEN_180": "Inverter tela (180°)",
 		"RESTORE_SAVE_BTN": "Restaurar Backup",
@@ -703,7 +703,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X VOLTAR",
 	},
 	"pl": {
-		"PAUSE_PLAYERS_BTN": "GRACZE",
+		"PAUSE_PLAYERS_BTN": "Gracze",
 		"THERMAL_GUARD": "Ochrona termiczna",
 		"FLIP_SCREEN_180": "Obróć ekran (180°)",
 		"RESTORE_SAVE_BTN": "Przywróć kopię",
@@ -842,7 +842,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X WSTECZ",
 	},
 	"ru": {
-		"PAUSE_PLAYERS_BTN": "ИГРОКИ",
+		"PAUSE_PLAYERS_BTN": "Игроки",
 		"THERMAL_GUARD": "Защита от перегрева",
 		"FLIP_SCREEN_180": "Перевернуть экран (180°)",
 		"RESTORE_SAVE_BTN": "Восстановить сохранение",

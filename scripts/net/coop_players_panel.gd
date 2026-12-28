@@ -40,10 +40,11 @@ var _listening_ptt: bool = false
 
 func _ready() -> void :
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Remplit proprement le sous-menu modal "Joueurs" du Menu Pause (plus écrasé en bas !)
+	# Retire la limite custom_maximum_size=(800,140) de pause_menu.tscn qui écrasait la liste des joueurs !
+	set("custom_maximum_size", Vector2.ZERO)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(560, 260)
+	custom_minimum_size = Vector2(720, 360)
 	_rows = get_node_or_null("Rows") as VBoxContainer
 
 	if _rows == null:
