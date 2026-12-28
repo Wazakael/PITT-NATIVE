@@ -428,9 +428,12 @@ func _mount_ota_patch_if_newer() -> void :
 	const PATCH_VER := "user://updates/patch_version.txt"
 	if not FileAccess.file_exists(PATCH_PCK) or not FileAccess.file_exists(PATCH_VER):
 		return
-	var apk_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.2.2"))
+	var base_apk_ver: String = String(ProjectSettings.get_setting("pitt/base_apk_version", ""))
+	if base_apk_ver == "":
+		base_apk_ver = String(ProjectSettings.get_setting("application/config/version", "1.3.0"))
+		ProjectSettings.set_setting("pitt/base_apk_version", base_apk_ver)
 	var patch_ver: String = FileAccess.get_file_as_string(PATCH_VER).strip_edges()
-	if not UpdateChecker._is_newer_version(patch_ver, apk_ver):
+	if not UpdateChecker._is_newer_version(patch_ver, base_apk_ver):
 		# L'APK installé est déjà aussi récent ou plus récent : nettoyage propre du vieux patch
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_PCK))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_VER))
@@ -447,7 +450,9 @@ func _mount_ota_patch_if_newer() -> void :
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_PCK))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_VER))
 		return
-	print("[InstallerBoot] Mounted OTA patch.pck (%s > APK %s)" % [patch_ver, apk_ver])
+	var clean_patch_ver := patch_ver.trim_prefix("v").trim_prefix("V")
+	ProjectSettings.set_setting("application/config/version", clean_patch_ver)
+	print("[InstallerBoot] Mounted OTA patch.pck (%s > APK %s)" % [clean_patch_ver, base_apk_ver])
 
 
 func _setup_main_menu_background() -> void :

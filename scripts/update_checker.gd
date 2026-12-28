@@ -322,10 +322,13 @@ func _on_pck_download_completed(result: int, response_code: int, _headers: Packe
 	if vf:
 		vf.store_string(_cached_latest_tag)
 		vf.close()
-	# Montage immédiat + Redémarrage automatique propre du jeu !
+	# Montage immédiat + mise à jour version affichée + Redémarrage automatique propre du jeu !
 	if _label:
 		_label.text = "Patch %s OK — Redémarrage..." % _cached_latest_tag
+	if String(ProjectSettings.get_setting("pitt/base_apk_version", "")) == "":
+		ProjectSettings.set_setting("pitt/base_apk_version", String(ProjectSettings.get_setting("application/config/version", "1.3.0")))
 	ProjectSettings.load_resource_pack(PATCH_PCK_PATH, true)
+	ProjectSettings.set_setting("application/config/version", _cached_latest_tag.trim_prefix("v").trim_prefix("V"))
 	_checked_this_session = false
 	_cached_latest_tag = ""
 	await get_tree().create_timer(0.35).timeout
