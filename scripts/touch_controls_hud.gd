@@ -204,7 +204,10 @@ class TacticalMedallion extends Control:
 		draw_line(outer_pts[4], outer_pts[5], Color(0.03, 0.03, 0.04, 0.85 * a), 2.5, false)
 		var oclosed := outer_pts.duplicate()
 		oclosed.append(outer_pts[0])
-		draw_polyline(oclosed, YEL_MAIN if press_anim > 0.25 else Color(0.32, 0.34, 0.38, 0.90 * a), 2.0, false)
+		if icon_kind == "mic_on":
+			draw_polyline(oclosed, Color(0.20, 1.0, 0.48, 0.98 * a), 4.0, false)
+		else:
+			draw_polyline(oclosed, YEL_MAIN if press_anim > 0.25 else Color(0.32, 0.34, 0.38, 0.90 * a), 2.0, false)
 
 		# Industrial corner screws on the dark-grey side chassis
 		var riv_col := GRY_HI if is_yellow_face else GRY_DEEP

@@ -80,6 +80,7 @@ var _lock_icon_tex: ImageTexture = null
 var _blocked_modal_layer: CanvasLayer = null
 var _blocked_rows_box: VBoxContainer = null
 var _browser_layer: CanvasLayer = null
+var _browser_title_lbl: Label = null
 var _browser_scroll: ScrollContainer = null
 var _browser_drag_id: int = -1
 var _browser_drag_accum: float = 0.0
@@ -116,6 +117,8 @@ func _ready() -> void :
 	for b in _buttons():
 		b.mouse_entered.connect(_play_sound.bind(hover_sound))
 
+	if LocalizationManager and not LocalizationManager.locale_changed.is_connected(_on_locale_changed):
+		LocalizationManager.locale_changed.connect(_on_locale_changed)
 	_setup_lan_ui()
 
 
@@ -225,6 +228,7 @@ func _setup_lan_ui() -> void :
 	b_panel.add_child(b_root)
 
 	var b_title := Label.new()
+	_browser_title_lbl = b_title
 	b_title.text = LocalizationManager.tr_ui("EOS_BROWSER_TITLE") if LocalizationManager else "AVAILABLE GAMES (ONLINE & LAN)"
 	b_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
@@ -271,6 +275,7 @@ func _setup_lan_ui() -> void :
 	_online_refresh_btn.add_theme_font_size_override("font_size", 14)
 	_online_refresh_btn.pressed.connect(func():
 		_play_sound(click_sound)
+		_online_refresh_btn.text = "..."
 		Net.search_online_lobbies("", false))
 	_online_refresh_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 	_online_join_box.add_child(_online_refresh_btn)
@@ -825,6 +830,13 @@ func _on_join_code_pressed() -> void :
 
 
 func _on_online_lobbies_updated(lobbies: Array) -> void :
+	if _online_refresh_btn:
+		_online_refresh_btn.text = LocalizationManager.tr_ui("EOS_REFRESH") if LocalizationManager else "Refresh"
+	if _browser_title_lbl:
+		var base_t := LocalizationManager.tr_ui("EOS_BROWSER_TITLE") if LocalizationManager else "AVAILABLE GAMES (ONLINE & LAN)"
+		var lan_cnt: int = _lan_discovery.get_lobbies().size() if _lan_discovery else 0
+		var tot_cnt: int = lobbies.size() + lan_cnt
+		_browser_title_lbl.text = "%s (%d)" % [base_t, tot_cnt] if tot_cnt > 0 else base_t
 	if _online_games_box == null:
 		return
 	for c in _online_games_box.get_children():
@@ -1133,6 +1145,18 @@ func _rebuild_blocked_rows() -> void :
 			_blocked_rows_box.add_child(hb)
 	if _blocked_open_btn:
 		_blocked_open_btn.text = "Joueurs bloqués (%d)" % EOSManager.blocked_players.size()
+
+
+func _on_locale_changed(_loc: String) -> void :
+	if _browser_title_lbl:
+		_browser_title_lbl.text = LocalizationManager.tr_ui("EOS_BROWSER_TITLE") if LocalizationManager else "AVAILABLE GAMES (ONLINE & LAN)"
+	if _online_code_input:
+		_online_code_input.placeholder_text = LocalizationManager.tr_ui("EOS_CODE_HINT") if LocalizationManager else "EOS Code (e.g. A7K9P2)"
+	if _online_code_btn:
+		_online_code_btn.text = LocalizationManager.tr_ui("EOS_JOIN") if LocalizationManager else "Join"
+	if _online_refresh_btn:
+		_online_refresh_btn.text = LocalizationManager.tr_ui("EOS_REFRESH") if LocalizationManager else "Refresh"
+	_refresh()
 
 
 func _on_kicked_notice(msg: String) -> void :

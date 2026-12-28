@@ -40,12 +40,32 @@ var _listening_ptt: bool = false
 
 func _ready() -> void :
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Repositionne le panneau Joueurs sur la droite à hauteur des yeux (plus écrasé en bas !)
+	set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	offset_left = -640.0
+	offset_right = -24.0
+	offset_top = 104.0
+	offset_bottom = -96.0
+	custom_minimum_size = Vector2(560, 200)
 	_rows = get_node_or_null("Rows") as VBoxContainer
 
 	if _rows == null:
 		_rows = VBoxContainer.new()
 		_rows.name = "Rows"
 		add_child(_rows)
+
+	# Enveloppe _rows dans un ScrollContainer tactile pour que 4 joueurs ne débordent jamais
+	var sc := ScrollContainer.new()
+	sc.name = "PlayersScroll"
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.clip_contents = true
+	add_child(sc)
+	_rows.reparent(sc)
+	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows.add_theme_constant_override("separation", 10)
 
 	_build_voice_and_header_ui()
 	Net.lobby_state_changed.connect(_refresh)
@@ -76,6 +96,7 @@ func _build_voice_and_header_ui() -> void :
 	_copy_code_btn = Button.new()
 	_copy_code_btn.name = "CopyCodeBtn"
 	_copy_code_btn.text = LocalizationManager.tr_ui("EOS_COPY_CODE") if LocalizationManager else "Copy Code"
+	_copy_code_btn.custom_minimum_size = Vector2(140, 44)
 	_copy_code_btn.add_theme_font_size_override("font_size", max(14, font_size - 2))
 	_copy_code_btn.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
 	_copy_code_btn.visible = false
@@ -98,6 +119,7 @@ func _build_voice_and_header_ui() -> void :
 	_voice_box.add_child(r1)
 
 	_voice_mode_dd = OptionButton.new()
+	_voice_mode_dd.custom_minimum_size = Vector2(190, 44)
 	_voice_mode_dd.add_theme_font_size_override("font_size", max(14, font_size - 2))
 	_voice_mode_dd.add_item(LocalizationManager.tr_ui("EOS_VOICE_CONT") if LocalizationManager else "Voice: Continuous", 0)
 	_voice_mode_dd.add_item(LocalizationManager.tr_ui("EOS_VOICE_PTT") if LocalizationManager else "Voice: Push-to-Talk", 1)
@@ -109,6 +131,7 @@ func _build_voice_and_header_ui() -> void :
 	r1.add_child(_voice_mode_dd)
 
 	_local_mute_btn = Button.new()
+	_local_mute_btn.custom_minimum_size = Vector2(135, 44)
 	_local_mute_btn.add_theme_font_size_override("font_size", max(14, font_size - 2))
 	_local_mute_btn.pressed.connect(func():
 		_play(click_sound)
@@ -118,6 +141,7 @@ func _build_voice_and_header_ui() -> void :
 	r1.add_child(_local_mute_btn)
 
 	_ptt_rebind_btn = Button.new()
+	_ptt_rebind_btn.custom_minimum_size = Vector2(150, 44)
 	_ptt_rebind_btn.add_theme_font_size_override("font_size", max(14, font_size - 2))
 	_ptt_rebind_btn.pressed.connect(func():
 		_play(click_sound)
@@ -126,6 +150,7 @@ func _build_voice_and_header_ui() -> void :
 	r1.add_child(_ptt_rebind_btn)
 
 	_mic_select_dd = OptionButton.new()
+	_mic_select_dd.custom_minimum_size = Vector2(280, 44)
 	_mic_select_dd.add_theme_font_size_override("font_size", max(13, font_size - 3))
 	_mic_select_dd.item_selected.connect(func(idx: int):
 		_play(click_sound)
@@ -253,6 +278,7 @@ func _rebuild(list: Array) -> void :
 
 		var mute_btn := Button.new()
 		mute_btn.name = "Mute"
+		mute_btn.custom_minimum_size = Vector2(74, 44)
 		mute_btn.focus_mode = Control.FOCUS_ALL
 		mute_btn.add_theme_font_size_override("font_size", max(14, font_size - 2))
 		mute_btn.pressed.connect(_on_toggle_mute.bind(int(p["id"])))
@@ -264,23 +290,25 @@ func _rebuild(list: Array) -> void :
 		vol_sl.max_value = 100.0
 		vol_sl.step = 5.0
 		vol_sl.value = 100.0
-		vol_sl.custom_minimum_size = Vector2(95.0, 28.0)
+		vol_sl.custom_minimum_size = Vector2(115.0, 38.0)
 		vol_sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		vol_sl.value_changed.connect(_on_vol_changed.bind(int(p["id"])))
 		row.add_child(vol_sl)
 
 		var kick: = Button.new()
 		kick.name = "Kick"
+		kick.custom_minimum_size = Vector2(76, 44)
 		kick.focus_mode = Control.FOCUS_ALL
-		kick.add_theme_font_size_override("font_size", font_size)
+		kick.add_theme_font_size_override("font_size", max(14, font_size - 1))
 		kick.pressed.connect(_on_kick.bind(int(p["id"]), kick))
 		kick.mouse_entered.connect(_play.bind(hover_sound))
 		row.add_child(kick)
 
 		var blk := Button.new()
 		blk.name = "Block"
+		blk.custom_minimum_size = Vector2(88, 44)
 		blk.focus_mode = Control.FOCUS_ALL
-		blk.add_theme_font_size_override("font_size", font_size)
+		blk.add_theme_font_size_override("font_size", max(14, font_size - 1))
 		blk.add_theme_color_override("font_color", Color(1.0, 0.35, 0.28, 1.0))
 		blk.pressed.connect(_on_block.bind(int(p["id"]), blk))
 		blk.mouse_entered.connect(_play.bind(hover_sound))
