@@ -172,6 +172,13 @@ func _setup_lan_ui() -> void :
 			cfg.save("user://lan_profile.cfg")
 			if Net.transport and Net.transport.has_method("set_local_name"):
 				Net.transport.call("set_local_name", clean_n))
+	var _sync_nick_fn := func():
+		var res := TextSanitizer.validate(_lan_nick_input.text, false)
+		if bool(res["ok"]) and String(res["clean"]) != "":
+			if EOSManager and EOSManager.eos_logged_in and EOSManager.has_method("sync_nickname_to_directory"):
+				EOSManager.sync_nickname_to_directory(EOSManager.local_puid, String(res["clean"]))
+	_lan_nick_input.text_submitted.connect(func(_t: String): _sync_nick_fn.call())
+	_lan_nick_input.focus_exited.connect(_sync_nick_fn)
 	add_child(_lan_nick_input)
 	move_child(_lan_nick_input, _status.get_index() + 1)
 

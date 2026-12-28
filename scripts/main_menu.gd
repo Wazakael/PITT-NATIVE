@@ -1629,6 +1629,8 @@ func _refresh_top50_leaderboard_async() -> void :
 		_render_lb_status(String(LB_EMPTY_I18N.get(_get_lb_locale(), "No ranked scores yet")))
 		_update_my_rank_footer(0, local_best)
 		return
+	if EOSManager.has_method("sync_nickname_to_directory") and nick != "" and nick != "Worker":
+		EOSManager.sync_nickname_to_directory(EOSManager.local_puid, nick)
 	if local_best > 0:
 		await EOSManager.submit_leaderboard_score_async(local_best)
 	var data: Dictionary = await EOSManager.fetch_top50_leaderboard_async()
@@ -1751,6 +1753,8 @@ func _open_quick_rename_modal() -> void :
 			var inp: Variant = coop_menu.get("_lan_nick_input")
 			if inp is LineEdit:
 				(inp as LineEdit).text = clean_n
+		if EOSManager and EOSManager.eos_logged_in and EOSManager.has_method("sync_nickname_to_directory"):
+			EOSManager.sync_nickname_to_directory(EOSManager.local_puid, clean_n)
 		overlay.queue_free()
 		if EOSManager and not EOSManager.cached_leaderboard.is_empty():
 			_render_lb_data(EOSManager.cached_leaderboard)

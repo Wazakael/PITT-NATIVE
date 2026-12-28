@@ -44,6 +44,7 @@ var _cred_deployment_id: String = DEPLOYMENT_ID
 var _cred_client_id: String = CLIENT_ID
 var _cred_client_secret: String = CLIENT_SECRET
 var _cred_encryption_key: String = ENCRYPTION_KEY
+var _nick_api_url: String = ""
 
 var current_mode: int = NetMode.LAN
 var current_room_name: String = ""
@@ -233,6 +234,7 @@ func _load_eos_secrets() -> void :
 			_cred_client_id = String(d.get("client_id", CLIENT_ID)).strip_edges()
 			_cred_client_secret = String(d.get("client_secret", CLIENT_SECRET)).strip_edges()
 			_cred_encryption_key = String(d.get("encryption_key", ENCRYPTION_KEY)).strip_edges()
+			_nick_api_url = String(d.get("nick_api_url", "")).strip_edges().trim_suffix("/")
 			return
 
 
@@ -840,6 +842,47 @@ func end_metrics_session() -> void :
 	_metrics_session_active = false
 
 
+func get_nick_api_url() -> String:
+	return _nick_api_url
+
+
+func sync_nickname_to_directory(puid: String, nick: String) -> void :
+	if _nick_api_url == "" or puid == "" or nick.strip_edges().length() < 3:
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 5.0
+	add_child(http)
+	var body := JSON.stringify({"puid": puid.to_lower(), "name": nick.strip_edges()})
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	http.request_completed.connect( func(_r: int, _c: int, _h: PackedStringArray, _b: PackedByteArray):
+		http.queue_free())
+	var err := http.request(_nick_api_url + "/set", headers, HTTPClient.METHOD_POST, body)
+	if err != OK:
+		http.queue_free()
+
+
+func fetch_nicknames_from_directory_async(puids: Array) -> Dictionary:
+	if _nick_api_url == "" or puids.is_empty():
+		return {}
+	var http := HTTPRequest.new()
+	http.timeout = 5.0
+	add_child(http)
+	var body := JSON.stringify({"puids": puids})
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var err := http.request(_nick_api_url + "/lookup", headers, HTTPClient.METHOD_POST, body)
+	if err != OK:
+		http.queue_free()
+		return {}
+	var res: Array = await http.request_completed
+	http.queue_free()
+	if res.size() < 4 or int(res[1]) != 200:
+		return {}
+	var parsed: Variant = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+	if parsed is Dictionary and parsed.get("names") is Dictionary:
+		return parsed["names"]
+	return {}
+
+
 func submit_leaderboard_score_async(score: int) -> bool:
 	if not eos_logged_in or local_puid == "" or not is_eos_plugin_installed():
 		return false
@@ -912,6 +955,19 @@ func fetch_top50_leaderboard_async() -> Dictionary:
 				my_score = int(sc_ret["leaderboard_user_score"].get("score", 0))
 
 	_lb_query_in_flight = false
+	# Resolve real custom nicknames from the optional directory service (configured locally)
+	var puid_list: Array = []
+	for r in records:
+		var p := String(r.get("puid", "")).to_lower()
+		if p != "":
+			puid_list.append(p)
+	var resolved_names: Dictionary = await fetch_nicknames_from_directory_async(puid_list)
+	for r in records:
+		var p := String(r.get("puid", "")).to_lower()
+		if resolved_names.has(p):
+			var custom_n := TextSanitizer.sanitize_fallback(String(resolved_names[p]), "")
+			if custom_n != "":
+				r["name"] = custom_n
 	var out := {
 		"ok": true,
 		"records": records,
