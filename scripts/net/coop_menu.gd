@@ -95,6 +95,16 @@ const REJOIN_LAST_I18N := {
 }
 
 
+const NICK_HINT_I18N := {
+	"en": "Your Nickname", "fr": "Votre Pseudo", "es": "Tu Apodo",
+	"de": "Dein Spitzname", "pt-br": "Seu Apelido", "pl": "Twój Pseudonim",
+	"ru": "Ваш никнейм", "cn": "你的昵称", "jp": "ニックネーム", "ko": "닉네임",
+}
+
+func _get_nick_hint() -> String:
+	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	return String(NICK_HINT_I18N.get(loc, "Your Nickname"))
+
 func _ready() -> void :
 	visible = false
 	_host.pressed.connect(_on_host_pressed)
@@ -140,7 +150,7 @@ func _setup_lan_ui() -> void :
 	add_child(_lan_discovery)
 
 	_lan_nick_input = LineEdit.new()
-	_lan_nick_input.placeholder_text = LocalizationManager.tr_ui("LAN_NICK_HINT") if LocalizationManager else "Your LAN Nickname"
+	_lan_nick_input.placeholder_text = _get_nick_hint()
 	_lan_nick_input.custom_minimum_size = Vector2(360, 52)
 	_lan_nick_input.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_lan_nick_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -550,8 +560,8 @@ func _refresh() -> void :
 
 	_status.text = status
 
-	if _lan_nick_input and LocalizationManager:
-		_lan_nick_input.placeholder_text = LocalizationManager.tr_ui("LAN_NICK_HINT")
+	if _lan_nick_input:
+		_lan_nick_input.placeholder_text = _get_nick_hint()
 	if _lan_ip_box:
 		_lan_ip_box.visible = host
 	if _lan_ip_label and host:

@@ -102,6 +102,12 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	var pck_url := ""
 	var body_md := String(data.get("body", ""))
 	var native_req := body_md.contains("[NATIVE_UPDATE_REQUIRED]")
+	var min_apk_ver := _extract_min_apk_version(body_md)
+	var base_apk_ver: String = String(ProjectSettings.get_setting("pitt/base_apk_version", ""))
+	if base_apk_ver == "":
+		base_apk_ver = String(ProjectSettings.get_setting("application/config/version", "1.2.2"))
+	if min_apk_ver != "" and _is_newer_version(min_apk_ver, base_apk_ver):
+		native_req = true
 	var pck_sha := _extract_patch_sha256(body_md)
 	var assets: Variant = data.get("assets", [])
 	if assets is Array:
@@ -146,6 +152,13 @@ static func _extract_patch_sha256(md: String) -> String:
 	return m.get_string(1).to_lower() if m else ""
 
 
+static func _extract_min_apk_version(md: String) -> String:
+	var re := RegEx.new()
+	re.compile("(?i)MIN_APK_VERSION[=:\\s`]+v?([0-9]+\\.[0-9]+\\.[0-9]+)")
+	var m := re.search(md)
+	return m.get_string(1) if m else ""
+
+
 static func _parse_semver(v: String) -> Array[int]:
 	var clean := v.strip_edges().to_lower()
 	if clean.begins_with("v"):
@@ -154,8 +167,8 @@ static func _parse_semver(v: String) -> Array[int]:
 	if dash_idx >= 0:
 		clean = clean.substr(0, dash_idx)
 	var parts := clean.split(".")
-	var nums: Array[int] = [0, 0, 0]
-	for i in range(mini(parts.size(), 3)):
+	var nums: Array[int] = [0, 0, 0, 0]
+	for i in range(mini(parts.size(), 4)):
 		if parts[i].is_valid_int():
 			nums[i] = parts[i].to_int()
 	return nums
@@ -164,7 +177,7 @@ static func _parse_semver(v: String) -> Array[int]:
 static func _is_newer_version(remote_tag: String, local_ver: String) -> bool:
 	var r := _parse_semver(remote_tag)
 	var l := _parse_semver(local_ver)
-	for i in range(3):
+	for i in range(4):
 		if r[i] > l[i]:
 			return true
 		if r[i] < l[i]:
@@ -329,6 +342,20 @@ func _on_pck_download_completed(result: int, response_code: int, _headers: Packe
 		ProjectSettings.set_setting("pitt/base_apk_version", String(ProjectSettings.get_setting("application/config/version", "1.3.0")))
 	ProjectSettings.load_resource_pack(PATCH_PCK_PATH, true)
 	ProjectSettings.set_setting("application/config/version", _cached_latest_tag.trim_prefix("v").trim_prefix("V"))
+	# Force Godot ResourceLoader à remplacer immédiatement le cache RAM des scènes/scripts patchés
+	# (sinon change_scene_to_file réutilise les anciens scripts en mémoire jusqu'au redémarrage à froid !)
+	for hot_res in [
+		"res://scripts/net/coop_menu.gd",
+		"res://scripts/net/coop_players_panel.gd",
+		"res://scripts/pause_menu.gd",
+		"res://scripts/visuals_menu.gd",
+		"res://scripts/touch_controls_hud.gd",
+		"res://scripts/main_menu.gd",
+		"res://scenes/pause_menu.tscn",
+		"res://scenes/main_menu.tscn",
+	]:
+		if ResourceLoader.exists(hot_res):
+			ResourceLoader.load(hot_res, "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
 	_checked_this_session = false
 	_cached_latest_tag = ""
 	await get_tree().create_timer(0.35).timeout
@@ -354,6 +381,14 @@ func _restart_game_cleanly() -> void :
 		MenuManager.current_menu = null
 		MenuManager.menu_stack.clear()
 	get_tree().paused = false
+	# On Android, trigger a true clean process relaunch (same mechanism as LSFG Restart)
+	# so 100% of patched scripts, scenes & caches reload fresh with zero manual restart needed!
+	if OS.has_feature("android"):
+		var f := FileAccess.open("user://pitt_zip_cmd.txt", FileAccess.WRITE)
+		if f:
+			f.store_string("RESTART_APP")
+			f.close()
+			return
 	get_tree().change_scene_to_file("res://launcher/installer_boot.tscn")
 
 

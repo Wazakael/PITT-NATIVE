@@ -1338,6 +1338,24 @@ const LB_EMPTY_I18N := {
 	"de": "Noch keine Punkte", "pt-br": "Sem pontuações", "pl": "Brak wyników",
 	"ru": "Пока нет рекордов", "cn": "暂无排名", "jp": "記録なし", "ko": "기록 없음",
 }
+const DEV_PUIDS: PackedStringArray = [
+	"0002caff4a9d4b38a4f54970066f75a0",
+]
+const LB_NICK_TITLE_I18N := {
+	"en": "Your Nickname", "fr": "Votre Pseudo", "es": "Tu Apodo",
+	"de": "Dein Spitzname", "pt-br": "Seu Apelido", "pl": "Twój Pseudonim",
+	"ru": "Ваш никнейм", "cn": "你的昵称", "jp": "ニックネーム", "ko": "닉네임",
+}
+const LB_CANCEL_I18N := {
+	"en": "Cancel", "fr": "Annuler", "es": "Cancelar",
+	"de": "Abbrechen", "pt-br": "Cancelar", "pl": "Anuluj",
+	"ru": "Отмена", "cn": "取消", "jp": "キャンセル", "ko": "취소",
+}
+const LB_NICK_ERR_I18N := {
+	"en": "Invalid nickname (3-20 chars)", "fr": "Pseudo invalide (3-20 car.)", "es": "Apodo inválido (3-20 car.)",
+	"de": "Ungültiger Name (3-20 Z.)", "pt-br": "Apelido inválido (3-20 car.)", "pl": "Nieprawidłowy nick (3-20 zn.)",
+	"ru": "Неверный ник (3-20 симв.)", "cn": "昵称无效（3-20个字符）", "jp": "無効な名前（3-20文字）", "ko": "잘못된 닉네임 (3-20자)",
+}
 
 var _lb_panel: PanelContainer = null
 var _lb_title_lbl: Label = null
@@ -1660,8 +1678,9 @@ func _open_quick_rename_modal() -> void :
 	vb.add_theme_constant_override("separation", 14)
 	card.add_child(vb)
 
+	var loc := _get_lb_locale()
 	var title := Label.new()
-	title.text = LocalizationManager.tr_ui("LAN_NICK_HINT") if LocalizationManager else "Player Nickname"
+	title.text = String(LB_NICK_TITLE_I18N.get(loc, "Your Nickname"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if _lb_font:
 		title.add_theme_font_override("font", _lb_font)
@@ -1692,7 +1711,7 @@ func _open_quick_rename_modal() -> void :
 	vb.add_child(btns)
 
 	var b_cancel := Button.new()
-	b_cancel.text = LocalizationManager.tr_ui("BTN_CANCEL") if LocalizationManager else "Cancel"
+	b_cancel.text = String(LB_CANCEL_I18N.get(loc, "Cancel"))
 	b_cancel.custom_minimum_size = Vector2(150, 48)
 	if _lb_font:
 		b_cancel.add_theme_font_override("font", _lb_font)
@@ -1711,7 +1730,7 @@ func _open_quick_rename_modal() -> void :
 		var ts_script := load("res://scripts/net/text_sanitizer.gd")
 		var res: Dictionary = ts_script.call("validate", le.text, false) if ts_script else {"ok": true, "clean": le.text.strip_edges()}
 		if not bool(res.get("ok", false)) or String(res.get("clean", "")) == "":
-			err_lbl.text = "Invalid nickname (3-20 chars)"
+			err_lbl.text = String(LB_NICK_ERR_I18N.get(loc, "Invalid nickname (3-20 chars)"))
 			err_lbl.visible = true
 			return
 		var clean_n: String = String(res["clean"])
@@ -1765,15 +1784,18 @@ func _render_lb_data(data: Dictionary) -> void :
 		return
 	for r in recs:
 		var rnk: int = int(r.get("rank", 0))
+		var puid: String = String(r.get("puid", ""))
 		var is_me: bool = bool(r.get("is_me", false))
+		var is_dev: bool = DEV_PUIDS.has(puid)
 		var nm: String = String(r.get("name", "Worker"))
 		if is_me:
 			nm = _get_my_display_name()
-		if nm.length() > 12:
-			nm = nm.substr(0, 11) + "."
+		if nm.length() > (9 if is_dev else 12):
+			nm = nm.substr(0, 8 if is_dev else 11) + "."
 		var sc: int = int(r.get("score", 0))
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 5)
 		var col := Color(0.90, 0.93, 0.98, 0.95)
 		if is_me:
 			col = Color(0.22, 0.96, 0.52, 1.0)
@@ -1786,12 +1808,33 @@ func _render_lb_data(data: Dictionary) -> void :
 
 		var l_rk := Label.new()
 		l_rk.text = "#%d" % rnk
-		l_rk.custom_minimum_size = Vector2(44, 0)
+		l_rk.custom_minimum_size = Vector2(38, 0)
 		if _lb_font:
 			l_rk.add_theme_font_override("font", _lb_font)
 		l_rk.add_theme_font_size_override("font_size", 11)
 		l_rk.add_theme_color_override("font_color", col)
 		row.add_child(l_rk)
+
+		if is_dev:
+			var dev_pill := PanelContainer.new()
+			var dsb := StyleBoxFlat.new()
+			dsb.bg_color = Color(0.22, 0.16, 0.02, 0.95)
+			dsb.border_color = Color(1.0, 0.80, 0.14, 1.0)
+			dsb.set_border_width_all(1)
+			dsb.set_corner_radius_all(3)
+			dsb.content_margin_left = 4
+			dsb.content_margin_right = 4
+			dsb.content_margin_top = 1
+			dsb.content_margin_bottom = 1
+			dev_pill.add_theme_stylebox_override("panel", dsb)
+			var dl := Label.new()
+			dl.text = "DEV"
+			if _lb_font:
+				dl.add_theme_font_override("font", _lb_font)
+			dl.add_theme_font_size_override("font_size", 9)
+			dl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.18, 1.0))
+			dev_pill.add_child(dl)
+			row.add_child(dev_pill)
 
 		var l_nm := Label.new()
 		l_nm.text = nm
@@ -1819,12 +1862,14 @@ func _update_my_rank_footer(my_rank: int, my_score: int) -> void :
 	if _lb_my_rank_lbl == null:
 		return
 	var my_name: String = _get_my_display_name()
+	var am_dev: bool = EOSManager != null and DEV_PUIDS.has(EOSManager.local_puid)
 	if my_name.length() > 11:
 		my_name = my_name.substr(0, 10) + "."
+	var prefix: String = "[DEV] " if am_dev else ""
 	var score_txt: String = "$%s" % _compact_money(str(my_score))
 	if my_rank > 0:
-		_lb_my_rank_lbl.text = "%s: #%d  •  %s" % [my_name, my_rank, score_txt]
+		_lb_my_rank_lbl.text = "%s%s: #%d  •  %s" % [prefix, my_name, my_rank, score_txt]
 	elif my_score > 0:
-		_lb_my_rank_lbl.text = "%s: #50+  •  %s" % [my_name, score_txt]
+		_lb_my_rank_lbl.text = "%s%s: #50+  •  %s" % [prefix, my_name, score_txt]
 	else:
-		_lb_my_rank_lbl.text = "%s: —  •  $0" % my_name
+		_lb_my_rank_lbl.text = "%s%s: —  •  $0" % [prefix, my_name]
