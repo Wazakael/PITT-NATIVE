@@ -11,7 +11,8 @@ const TextSanitizer := preload("res://scripts/net/text_sanitizer.gd")
 #   - Liste persistante des joueurs bloqués (user://blocked_players.json)
 # ==============================================================================
 
-const _SECRETS_PATH: String = "res://scripts/net/eos_secrets.gd"
+const _CONFIG_RES_PATH: String = "res://eos_config.json"
+const _CONFIG_USER_PATH: String = "user://eos_config.json"
 const PRODUCT_ID: String = "YOUR_EPIC_PRODUCT_ID"
 const SANDBOX_ID: String = "YOUR_EPIC_SANDBOX_ID"
 const DEPLOYMENT_ID: String = "YOUR_EPIC_DEPLOYMENT_ID"
@@ -30,6 +31,7 @@ enum VoiceMode { CONTINUOUS = 0, PUSH_TO_TALK = 1 }
 
 signal eos_login_changed(logged_in: bool, status_msg: String)
 signal online_lobbies_updated(lobbies: Array)
+signal password_prompt_requested(lobby_info: Dictionary)
 signal voice_state_changed
 signal participant_speaking_changed(uid: String, speaking: bool)
 signal blocked_list_changed
@@ -46,6 +48,8 @@ var _cred_encryption_key: String = ENCRYPTION_KEY
 var current_mode: int = NetMode.LAN
 var current_room_name: String = ""
 var current_room_code: String = ""
+var current_room_private: bool = false
+var desired_room_password: String = ""
 var current_eos_lobby_id: String = ""
 var current_rtc_room_name: String = ""
 var local_device_uid: String = ""
@@ -110,25 +114,23 @@ func _process(delta: float) -> void :
 # ==============================================================================
 
 func _load_eos_secrets() -> void :
-	if ResourceLoader.exists(_SECRETS_PATH):
-		var sc := load(_SECRETS_PATH) as GDScript
-		if sc:
-			if sc.has_method("get_creds"):
-				var d: Dictionary = sc.call("get_creds")
-				_cred_product_id = String(d.get("product_id", PRODUCT_ID))
-				_cred_sandbox_id = String(d.get("sandbox_id", SANDBOX_ID))
-				_cred_deployment_id = String(d.get("deployment_id", DEPLOYMENT_ID))
-				_cred_client_id = String(d.get("client_id", CLIENT_ID))
-				_cred_client_secret = String(d.get("client_secret", CLIENT_SECRET))
-				_cred_encryption_key = String(d.get("encryption_key", ENCRYPTION_KEY))
-			else:
-				var cmap: Dictionary = sc.get_script_constant_map()
-				_cred_product_id = String(cmap.get("PRODUCT_ID", PRODUCT_ID))
-				_cred_sandbox_id = String(cmap.get("SANDBOX_ID", SANDBOX_ID))
-				_cred_deployment_id = String(cmap.get("DEPLOYMENT_ID", DEPLOYMENT_ID))
-				_cred_client_id = String(cmap.get("CLIENT_ID", CLIENT_ID))
-				_cred_client_secret = String(cmap.get("CLIENT_SECRET", CLIENT_SECRET))
-				_cred_encryption_key = String(cmap.get("ENCRYPTION_KEY", ENCRYPTION_KEY))
+	for cfg_path in [_CONFIG_USER_PATH, _CONFIG_RES_PATH]:
+		if not FileAccess.file_exists(cfg_path):
+			continue
+		var f := FileAccess.open(cfg_path, FileAccess.READ)
+		if f == null:
+			continue
+		var parsed = JSON.parse_string(f.get_as_text())
+		f.close()
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var d: Dictionary = parsed
+			_cred_product_id = String(d.get("product_id", PRODUCT_ID)).strip_edges()
+			_cred_sandbox_id = String(d.get("sandbox_id", SANDBOX_ID)).strip_edges()
+			_cred_deployment_id = String(d.get("deployment_id", DEPLOYMENT_ID)).strip_edges()
+			_cred_client_id = String(d.get("client_id", CLIENT_ID)).strip_edges()
+			_cred_client_secret = String(d.get("client_secret", CLIENT_SECRET)).strip_edges()
+			_cred_encryption_key = String(d.get("encryption_key", ENCRYPTION_KEY)).strip_edges()
+			return
 
 
 func _ensure_local_device_uid() -> void :
@@ -286,6 +288,8 @@ func clear_session_state() -> void :
 	_peer_to_name.clear()
 	_participant_voice.clear()
 	current_room_code = ""
+	current_room_private = false
+	desired_room_password = ""
 	current_eos_lobby_id = ""
 	current_rtc_room_name = ""
 	stop_voice_session()

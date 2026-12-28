@@ -350,10 +350,12 @@ func host_lan_named(room_name: String) -> bool:
 	return host_lobby(false)
 
 
-func host_online(room_name: String) -> bool:
+func host_online(room_name: String, room_password: String = "") -> bool:
 	switch_mode(EOSManager.NetMode.ONLINE_EOS)
 	if EOSManager:
 		EOSManager.current_room_name = room_name
+		EOSManager.desired_room_password = room_password.strip_edges()
+		EOSManager.current_room_private = (EOSManager.desired_room_password != "")
 	return host_lobby(false)
 
 

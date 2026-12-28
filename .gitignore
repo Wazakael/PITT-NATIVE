@@ -1,11 +1,27 @@
-# Secrets & Signing Keys (NEVER COMMIT!)
+# Secrets, Signing Keys & Local EOS Config (NEVER COMMIT!)
 *.keystore
 *.jks
 export_presets.cfg
+eos_config.json
+**/eos_config.json
+scripts/net/eos_secrets.gd
+eos_secrets.gd
+.env
+.env.*
 
-# Copyrighted Game Data & Third-Party Binaries (NEVER COMMIT!)
-*.pck
+# Epic Online Services SDK & Proprietary Native Binaries (NEVER REDISTRIBUTE!)
+addons/
+addons/epic-online-services-godot/
+*EOSSDK*
+*.so
 *.dll
+*.a
+*.dylib
+*.aar
+*.jar
+
+# Copyrighted Game Data & Archives (NEVER COMMIT!)
+*.pck
 *.zip
 *.rar
 *.apk
@@ -27,7 +43,6 @@ textures/
 translations/
 camera_feed/
 data/
-addons/
 
 # Godot / Android Build Artifacts
 .godot/
@@ -38,7 +53,3 @@ android/build/libs/
 *.import
 *.uid
 gdre_export.log
-
-# Private Epic Online Services credentials
-scripts/net/eos_secrets.gd
-eos_secrets.gd

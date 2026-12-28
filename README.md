@@ -147,6 +147,28 @@
 
 ---
 
+## 🌐 Compilation & Multijoueur (EOS)
+
+Pour respecter strictement les règles GitHub et la licence du **SDK Epic Online Services (EOS)**, **aucun binaire propriétaire du SDK EOS** ni **aucun identifiant privé** (`eos_config.json`) n'est inclus dans ce dépôt. Le mode **LAN (Wi-Fi local)** fonctionne immédiatement sans rien installer ; pour compiler ou tester le mode **En ligne (EOS + Chat Vocal)** :
+
+1. **Télécharger le SDK EOS / plugin EOSG (gratuit)** :
+   - Créez un produit gratuit sur l'[Epic Developer Portal](https://dev.epicgames.com/portal/) (policy *Peer2Peer* avec *Lobbies* + *Voice* activés).
+   - Téléchargez le plugin **Epic Online Services for Godot (`EOSG 3.1.0+`)** (avec les bibliothèques Android `arm64-v8a` et/ou Windows du SDK EOS) et placez le dossier extrait dans :
+     ```text
+     addons/epic-online-services-godot/
+     ```
+   - *(Ce dossier est automatiquement exclu par `.gitignore` afin de ne jamais redistribuer les binaires EOS sur Git.)*
+
+2. **Configurer vos propres identifiants EOS locaux** :
+   - Dupliquez le fichier modèle [`eos_config.example.json`](eos_config.example.json) à la racine du projet Godot et renommez la copie en **`eos_config.json`**.
+   - Remplissez vos propres clés de test (`product_id`, `sandbox_id`, `deployment_id`, `client_id`, `client_secret`, `encryption_key`) issues de votre Epic Developer Portal.
+   - Dans vos paramètres d'export Android (`export_presets.cfg`, également ignoré par Git), renseignez votre `epic_online_services/client_id` et incluez `eos_config.json` dans `include_filter`.
+   - **Ne commitez JAMAIS `eos_config.json` ni `export_presets.cfg`** — consultez [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) avant tout `git push` ou publication de release.
+
+> *(EN)* **Building Online Co-op (EOS)**: EOS SDK binaries (`addons/epic-online-services-godot/`) and live credentials (`eos_config.json`) are intentionally excluded from this repository. Local Wi-Fi LAN works out of the box. To build Online Co-op, install **EOSG 3.1.0+** from the Epic Developer Portal into `addons/epic-online-services-godot/` and copy `eos_config.example.json` to `eos_config.json` with your own test credentials. Always review [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) before pushing.
+
+---
+
 ## 🛠️ Building the Custom Godot 4.7.2 LSFG Runtime from Source
 ```bash
 git clone --depth 1 --branch 4.7.2-stable https://github.com/godotengine/godot.git

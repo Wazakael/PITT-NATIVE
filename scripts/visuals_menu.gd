@@ -159,6 +159,12 @@ func _ready():
 	ui_scale_dropdown.item_selected.connect(_on_ui_scale_selected)
 	_setup_accessibility_controls()
 
+	# Envelopper General, Resolution et Accessibility APRÈS que TOUS les contrôles y ont été ajoutés !
+	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / General, "GeneralScroll")
+	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / Resolution, "ResolutionScroll")
+	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / Accessibility, "AccessibilityScroll")
+	MenuManager.apply_menu_scales()
+
 
 func setup_ui_controls():
 
@@ -1041,6 +1047,10 @@ func _setup_fill_screen_control():
 		pp_scroll.name = "PostProcessScroll"
 		pp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pp_scroll.custom_minimum_size = Vector2(0, 180)
+		pp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		pp_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+		pp_scroll.clip_contents = true
 		pp_scroll.follow_focus = true
 		_tab_scrolls.append(pp_scroll)
 
@@ -1218,10 +1228,6 @@ func _setup_fill_screen_control():
 		_reset_gfx_btn.mouse_entered.connect(_on_mouse_entered)
 		pp_content.add_child(_reset_gfx_btn)
 
-	# Wrap General and Resolution tabs in ScrollContainers too for clean touch & gamepad scrolling
-	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / General, "GeneralScroll")
-	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / Resolution, "ResolutionScroll")
-
 
 func _wrap_tab_in_scroll(tab_vbox: VBoxContainer, scroll_name: String) -> void :
 	if tab_vbox == null or tab_vbox.get_node_or_null(scroll_name) != null:
@@ -1230,6 +1236,10 @@ func _wrap_tab_in_scroll(tab_vbox: VBoxContainer, scroll_name: String) -> void :
 	sc.name = scroll_name
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(0, 180)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	sc.clip_contents = true
 	sc.follow_focus = true
 	var content := VBoxContainer.new()
 	content.name = scroll_name + "Content"
@@ -1243,6 +1253,8 @@ func _wrap_tab_in_scroll(tab_vbox: VBoxContainer, scroll_name: String) -> void :
 			items.append(ch)
 	for ch in items:
 		ch.reparent(content)
+		if ch is Control:
+			(ch as Control).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	tab_vbox.add_child(sc)
 	if ret:
 		tab_vbox.move_child(sc, ret.get_index())
@@ -1335,6 +1347,7 @@ func _input(event: InputEvent) -> void :
 			_touch_scroll_last_y = ev.position.y
 			if absf(dy) > 0.5:
 				_touch_scroll_active.scroll_vertical = maxi(0, _touch_scroll_active.scroll_vertical - int(round(dy * 1.15)))
+				get_viewport().set_input_as_handled()
 
 
 func _on_fill_screen_toggled(pressed: bool):

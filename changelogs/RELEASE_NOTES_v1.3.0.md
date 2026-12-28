@@ -5,7 +5,7 @@
 ## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> English — What's New
 - **Free Online Co-op (4G/5G, Zero VPN) + LAN Dual Mode (4 Players Max)**:
   - Clicking **Host** now opens a clean modal to choose between **Online (Epic Online Services — P2P NAT Relay + Live Voice Chat)** and **LAN (Local Wi-Fi)**, with anonymous **Device ID** login (no Epic account required!).
-  - Shareable **6-character Room Code** + **Public EOS Lobbies list (`X/4`)** alongside existing local Wi-Fi auto-discovery & manual IP join.
+  - Shareable **6-character Room Code** + **Touch-scrollable right-side Lobby Browser (`X/4`)** with optional **Password Protection** (pixel-art padlock icon + SHA-256 password prompt) alongside local Wi-Fi auto-discovery & manual IP join.
 - **Custom Room Name & Multilingual Anti-Profanity / Anti-Crash Filter (`TextSanitizer`)**:
   - Strict character whitelist (3–24 chars, zero BBCode / zero-width / JSON-breaking glyphs) + anti-bypass multilingual profanity filter (EN, FR, ES, DE, IT, PT, leetspeak & repeated-letter normalization).
 - **High-Quality EOS Live Voice Chat (RTC) & Tactile Mic Button**:
@@ -19,13 +19,16 @@
 - **Next-Gen Automatic `.pck` OTA Patching + APK Auto-Relaunch**:
   - Future releases with a `.pck` patch download, verify (`GDPC` + optional SHA-256), hot-mount via `load_resource_pack`, and restart in-app automatically (zero Android install prompt!).
   - Added Android `PittPackageReplacedReceiver` (`ACTION_MY_PACKAGE_REPLACED`) so fallback `.apk` updates auto-relaunch the game when installation finishes.
+- **UI & Android Polish**:
+  - Fixed **Settings → General** tab overflow on compact screens (all 4 Settings tabs now cleanly wrap inside touch-scrollable containers with visible scrollbars).
+  - Fixed **Android Back gesture / button** accidentally quitting the app (`config/quit_on_go_back=false`) — it now cleanly navigates back across all menus.
 
 ---
 
 ## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Français — Nouveautés
 - **Co-op En Ligne gratuit (4G/5G, sans VPN) + Double mode LAN (4 joueurs max)** :
   - Cliquer sur **Héberger** ouvre désormais le choix **En ligne (Epic Online Services — Relais NAT + Vocal en direct)** ou **LAN (Wi-Fi local)**, avec connexion anonyme **Device ID** (aucun compte Epic demandé !).
-  - **Code de salle court (6 car.)** partageable + **liste des lobbies publics EOS (`X/4`)**, tout en gardant la découverte Wi-Fi LAN et l'IP directe.
+  - **Code de salle court (6 car.)** partageable + **navigateur de salons tactile sur la droite (`X/4`)** avec **mot de passe optionnel** (cadenas pixel-art jaune + vérification SHA-256), tout en gardant la découverte Wi-Fi LAN et l'IP directe.
 - **Nom de partie personnalisé & Filtre anti-insultes / anti-crash multilingue (`TextSanitizer`)** :
   - Liste blanche stricte (3–24 car., anti-BBCode / caractères invisibles) + filtre anti-contournement multilingue (FR, EN, ES, DE, IT, PT, *leetspeak* et lettres répétées).
 - **Chat Vocal EOS haute qualité (RTC) & Bouton Micro tactile** :
@@ -39,6 +42,9 @@
 - **Mises à jour OTA `.pck` automatiques + Relance auto `.apk`** :
   - Les futurs patchs `.pck` se téléchargent, se vérifient (`GDPC` + SHA-256), s'appliquent et redémarrent le jeu automatiquement sans écran Android !
   - Ajout du `BroadcastReceiver` Android (`ACTION_MY_PACKAGE_REPLACED`) pour relancer le jeu tout seul après une mise à jour `.apk` de secours.
+- **Finitions UI & Android** :
+  - Correction du défilement tactile dans **Options → Général** (tous les onglets sont désormais entièrement défilables au doigt sans coupure).
+  - Correction du **geste / bouton Retour Android** qui ne quitte plus le jeu (`config/quit_on_go_back=false`) mais revient proprement au menu précédent.
 
 ---
 
@@ -47,14 +53,14 @@
 - **Nombre de partida personalizado y filtro multilingüe (`TextSanitizer`)** anti-insultos (ES, EN, FR, DE, IT, PT, *leetspeak*) y anti-crash.
 - **Chat de voz EOS RTC de alta calidad**: cancelación de eco por hardware (`platform_aec`), selección inteligente de micrófono (**USB-C/Cable → Integrado → Bluetooth**), modo **Continuo / Pulsar para hablar (PTT)** con botón de mando configurable, **botón táctil de micrófono** (solo visible en multijugador Online), volumen y mute individual.
 - **Moderación del anfitrión**: **Expulsar** y **Bloquear** (lista persistente en `user://blocked_players.json` con panel de desbloqueo en el menú Coop).
-- **Actualizaciones OTA `.pck` automáticas** con reinicio interno directo + relanzamiento automático en actualizaciones `.apk` (`ACTION_MY_PACKAGE_REPLACED`).
+- **Actualizaciones OTA `.pck` automáticas** con reinicio interno directo + relanzamiento automático en actualizaciones `.apk` (`ACTION_MY_PACKAGE_REPLACED`), salas con **contraseña opcional (candado)**, desplazamiento táctil corregido en **Ajustes → General** y gesto **Atrás de Android** sin cerrar la app.
 
 ---
 
 ## 🔒 APK Integrity & VirusTotal
-- **File**: `PITT_NATIVE_v1.3.0.apk` (`124,131,025` bytes)
-- **SHA-256**: `c486b8b11f63e6fc60da9f2b014452dfc543fe9c73301b98e24601c93f9023e9`
-- **VirusTotal**: https://www.virustotal.com/gui/file/c486b8b11f63e6fc60da9f2b014452dfc543fe9c73301b98e24601c93f9023e9
+- **File**: `PITT_NATIVE_v1.3.0.apk` (`124,140,865` bytes)
+- **SHA-256**: `2170d1b64992ac2b4abc21c2a80d8158be0eb4a9f4923f018bdb1f31b8483de1`
+- **VirusTotal**: https://www.virustotal.com/gui/file/2170d1b64992ac2b4abc21c2a80d8158be0eb4a9f4923f018bdb1f31b8483de1
 - **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`
 - **Package ID**: `com.froke.projectpitt` (`versionCode: 12`, `versionName: 1.3.0`)
 - **Zero copyrighted assets** & **Zero `Lossless.dll`** included.

@@ -1,0 +1,8 @@
+{
+  "product_id": "YOUR_EPIC_PRODUCT_ID",
+  "sandbox_id": "YOUR_EPIC_SANDBOX_ID",
+  "deployment_id": "YOUR_EPIC_DEPLOYMENT_ID",
+  "client_id": "YOUR_EPIC_CLIENT_ID",
+  "client_secret": "YOUR_EPIC_CLIENT_SECRET",
+  "encryption_key": "0000000000000000000000000000000000000000000000000000000000000000"
+}

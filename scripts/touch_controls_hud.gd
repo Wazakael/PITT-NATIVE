@@ -620,6 +620,7 @@ func _ready() -> void :
 	name = "TouchControlsHUD"
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().set_quit_on_go_back(false)
 	_setup_hud_font()
 	_touch_auto_active = OS.has_feature("android") and (not InputManager or not InputManager.using_gamepad)
 	_build_ui()
@@ -670,6 +671,15 @@ func _handle_android_back() -> void :
 				else:
 					_pulse_action("ui_cancel", 0.08)
 			return
+	# Sur le Menu Principal (ex: sous-menu Coop / Mode / Mensuel ouvert), ferme juste le sous-menu sans quitter l'app !
+	var mm := get_tree().get_first_node_in_group("MainMenu")
+	if mm != null and is_instance_valid(mm):
+		for sub_name in ["coop_menu", "mode_menu", "monthly_menu"]:
+			var sub = mm.get(sub_name)
+			if sub != null and is_instance_valid(sub) and sub.visible and sub.has_method("go_back"):
+				sub.go_back()
+				return
+		return
 	if GameState and GameState.is_game_started:
 		_trigger_pause()
 

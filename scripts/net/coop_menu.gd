@@ -65,8 +65,17 @@ var _host_modal_layer: CanvasLayer = null
 var _host_mode_lan_btn: Button = null
 var _host_mode_eos_btn: Button = null
 var _host_room_input: LineEdit = null
+var _host_eos_opts_box: VBoxContainer = null
+var _host_pass_input: LineEdit = null
 var _host_err_label: Label = null
 var _host_selected_mode: int = 0 # 0=LAN, 1=ONLINE_EOS
+
+var _pass_modal_layer: CanvasLayer = null
+var _pass_modal_title: Label = null
+var _pass_modal_input: LineEdit = null
+var _pass_modal_err: Label = null
+var _pass_pending_lobby: Dictionary = {}
+var _lock_icon_tex: ImageTexture = null
 
 var _blocked_modal_layer: CanvasLayer = null
 var _blocked_rows_box: VBoxContainer = null
@@ -95,6 +104,8 @@ func _ready() -> void :
 			EOSManager.kicked_or_blocked_notice.connect(_on_kicked_notice)
 		if not EOSManager.eos_login_changed.is_connected(_on_eos_login_changed):
 			EOSManager.eos_login_changed.connect(_on_eos_login_changed)
+		if not EOSManager.password_prompt_requested.is_connected(_open_password_modal):
+			EOSManager.password_prompt_requested.connect(_open_password_modal)
 
 	if _sandbox:
 		_sandbox.pressed.connect(_on_sandbox_pressed)
@@ -232,7 +243,7 @@ func _setup_lan_ui() -> void :
 	_online_code_input.custom_minimum_size = Vector2(220, 46)
 	_online_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_online_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_online_code_input.max_length = 8
+	_online_code_input.max_length = 12
 	if pixel_font:
 		_online_code_input.add_theme_font_override("font", pixel_font)
 	_online_code_input.add_theme_font_size_override("font_size", 15)
@@ -529,7 +540,8 @@ func _refresh() -> void :
 	if _lan_ip_label and host:
 		var rname := EOSManager.current_room_name if (EOSManager and EOSManager.current_room_name != "") else "Partie"
 		if EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS:
-			_lan_ip_label.text = "[EN LIGNE] %s | Code: %s" % [rname, EOSManager.current_room_code]
+			var tag := "[MDP] [EN LIGNE]" if EOSManager.current_room_private else "[EN LIGNE]"
+			_lan_ip_label.text = "%s %s | Code: %s" % [tag, rname, EOSManager.current_room_code]
 		else:
 			var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
 			_lan_ip_label.text = "[LAN] %s | %s" % [rname, ip_fmt % Net.get_local_ip()]
@@ -607,10 +619,10 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -360
-	panel.offset_right = 360
-	panel.offset_top = -230
-	panel.offset_bottom = 230
+	panel.offset_left = -380
+	panel.offset_right = 380
+	panel.offset_top = -275
+	panel.offset_bottom = 275
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.09, 0.11, 0.97)
 	sb.border_color = Color(0.97, 0.73, 0.08, 1.0)
@@ -677,6 +689,32 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 		if _host_err_label: _host_err_label.visible = false)
 	vb.add_child(_host_room_input)
 
+	# Mot de passe optionnel (En ligne EOS uniquement : affiche un cadenas dans la liste)
+	_host_eos_opts_box = VBoxContainer.new()
+	_host_eos_opts_box.add_theme_constant_override("separation", 8)
+	vb.add_child(_host_eos_opts_box)
+
+	var p_lbl := Label.new()
+	p_lbl.text = "Mot de passe (optionnel, 4-12 car., vide = libre) :"
+	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: p_lbl.add_theme_font_override("font", pixel_font)
+	p_lbl.add_theme_font_size_override("font_size", 14)
+	p_lbl.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 0.95))
+	_host_eos_opts_box.add_child(p_lbl)
+
+	_host_pass_input = LineEdit.new()
+	_host_pass_input.placeholder_text = "Vide = ouvert | Sinon cadenas + mot de passe"
+	_host_pass_input.max_length = 12
+	_host_pass_input.custom_minimum_size = Vector2(520, 50)
+	_host_pass_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: _host_pass_input.add_theme_font_override("font", pixel_font)
+	_host_pass_input.add_theme_font_size_override("font_size", 16)
+	_host_pass_input.text_changed.connect(func(_t: String):
+		if _host_err_label: _host_err_label.visible = false)
+	_host_eos_opts_box.add_child(_host_pass_input)
+
+	_build_password_modal(pixel_font, btn_theme)
+
 	_host_err_label = Label.new()
 	_host_err_label.text = "Nom de partie invalide ou interdit."
 	_host_err_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -719,6 +757,8 @@ func _open_host_modal() -> void :
 		return
 	var default_mode := EOSManager.NetMode.ONLINE_EOS if (EOSManager and EOSManager.is_eos_plugin_installed() and EOSManager.is_eos_configured()) else EOSManager.NetMode.LAN
 	_select_host_mode(default_mode)
+	if _host_pass_input:
+		_host_pass_input.text = ""
 	if _host_err_label:
 		_host_err_label.visible = false
 	_host_modal_layer.visible = true
@@ -732,6 +772,8 @@ func _select_host_mode(mode: int) -> void :
 		_host_mode_eos_btn.add_theme_color_override("font_color", on_col if mode == EOSManager.NetMode.ONLINE_EOS else off_col)
 	if _host_mode_lan_btn:
 		_host_mode_lan_btn.add_theme_color_override("font_color", on_col if mode == EOSManager.NetMode.LAN else off_col)
+	if _host_eos_opts_box:
+		_host_eos_opts_box.visible = (mode == EOSManager.NetMode.ONLINE_EOS)
 
 
 func _on_confirm_host_pressed() -> void :
@@ -756,8 +798,15 @@ func _on_confirm_host_pressed() -> void :
 				_host_err_label.text = "EOSG non configuré — utilisez LAN ou ajoutez vos clés Epic."
 				_host_err_label.visible = true
 			return
+		var raw_pass := _host_pass_input.text.strip_edges() if _host_pass_input else ""
+		if raw_pass != "":
+			if raw_pass.length() < 4 or raw_pass.length() > 12:
+				if _host_err_label:
+					_host_err_label.text = "Mot de passe : 4 à 12 caractères."
+					_host_err_label.visible = true
+				return
 		_host_modal_layer.visible = false
-		Net.host_online(final_room)
+		Net.host_online(final_room, raw_pass)
 	else:
 		_host_modal_layer.visible = false
 		Net.host_lan_named(final_room)
@@ -791,24 +840,183 @@ func _on_online_lobbies_updated(lobbies: Array) -> void :
 			_online_scan_label.visible = false
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	var btn_theme: Theme = load("res://assets/main_menu.tres")
+	if _lock_icon_tex == null:
+		_lock_icon_tex = _make_lock_icon()
 	for info in lobbies:
+		var is_locked: bool = bool(info.get("locked", false))
 		var btn := Button.new()
-		btn.text = "[EOS] %s (%d/%d) [%s]" % [
+		btn.text = "%s (%d/%d) [%s]" % [
 			String(info.get("name", "Partie EOS")),
 			int(info.get("players", 1)),
 			int(info.get("max_players", 4)),
 			String(info.get("code", ""))
 		]
+		if is_locked and _lock_icon_tex != null:
+			btn.icon = _lock_icon_tex
+			btn.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28, 1.0))
 		btn.custom_minimum_size = Vector2(540, 52)
 		if pixel_font: btn.add_theme_font_override("font", pixel_font)
 		if btn_theme: btn.theme = btn_theme
-		btn.add_theme_font_size_override("font_size", 18)
+		btn.add_theme_font_size_override("font_size", 17)
+		var info_copy: Dictionary = info.duplicate(true)
 		var lid := String(info.get("lobby_id", ""))
 		btn.pressed.connect(func():
 			_play_sound(click_sound)
-			Net.join_online_lobby(lid))
+			if is_locked:
+				_open_password_modal(info_copy)
+			else:
+				Net.join_online_lobby(lid))
 		btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 		_online_games_box.add_child(btn)
+
+
+func _make_lock_icon() -> ImageTexture:
+	# Icône cadenas pixel-art 16x16 (jaune/or P.I.T.T.)
+	var rows := [
+		"................",
+		".....XXXXXX.....",
+		"....XX....XX....",
+		"...XX......XX...",
+		"...XX......XX...",
+		"...XX......XX...",
+		"..XXXXXXXXXXXX..",
+		"..XXXXXXXXXXXX..",
+		"..XXXXX..XXXXX..",
+		"..XXXX....XXXX..",
+		"..XXXXX..XXXXX..",
+		"..XXXXX..XXXXX..",
+		"..XXXXXXXXXXXX..",
+		"..XXXXXXXXXXXX..",
+		"...XXXXXXXXXX...",
+		"................",
+	]
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var col := Color(1.0, 0.82, 0.16, 1.0)
+	for y in range(16):
+		var line: String = rows[y]
+		for x in range(16):
+			if line[x] == "X":
+				img.set_pixel(x, y, col)
+	img.resize(28, 28, Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(img)
+
+
+func _build_password_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
+	_pass_modal_layer = CanvasLayer.new()
+	_pass_modal_layer.layer = 124
+	_pass_modal_layer.visible = false
+	add_child(_pass_modal_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.0, 0.80)
+	_pass_modal_layer.add_child(bg)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -340
+	panel.offset_right = 340
+	panel.offset_top = -170
+	panel.offset_bottom = 170
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.11, 0.98)
+	sb.border_color = Color(1.0, 0.82, 0.16, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(22)
+	panel.add_theme_stylebox_override("panel", sb)
+	_pass_modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	panel.add_child(vb)
+
+	_pass_modal_title = Label.new()
+	_pass_modal_title.text = "PARTIE PROTÉGÉE PAR MOT DE PASSE"
+	_pass_modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: _pass_modal_title.add_theme_font_override("font", pixel_font)
+	_pass_modal_title.add_theme_font_size_override("font_size", 18)
+	_pass_modal_title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.16, 1.0))
+	vb.add_child(_pass_modal_title)
+
+	_pass_modal_input = LineEdit.new()
+	_pass_modal_input.placeholder_text = "Entrez le mot de passe..."
+	_pass_modal_input.secret = true
+	_pass_modal_input.max_length = 12
+	_pass_modal_input.custom_minimum_size = Vector2(460, 52)
+	_pass_modal_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: _pass_modal_input.add_theme_font_override("font", pixel_font)
+	_pass_modal_input.add_theme_font_size_override("font_size", 20)
+	_pass_modal_input.text_changed.connect(func(_t: String):
+		if _pass_modal_err: _pass_modal_err.visible = false)
+	_pass_modal_input.text_submitted.connect(func(_t: String): _on_confirm_password_pressed())
+	vb.add_child(_pass_modal_input)
+
+	_pass_modal_err = Label.new()
+	_pass_modal_err.text = "Mot de passe incorrect !"
+	_pass_modal_err.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: _pass_modal_err.add_theme_font_override("font", pixel_font)
+	_pass_modal_err.add_theme_font_size_override("font_size", 15)
+	_pass_modal_err.add_theme_color_override("font_color", Color(1.0, 0.28, 0.24, 1.0))
+	_pass_modal_err.visible = false
+	vb.add_child(_pass_modal_err)
+
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 20)
+	vb.add_child(hb)
+
+	var ok_btn := Button.new()
+	ok_btn.text = "REJOINDRE"
+	ok_btn.custom_minimum_size = Vector2(210, 52)
+	if pixel_font: ok_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: ok_btn.theme = btn_theme
+	ok_btn.add_theme_font_size_override("font_size", 17)
+	ok_btn.add_theme_color_override("font_color", Color(0.20, 0.96, 0.48, 1.0))
+	ok_btn.pressed.connect(_on_confirm_password_pressed)
+	hb.add_child(ok_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "ANNULER"
+	cancel_btn.custom_minimum_size = Vector2(180, 52)
+	if pixel_font: cancel_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: cancel_btn.theme = btn_theme
+	cancel_btn.add_theme_font_size_override("font_size", 17)
+	cancel_btn.pressed.connect(func():
+		_play_sound(click_sound)
+		_pass_modal_layer.visible = false)
+	hb.add_child(cancel_btn)
+
+
+func _open_password_modal(info: Dictionary) -> void :
+	_pass_pending_lobby = info
+	if _pass_modal_title:
+		_pass_modal_title.text = "MOT DE PASSE : %s" % String(info.get("name", "Partie EOS"))
+	if _pass_modal_input:
+		_pass_modal_input.text = ""
+	if _pass_modal_err:
+		_pass_modal_err.visible = false
+	if _pass_modal_layer:
+		_pass_modal_layer.visible = true
+	if _pass_modal_input:
+		_pass_modal_input.grab_focus.call_deferred()
+
+
+func _on_confirm_password_pressed() -> void :
+	_play_sound(click_sound)
+	var entered := _pass_modal_input.text.strip_edges() if _pass_modal_input else ""
+	var expected_hash := String(_pass_pending_lobby.get("pass_hash", ""))
+	var entered_hash := ("PITT_PW:" + entered).sha256_text()
+	if entered == "" or entered_hash != expected_hash:
+		if _pass_modal_err:
+			_pass_modal_err.text = "Mot de passe incorrect !"
+			_pass_modal_err.visible = true
+		return
+	var lid := String(_pass_pending_lobby.get("lobby_id", ""))
+	_pass_modal_layer.visible = false
+	if lid != "":
+		Net.join_online_lobby(lid)
 
 
 # ==============================================================================
@@ -930,7 +1138,8 @@ func _on_kicked_notice(msg: String) -> void :
 func _on_eos_login_changed(logged_in: bool, status_msg: String) -> void :
 	if not logged_in and _online_scan_label:
 		_online_scan_label.text = status_msg
-		_online_scan_label.visible = visible
+		_online_scan_label.visible = visible and not Net.is_active()
+	_refresh()
 
 
 func _on_invite_pressed() -> void :

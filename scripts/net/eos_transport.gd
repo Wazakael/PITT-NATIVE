@@ -12,6 +12,8 @@ const TextSanitizer := preload("res://scripts/net/text_sanitizer.gd")
 
 const SOCKET_NAME: String = "PITTCOOP"
 const BUCKET_ID: String = "PITT_NATIVE_V1"
+const EOS_FRAG_PAYLOAD: int = 960  # Bien sous la limite EOS P2P de 1170 octets !
+const EOS_FRAG_HEADER: int = 7     # [msg_id:u16, idx:u16, count:u16, ch:u8]
 
 var _peer: EOSGMultiplayerPeer = null
 var _lobby: HLobby = null
@@ -22,6 +24,8 @@ var _members: Dictionary = {}        # int peer_id -> true
 var _peer_names: Dictionary = {}     # int peer_id -> String
 var _incoming: Array = [[], [], []]  # 3 canaux compatibles NetTransport
 var _cached_search_lobbies: Dictionary = {} # lobby_id -> HLobby
+var _tx_msg_id: int = 1
+var _rx_frags: Dictionary = {}       # "peer:msg_id" -> { "count": int, "ch": int, "parts": Dictionary, "ts": int }
 
 
 func _ready() -> void :
@@ -81,10 +85,14 @@ func create_lobby(max_members: int) -> void :
 
 
 func _create_lobby_async(max_members: int) -> void :
+	var raw_pass := EOSManager.desired_room_password.strip_edges() if EOSManager else ""
+	var saved_room_name := EOSManager.current_room_name if EOSManager else ""
 	leave_lobby()
 	if not EOSManager:
 		lobby_created.emit(0)
 		return
+	EOSManager.current_room_name = saved_room_name
+	EOSManager.desired_room_password = raw_pass
 	var ok_login: bool = await EOSManager.ensure_eos_ready_async(_local_name)
 	if not ok_login:
 		lobby_created.emit(0)
@@ -93,7 +101,10 @@ func _create_lobby_async(max_members: int) -> void :
 	var cap := clampi(max_members, 2, EOSManager.MAX_PLAYERS)
 	var room_code := EOSManager.generate_room_code()
 	EOSManager.current_room_code = room_code
-	var room_name := EOSManager.current_room_name
+	var has_pass: bool = raw_pass != ""
+	var pass_hash: String = ("PITT_PW:" + raw_pass).sha256_text() if has_pass else "NONE"
+	EOSManager.current_room_private = has_pass
+	var room_name := saved_room_name
 	if room_name == "":
 		room_name = "Partie de %s" % _local_name
 		EOSManager.current_room_name = room_name
@@ -110,6 +121,8 @@ func _create_lobby_async(max_members: int) -> void :
 			ROOM_NAME = room_name,
 			ROOM_CODE = room_code,
 			HOST_NAME = _local_name,
+			HAS_PASS = "1" if has_pass else "0",
+			PASS_HASH = pass_hash,
 			GAME_VER = String(ProjectSettings.get_setting("application/config/version", "1.3.0")),
 		},
 	})
@@ -129,6 +142,8 @@ func _create_lobby_async(max_members: int) -> void :
 		await new_lobby.destroy_async()
 		lobby_created.emit(0)
 		return
+	p.set_is_polling(true)
+	p.set_auto_accept_connection_requests(true)
 
 	_lobby = new_lobby
 	_peer = p
@@ -171,19 +186,31 @@ func _search_lobbies_async(room_code_filter: String, auto_join_first: bool) -> v
 		var cap: int = lb.max_members if lb.max_members > 0 else EOSManager.MAX_PLAYERS
 		if cur >= cap:
 			continue
+		var has_pw: bool = String(lb.get_attribute_value("HAS_PASS", "0")) == "1"
+		var pw_hash: String = String(lb.get_attribute_value("PASS_HASH", ""))
 		_cached_search_lobbies[lb.lobby_id] = lb
 		out.append({
 			"lobby_id": lb.lobby_id,
 			"name": TextSanitizer.sanitize_fallback(String(lb.get_attribute_value("ROOM_NAME", "Partie EOS")), "Partie EOS"),
 			"host": TextSanitizer.sanitize_fallback(String(lb.get_attribute_value("HOST_NAME", "Host")), "Host"),
 			"code": String(lb.get_attribute_value("ROOM_CODE", "")),
+			"locked": has_pw and pw_hash != "" and pw_hash != "NONE",
+			"pass_hash": pw_hash,
 			"players": maxi(1, cur),
 			"max_players": cap,
 		})
 
 	EOSManager.online_lobbies_updated.emit(out)
-	if auto_join_first and not out.is_empty():
-		join_eos_lobby(String(out[0]["lobby_id"]))
+	if auto_join_first:
+		if not out.is_empty():
+			var first_info: Dictionary = out[0]
+			if bool(first_info.get("locked", false)):
+				EOSManager.password_prompt_requested.emit(first_info)
+			else:
+				join_eos_lobby(String(first_info["lobby_id"]))
+		else:
+			EOSManager.last_eos_error = "Code [%s] introuvable" % code
+			EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 
 
 ## Rejoint un lobby EOS existant (par son lobby_id) et démarre EOSGMultiplayerPeer client.
@@ -196,11 +223,15 @@ func _join_eos_lobby_async(eos_lobby_id: String) -> void :
 	if not EOSManager:
 		lobby_joined.emit(0, 0)
 		return
+	EOSManager.last_eos_error = "1/3 Login EOS..."
+	EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 	var ok_login: bool = await EOSManager.ensure_eos_ready_async(_local_name)
 	if not ok_login:
 		lobby_joined.emit(0, 0)
 		return
 
+	EOSManager.last_eos_error = "2/3 Join Lobby..."
+	EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 	var joined: HLobby = null
 	if _cached_search_lobbies.has(eos_lobby_id):
 		joined = await HLobbies.join_async(_cached_search_lobbies[eos_lobby_id])
@@ -208,21 +239,33 @@ func _join_eos_lobby_async(eos_lobby_id: String) -> void :
 		joined = await HLobbies.join_by_id_async(eos_lobby_id)
 
 	if joined == null:
-		EOSManager.last_eos_error = "EOS JoinLobby: %s" % EOS.result_str(HLobbies.last_result)
+		EOSManager.last_eos_error = "Err JoinLobby: %s" % EOS.result_str(HLobbies.last_result)
 		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 		push_warning("[EOSTransport] join lobby failed: %s" % EOSManager.last_eos_error)
 		lobby_joined.emit(0, 0)
 		return
 
+	var host_puid := joined.owner_product_user_id
+	if host_puid == "":
+		EOSManager.last_eos_error = "Err: Host PUID vide"
+		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
+		await joined.leave_async()
+		lobby_joined.emit(0, 0)
+		return
+
+	EOSManager.last_eos_error = "3/3 Tunnel P2P..."
+	EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 	var p := EOSGMultiplayerPeer.new()
-	var err: int = p.create_client(SOCKET_NAME, joined.owner_product_user_id)
+	var err: int = p.create_client(SOCKET_NAME, host_puid)
 	if err != OK:
-		EOSManager.last_eos_error = "EOS P2P Client err %d" % err
+		EOSManager.last_eos_error = "Err P2P Client %d" % err
 		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 		push_warning("[EOSTransport] EOSGMultiplayerPeer.create_client failed: %d" % err)
 		await joined.leave_async()
 		lobby_joined.emit(0, 0)
 		return
+	p.set_is_polling(true)
+	p.set_auto_accept_connection_requests(true)
 
 	_lobby = joined
 	_peer = p
@@ -230,25 +273,29 @@ func _join_eos_lobby_async(eos_lobby_id: String) -> void :
 	_connect_peer_signals()
 
 	# Attendre réellement l'ouverture du tunnel P2P EOS (CONNECTION_CONNECTED) avant d'envoyer HELLO !
-	var deadline_ms: int = Time.get_ticks_msec() + 10000
+	var deadline_ms: int = Time.get_ticks_msec() + 12000
 	while _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING and Time.get_ticks_msec() < deadline_ms:
 		_peer.poll()
 		await get_tree().process_frame
 
 	if _peer == null or _peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
-		EOSManager.last_eos_error = "EOS P2P Timeout (NAT/Relay)"
+		var st_code: int = _peer.get_connection_status() if _peer != null else -1
+		EOSManager.last_eos_error = "Err P2P Timeout (st=%d)" % st_code
 		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 		leave_lobby()
 		lobby_joined.emit(0, 0)
 		return
 
+	EOSManager.last_eos_error = ""
+	EOSManager.eos_login_changed.emit(true, "")
 	_lobby_id_int = absi(_lobby.lobby_id.hash())
 	if _lobby_id_int == 0:
 		_lobby_id_int = 1
 	EOSManager.current_room_name = String(_lobby.get_attribute_value("ROOM_NAME", "Partie EOS"))
 	EOSManager.current_room_code = String(_lobby.get_attribute_value("ROOM_CODE", ""))
+	EOSManager.current_room_private = (String(_lobby.get_attribute_value("HAS_PASS", "0")) == "1")
 	_members[1] = true
-	EOSManager.register_peer(1, _lobby.owner_product_user_id, String(_lobby.get_attribute_value("HOST_NAME", "Host")))
+	EOSManager.register_peer(1, host_puid, String(_lobby.get_attribute_value("HOST_NAME", "Host")))
 	EOSManager.start_voice_session(_lobby.lobby_id, _lobby.rtc_room_name)
 	lobby_joined.emit(_lobby_id_int, 1)
 
@@ -320,20 +367,41 @@ func leave_lobby() -> void :
 	_is_host = false
 	_members.clear()
 	_peer_names.clear()
+	_rx_frags.clear()
 	_incoming = [[], [], []]
 	if EOSManager:
 		EOSManager.clear_session_state()
 
 
+## Envoie un paquet avec fragmentation automatique <= 960 octets (sous la limite EOS P2P de 1170 octets).
 func send(peer: int, channel: int, data: PackedByteArray, reliable: bool) -> void :
 	if _peer == null or data.is_empty():
 		return
 	var ch := clampi(channel, 0, CHANNEL_COUNT - 1)
+	var total := data.size()
+	var frag_count: int = maxi(1, int(ceil(float(total) / float(EOS_FRAG_PAYLOAD))))
+	var mid: int = _tx_msg_id
+	_tx_msg_id = (_tx_msg_id + 1) & 0xFFFF
+	if _tx_msg_id == 0:
+		_tx_msg_id = 1
+
 	_peer.set_target_peer(peer)
-	# Canal 0 réservé en interne par EOSGMultiplayerPeer : utiliser channel + 1 comme ENetTransport !
-	_peer.transfer_channel = ch + 1
-	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
-	_peer.put_packet(data)
+	_peer.transfer_channel = 0
+	# Toujours fiable si fragmenté pour garantir le réassemblage (ex: sauvegarde 32 Ko)
+	var use_rel := reliable or frag_count > 1
+	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if use_rel else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
+
+	for idx in range(frag_count):
+		var start := idx * EOS_FRAG_PAYLOAD
+		var end := mini(start + EOS_FRAG_PAYLOAD, total)
+		var pkt := PackedByteArray()
+		pkt.resize(EOS_FRAG_HEADER)
+		pkt.encode_u16(0, mid)
+		pkt.encode_u16(2, idx)
+		pkt.encode_u16(4, frag_count)
+		pkt.encode_u8(6, ch)
+		pkt.append_array(data.slice(start, end))
+		_peer.put_packet(pkt)
 
 
 func receive(channel: int, max_count: int) -> Array:
@@ -352,12 +420,29 @@ func tick() -> void :
 		return
 	_peer.poll()
 	var safety := 0
-	while _peer.get_available_packet_count() > 0 and safety < 128:
+	while _peer.get_available_packet_count() > 0 and safety < 256:
 		safety += 1
 		var sender := _peer.get_packet_peer()
-		var raw_ch := _peer.get_packet_channel()
-		var ch := clampi(raw_ch - 1 if raw_ch >= 1 else 0, 0, CHANNEL_COUNT - 1)
-		var bytes := _peer.get_packet()
-		if sender > 0 and not bytes.is_empty():
-			_members[sender] = true
-			_incoming[ch].append({"peer": sender, "data": bytes})
+		var pkt := _peer.get_packet()
+		if sender <= 0 or pkt.size() < EOS_FRAG_HEADER:
+			continue
+		_members[sender] = true
+		var mid: int = pkt.decode_u16(0)
+		var idx: int = pkt.decode_u16(2)
+		var count: int = pkt.decode_u16(4)
+		var ch: int = clampi(pkt.decode_u8(6), 0, CHANNEL_COUNT - 1)
+		var chunk := pkt.slice(EOS_FRAG_HEADER)
+		if count <= 1:
+			_incoming[ch].append({"from": sender, "data": chunk})
+			continue
+		var key := "%d:%d" % [sender, mid]
+		if not _rx_frags.has(key):
+			_rx_frags[key] = {"count": count, "ch": ch, "parts": {}, "ts": Time.get_ticks_msec()}
+		var entry: Dictionary = _rx_frags[key]
+		entry["parts"][idx] = chunk
+		if entry["parts"].size() >= int(entry["count"]):
+			var full := PackedByteArray()
+			for i in range(int(entry["count"])):
+				full.append_array(entry["parts"][i])
+			_rx_frags.erase(key)
+			_incoming[int(entry["ch"])].append({"from": sender, "data": full})
