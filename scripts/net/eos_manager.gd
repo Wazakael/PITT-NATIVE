@@ -340,6 +340,7 @@ func ensure_eos_ready_async(display_name: String) -> bool:
 	local_puid = HAuth.product_user_id
 	eos_logged_in = true
 	_eos_login_in_flight = false
+	start_metrics_session(display_name)
 	eos_login_changed.emit(true, "Connecté EOS")
 	refresh_audio_input_devices()
 	return true
@@ -776,6 +777,138 @@ func _save_voice_settings() -> void :
 			elif ev is InputEventKey:
 				cfg.set_value("voice", "ptt_key", (ev as InputEventKey).physical_keycode)
 	cfg.save(VOICE_CFG_PATH)
+
+
+const LEADERBOARD_ID: String = "top_players"
+const LEADERBOARD_STAT_NAME: String = "pitt_score"
+const LEADERBOARD_MAX_RECORDS: int = 50
+
+signal leaderboard_updated(data: Dictionary)
+
+var _metrics_session_active: bool = false
+var _metrics_account_id: String = ""
+var _lb_query_in_flight: bool = false
+var cached_leaderboard: Dictionary = {}
+
+func _exit_tree() -> void :
+	end_metrics_session()
+
+
+func _notification(what: int) -> void :
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		end_metrics_session()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and eos_logged_in and not _metrics_session_active:
+		start_metrics_session(Net.get_local_nickname() if Net and Net.has_method("get_local_nickname") else "Worker")
+
+
+func start_metrics_session(display_name: String = "Worker") -> void :
+	if _metrics_session_active or not eos_logged_in or local_puid == "" or not is_eos_plugin_installed():
+		return
+	var opts := EOS.Metrics.BeginPlayerSessionOptions.new()
+	opts.account_id_type = EOS.Metrics.MetricsAccountIdType.External
+	opts.account_id = local_puid
+	opts.display_name = TextSanitizer.sanitize_fallback(display_name, "Worker")
+	opts.controller_type = EOS.Metrics.UserControllerType.TouchControl if OS.has_feature("android") else EOS.Metrics.UserControllerType.MouseKeyboard
+	opts.server_ip = ""
+	opts.game_session_id = ""
+	var res: int = EOS.Metrics.MetricsInterface.begin_player_session(opts)
+	if res == EOS.Result.Success:
+		_metrics_session_active = true
+		_metrics_account_id = local_puid
+
+
+func end_metrics_session() -> void :
+	if not _metrics_session_active or _metrics_account_id == "" or not is_eos_plugin_installed():
+		return
+	var opts := EOS.Metrics.EndPlayerSessionOptions.new()
+	opts.account_id_type = EOS.Metrics.MetricsAccountIdType.External
+	opts.account_id = _metrics_account_id
+	EOS.Metrics.MetricsInterface.end_player_session(opts)
+	_metrics_session_active = false
+
+
+func submit_leaderboard_score_async(score: int) -> bool:
+	if not eos_logged_in or local_puid == "" or not is_eos_plugin_installed():
+		return false
+	var clamped: int = clampi(score, 0, 2147483647)
+	if clamped <= 0:
+		return false
+	var opts := EOS.Stats.IngestStatOptions.new()
+	opts.local_user_id = local_puid
+	opts.target_user_id = local_puid
+	opts.stats = [{"stat_name": LEADERBOARD_STAT_NAME, "ingest_amount": clamped}]
+	var ret: Dictionary = await EOS.Stats.StatsInterface.ingest_stat(opts).completed
+	return EOS.is_success(ret)
+
+
+func fetch_top50_leaderboard_async() -> Dictionary:
+	if _lb_query_in_flight:
+		return cached_leaderboard
+	if not eos_logged_in or local_puid == "" or not is_eos_plugin_installed():
+		return {"ok": false, "records": [], "my_rank": 0, "my_score": 0, "error": "offline"}
+	_lb_query_in_flight = true
+	var q_opts := EOS.Leaderboards.QueryLeaderboardRanksOptions.new()
+	q_opts.local_user_id = local_puid
+	q_opts.leaderboard_id = LEADERBOARD_ID
+	var ret: Dictionary = await EOS.Leaderboards.LeaderboardsInterface.query_leaderboard_ranks(q_opts).completed
+	if not EOS.is_success(ret):
+		_lb_query_in_flight = false
+		var err_data := {"ok": false, "records": [], "my_rank": 0, "my_score": 0, "error": EOS.result_str(ret)}
+		cached_leaderboard = err_data
+		leaderboard_updated.emit(err_data)
+		return err_data
+
+	var raw_records: Array = EOS.Leaderboards.LeaderboardsInterface.copy_all_leaderboard_records()
+	var records: Array[Dictionary] = []
+	var my_rank: int = 0
+	var my_score: int = 0
+	for rec in raw_records:
+		var puid: String = String(rec.get("user_id", ""))
+		var rnk: int = int(rec.get("rank", 0))
+		var sc: int = int(rec.get("score", 0))
+		var nm: String = String(rec.get("user_display_name", ""))
+		if nm.strip_edges() == "":
+			nm = "Worker"
+		else:
+			nm = TextSanitizer.sanitize_fallback(nm, "Worker")
+		if puid == local_puid:
+			my_rank = rnk
+			my_score = sc
+		if records.size() < LEADERBOARD_MAX_RECORDS:
+			records.append({
+				"rank": rnk,
+				"name": nm,
+				"score": sc,
+				"puid": puid,
+				"is_me": puid == local_puid,
+			})
+
+	# If player is ranked outside returned records, query their own exact score
+	if my_rank == 0:
+		var u_opts := EOS.Leaderboards.QueryLeaderboardUserScoresOptions.new()
+		u_opts.local_user_id = local_puid
+		u_opts.user_ids = PackedStringArray([local_puid])
+		u_opts.stat_info = [{"stat_name": LEADERBOARD_STAT_NAME, "aggregation": EOS.Leaderboards.LeaderboardAggregation.Max}]
+		var u_ret: Dictionary = await EOS.Leaderboards.LeaderboardsInterface.query_leaderboard_user_scores(u_opts).completed
+		if EOS.is_success(u_ret):
+			var c_opts := EOS.Leaderboards.CopyLeaderboardUserScoreByUserIdOptions.new()
+			c_opts.user_id = local_puid
+			c_opts.stat_name = LEADERBOARD_STAT_NAME
+			var sc_ret: Dictionary = EOS.Leaderboards.LeaderboardsInterface.copy_leaderboard_user_score_by_user_id(c_opts)
+			if EOS.is_success(sc_ret) and sc_ret.has("leaderboard_user_score"):
+				my_score = int(sc_ret["leaderboard_user_score"].get("score", 0))
+
+	_lb_query_in_flight = false
+	var out := {
+		"ok": true,
+		"records": records,
+		"my_rank": my_rank,
+		"my_score": my_score,
+		"error": "",
+	}
+	cached_leaderboard = out
+	leaderboard_updated.emit(out)
+	return out
 
 
 func _load_voice_settings() -> void :

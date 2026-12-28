@@ -93,6 +93,8 @@ func _ready():
 	MenuManager.current_menu = get_tree().get_first_node_in_group("MainMenu")
 	MenuManager.apply_ui_mouse_mode()
 	MusicManager.no_filter = true
+	if OS.has_feature("android"):
+		_optimize_main_menu_lights()
 
 
 	InputManager.input_device_changed.connect(_on_input_device_changed)
@@ -115,6 +117,9 @@ func _ready():
 	var updater_script := load("res://scripts/update_checker.gd") as GDScript
 	if updater_script:
 		add_child(updater_script.new())
+
+	_build_top50_leaderboard_widget()
+	_refresh_top50_leaderboard_async()
 
 
 func _on_input_device_changed(is_gamepad: bool):
@@ -169,6 +174,7 @@ func _process(_delta: float) -> void :
 	_refresh_action_buttons()
 	_refresh_coop()
 	_update_menu_context()
+	_update_lb_visibility()
 
 	if $Background / MenuSandbox.visible:
 		$Background / MenuSandbox / Continue.disabled = not SaveManager.slot_has_data(SaveManager.SANDBOX_SAVE_PATH)
@@ -278,7 +284,7 @@ func _on_quit_pressed():
 	dialog.setup(
 		"MENU_CONFIRM_QUIT_TITLE", 
 		"MENU_QUIT_FAREWELL", 
-		func(): get_tree().quit(), 
+		func(): _safe_quit(), 
 		"MENU_QUIT", 
 		"MENU_CANCEL", 
 		click_sound, 
@@ -287,6 +293,31 @@ func _on_quit_pressed():
 
 	)
 	add_child(dialog)
+
+
+func _safe_quit() -> void :
+	if Net and Net.is_active():
+		Net.leave()
+	if EOSManager and EOSManager.has_method("clear_session_state"):
+		EOSManager.clear_session_state()
+	var tree := get_tree()
+	if tree:
+		await tree.process_frame
+		await tree.process_frame
+		tree.quit()
+
+
+func _optimize_main_menu_lights() -> void :
+	# Garde les ombres uniquement sur les 3 lumières principales du menu pour éviter de chauffer le téléphone dans Coop !
+	var stack: Array[Node] = [self]
+	var kept := 0
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is Light3D and (n as Light3D).shadow_enabled:
+			kept += 1
+			if kept > 3:
+				(n as Light3D).shadow_enabled = false
 
 
 func _on_feedback_pressed():
@@ -1276,3 +1307,347 @@ func _on_coop_run_start(info: Dictionary) -> void :
 	SaveManager.should_load_on_ready = loaded
 	_pending_new_game = not loaded
 	_launch_game("res://scenes/world.tscn")
+
+
+# ==============================================================================
+# TOP 50 GLOBAL LEADERBOARD WIDGET (Top-Right, Compact, Touch-Scrollable + My Rank)
+# ==============================================================================
+
+const LB_TITLE_I18N := {
+	"en": "TOP 50 GLOBAL", "fr": "TOP 50 MONDIAL", "es": "TOP 50 GLOBAL",
+	"de": "TOP 50 GLOBAL", "pt-br": "TOP 50 GLOBAL", "pl": "TOP 50 ŚWIAT",
+	"ru": "ТОП 50 МИР", "cn": "全球前50", "jp": "世界TOP 50", "ko": "글로벌 TOP 50",
+}
+const LB_YOU_I18N := {
+	"en": "YOU", "fr": "TOI", "es": "TÚ", "de": "DU",
+	"pt-br": "VOCÊ", "pl": "TY", "ru": "ТЫ", "cn": "你", "jp": "あなた", "ko": "나",
+}
+const LB_LOADING_I18N := {
+	"en": "Loading Top 50...", "fr": "Chargement Top 50...", "es": "Cargando Top 50...",
+	"de": "Lade Top 50...", "pt-br": "Carregando Top 50...", "pl": "Ładowanie Top 50...",
+	"ru": "Загрузка Топ 50...", "cn": "加载前50...", "jp": "読み込み中...", "ko": "불러오는 중...",
+}
+const LB_EMPTY_I18N := {
+	"en": "No ranked scores yet", "fr": "Aucun score classé", "es": "Sin puntuaciones aún",
+	"de": "Noch keine Punkte", "pt-br": "Sem pontuações", "pl": "Brak wyników",
+	"ru": "Пока нет рекордов", "cn": "暂无排名", "jp": "記録なし", "ko": "기록 없음",
+}
+
+var _lb_panel: PanelContainer = null
+var _lb_title_lbl: Label = null
+var _lb_toggle_btn: Button = null
+var _lb_refresh_btn: Button = null
+var _lb_body_vbox: VBoxContainer = null
+var _lb_scroll: ScrollContainer = null
+var _lb_rows_box: VBoxContainer = null
+var _lb_my_rank_lbl: Label = null
+var _lb_collapsed: bool = false
+var _lb_drag_id: int = -1
+var _lb_drag_accum: float = 0.0
+var _lb_font: Font = null
+
+
+func _get_lb_locale() -> String:
+	return LocalizationManager.get_locale() if LocalizationManager else "en"
+
+
+func _get_best_local_score() -> int:
+	var best: int = 0
+	if SaveManager and SaveManager.has_method("get_slot_info"):
+		for slot_idx in range(SaveManager.MAX_SLOTS if "MAX_SLOTS" in SaveManager else 5):
+			var info: Variant = SaveManager.get_slot_info(slot_idx)
+			if info is Dictionary and not info.is_empty():
+				var m_str: String = str(info.get("money", "0"))
+				var m_val: int = mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0
+				if m_val > best:
+					best = m_val
+	return best
+
+
+func _build_top50_leaderboard_widget() -> void :
+	var px_font := load("res://launcher/PublicPixel-rv0pA.ttf") as FontFile
+	if px_font:
+		var fv := FontVariation.new()
+		fv.base_font = px_font
+		var sf := SystemFont.new()
+		sf.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans", "Arial"])
+		fv.fallbacks = [sf]
+		_lb_font = fv
+
+	_lb_panel = PanelContainer.new()
+	_lb_panel.name = "Top50LeaderboardPanel"
+	_lb_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_lb_panel.offset_left = -384.0
+	_lb_panel.offset_right = -24.0
+	_lb_panel.offset_top = 22.0
+	_lb_panel.offset_bottom = 304.0
+	_lb_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.045, 0.052, 0.072, 0.86)
+	sb.border_color = Color(0.98, 0.74, 0.12, 0.90)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_lb_panel.add_theme_stylebox_override("panel", sb)
+	add_child(_lb_panel)
+
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 6)
+	_lb_panel.add_child(root_vb)
+
+	# Header bar (compact, 1-tap collapse + refresh)
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 6)
+	root_vb.add_child(hdr)
+
+	_lb_title_lbl = Label.new()
+	_lb_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lb_title_lbl.text = String(LB_TITLE_I18N.get(_get_lb_locale(), "TOP 50 GLOBAL"))
+	if _lb_font:
+		_lb_title_lbl.add_theme_font_override("font", _lb_font)
+	_lb_title_lbl.add_theme_font_size_override("font_size", 13)
+	_lb_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.74, 0.12, 1.0))
+	hdr.add_child(_lb_title_lbl)
+
+	_lb_refresh_btn = Button.new()
+	_lb_refresh_btn.text = "↻"
+	_lb_refresh_btn.custom_minimum_size = Vector2(30, 26)
+	_lb_refresh_btn.add_theme_font_size_override("font_size", 14)
+	_lb_refresh_btn.pressed.connect( func(): _refresh_top50_leaderboard_async())
+	hdr.add_child(_lb_refresh_btn)
+
+	_lb_toggle_btn = Button.new()
+	_lb_toggle_btn.text = "▲"
+	_lb_toggle_btn.custom_minimum_size = Vector2(30, 26)
+	_lb_toggle_btn.add_theme_font_size_override("font_size", 12)
+	_lb_toggle_btn.pressed.connect(_toggle_lb_collapsed)
+	hdr.add_child(_lb_toggle_btn)
+
+	# Collapsible body (Scrollable Top 50 + Sticky Your Rank footer)
+	_lb_body_vbox = VBoxContainer.new()
+	_lb_body_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lb_body_vbox.add_theme_constant_override("separation", 6)
+	root_vb.add_child(_lb_body_vbox)
+
+	var sep1 := HSeparator.new()
+	_lb_body_vbox.add_child(sep1)
+
+	_lb_scroll = ScrollContainer.new()
+	_lb_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lb_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lb_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_lb_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_lb_scroll.custom_minimum_size = Vector2(330, 178)
+	_lb_body_vbox.add_child(_lb_scroll)
+
+	_lb_rows_box = VBoxContainer.new()
+	_lb_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lb_rows_box.add_theme_constant_override("separation", 4)
+	_lb_scroll.add_child(_lb_rows_box)
+
+	var sep2 := HSeparator.new()
+	_lb_body_vbox.add_child(sep2)
+
+	# Sticky local player global rank row
+	_lb_my_rank_lbl = Label.new()
+	_lb_my_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _lb_font:
+		_lb_my_rank_lbl.add_theme_font_override("font", _lb_font)
+	_lb_my_rank_lbl.add_theme_font_size_override("font_size", 12)
+	_lb_my_rank_lbl.add_theme_color_override("font_color", Color(0.22, 0.96, 0.52, 1.0))
+	_lb_body_vbox.add_child(_lb_my_rank_lbl)
+
+	if LocalizationManager and not LocalizationManager.locale_changed.is_connected(_on_lb_locale_changed):
+		LocalizationManager.locale_changed.connect(_on_lb_locale_changed)
+	_apply_lb_safe_area()
+	_render_lb_status(String(LB_LOADING_I18N.get(_get_lb_locale(), "Loading Top 50...")))
+	_update_my_rank_footer(0, _get_best_local_score())
+
+
+func _apply_lb_safe_area() -> void :
+	if _lb_panel == null:
+		return
+	var right_pad := 24.0
+	var top_pad := 20.0
+	if OS.has_feature("android"):
+		var win_sz := DisplayServer.window_get_size()
+		var safe := DisplayServer.get_display_safe_area()
+		var vp := get_viewport()
+		var vp_sz := vp.get_visible_rect().size if vp else Vector2(1706, 960)
+		if win_sz.x > 0 and win_sz.y > 0:
+			var sx := vp_sz.x / float(win_sz.x)
+			var sy := vp_sz.y / float(win_sz.y)
+			right_pad = maxf(28.0, float(win_sz.x - safe.end.x) * sx + 10.0)
+			top_pad = maxf(18.0, float(safe.position.y) * sy + 8.0)
+	_lb_panel.offset_right = -right_pad
+	_lb_panel.offset_left = -right_pad - 360.0
+	_lb_panel.offset_top = top_pad
+	_lb_panel.offset_bottom = top_pad + (44.0 if _lb_collapsed else 284.0)
+
+
+func _toggle_lb_collapsed() -> void :
+	_lb_collapsed = not _lb_collapsed
+	if _lb_body_vbox:
+		_lb_body_vbox.visible = not _lb_collapsed
+	if _lb_toggle_btn:
+		_lb_toggle_btn.text = "▼" if _lb_collapsed else "▲"
+	_apply_lb_safe_area()
+
+
+func _on_lb_locale_changed(_loc: String) -> void :
+	if _lb_title_lbl:
+		_lb_title_lbl.text = String(LB_TITLE_I18N.get(_get_lb_locale(), "TOP 50 GLOBAL"))
+	if EOSManager and not EOSManager.cached_leaderboard.is_empty():
+		_render_lb_data(EOSManager.cached_leaderboard)
+
+
+func _update_lb_visibility() -> void :
+	if _lb_panel == null:
+		return
+	var mb: Control = get_node_or_null("Background/MenuButtons")
+	var on_root_main: bool = (MenuManager.current_menu == self) and (mb != null and mb.visible)
+	if coop_menu and coop_menu.visible:
+		on_root_main = false
+	if mode_menu and mode_menu.visible:
+		on_root_main = false
+	if monthly_menu and monthly_menu.visible:
+		on_root_main = false
+	_lb_panel.visible = on_root_main
+
+
+func _input(event: InputEvent) -> void :
+	if _lb_panel == null or not _lb_panel.visible or _lb_collapsed or _lb_scroll == null:
+		return
+	if event is InputEventScreenTouch:
+		var ev := event as InputEventScreenTouch
+		if ev.pressed:
+			if _lb_drag_id == -1 and _lb_scroll.get_global_rect().has_point(ev.position):
+				_lb_drag_id = ev.index
+				_lb_drag_accum = 0.0
+		elif ev.index == _lb_drag_id:
+			_lb_drag_id = -1
+			_lb_drag_accum = 0.0
+	elif event is InputEventScreenDrag:
+		var ev := event as InputEventScreenDrag
+		if ev.index == _lb_drag_id:
+			_lb_drag_accum += absf(ev.relative.y)
+			if _lb_drag_accum > 6.0:
+				_lb_scroll.scroll_vertical = maxi(0, _lb_scroll.scroll_vertical - int(round(ev.relative.y)))
+				get_viewport().set_input_as_handled()
+
+
+func _refresh_top50_leaderboard_async() -> void :
+	if EOSManager == null or not EOSManager.is_eos_plugin_installed() or not EOSManager.is_eos_configured():
+		_render_lb_status(String(LB_EMPTY_I18N.get(_get_lb_locale(), "No ranked scores yet")))
+		_update_my_rank_footer(0, _get_best_local_score())
+		return
+	_render_lb_status(String(LB_LOADING_I18N.get(_get_lb_locale(), "Loading Top 50...")))
+	var nick: String = Net.get_local_nickname() if Net and Net.has_method("get_local_nickname") else "Worker"
+	var ok_login: bool = await EOSManager.ensure_eos_ready_async(nick)
+	if not is_instance_valid(self):
+		return
+	var local_best: int = _get_best_local_score()
+	if not ok_login:
+		_render_lb_status(String(LB_EMPTY_I18N.get(_get_lb_locale(), "No ranked scores yet")))
+		_update_my_rank_footer(0, local_best)
+		return
+	if local_best > 0:
+		await EOSManager.submit_leaderboard_score_async(local_best)
+	var data: Dictionary = await EOSManager.fetch_top50_leaderboard_async()
+	if not is_instance_valid(self):
+		return
+	_render_lb_data(data)
+
+
+func _render_lb_status(msg: String) -> void :
+	if _lb_rows_box == null:
+		return
+	for c in _lb_rows_box.get_children():
+		c.queue_free()
+	var l := Label.new()
+	l.text = msg
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _lb_font:
+		l.add_theme_font_override("font", _lb_font)
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88, 0.85))
+	_lb_rows_box.add_child(l)
+
+
+func _render_lb_data(data: Dictionary) -> void :
+	if _lb_rows_box == null:
+		return
+	for c in _lb_rows_box.get_children():
+		c.queue_free()
+	var recs: Array = data.get("records", [])
+	var my_rank: int = int(data.get("my_rank", 0))
+	var my_score: int = maxi(int(data.get("my_score", 0)), _get_best_local_score())
+	if recs.is_empty():
+		_render_lb_status(String(LB_EMPTY_I18N.get(_get_lb_locale(), "No ranked scores yet")))
+		_update_my_rank_footer(my_rank, my_score)
+		return
+	for r in recs:
+		var rnk: int = int(r.get("rank", 0))
+		var nm: String = String(r.get("name", "Worker"))
+		if nm.length() > 12:
+			nm = nm.substr(0, 11) + "."
+		var sc: int = int(r.get("score", 0))
+		var is_me: bool = bool(r.get("is_me", false))
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var col := Color(0.90, 0.93, 0.98, 0.95)
+		if is_me:
+			col = Color(0.22, 0.96, 0.52, 1.0)
+		elif rnk == 1:
+			col = Color(1.0, 0.82, 0.18, 1.0)
+		elif rnk == 2:
+			col = Color(0.84, 0.88, 0.94, 1.0)
+		elif rnk == 3:
+			col = Color(0.92, 0.58, 0.28, 1.0)
+
+		var l_rk := Label.new()
+		l_rk.text = "#%d" % rnk
+		l_rk.custom_minimum_size = Vector2(44, 0)
+		if _lb_font:
+			l_rk.add_theme_font_override("font", _lb_font)
+		l_rk.add_theme_font_size_override("font_size", 11)
+		l_rk.add_theme_color_override("font_color", col)
+		row.add_child(l_rk)
+
+		var l_nm := Label.new()
+		l_nm.text = nm
+		l_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if _lb_font:
+			l_nm.add_theme_font_override("font", _lb_font)
+		l_nm.add_theme_font_size_override("font_size", 11)
+		l_nm.add_theme_color_override("font_color", col)
+		row.add_child(l_nm)
+
+		var l_sc := Label.new()
+		l_sc.text = "$%s" % _compact_money(str(sc))
+		l_sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if _lb_font:
+			l_sc.add_theme_font_override("font", _lb_font)
+		l_sc.add_theme_font_size_override("font_size", 11)
+		l_sc.add_theme_color_override("font_color", col)
+		row.add_child(l_sc)
+		_lb_rows_box.add_child(row)
+
+	_update_my_rank_footer(my_rank, my_score)
+
+
+func _update_my_rank_footer(my_rank: int, my_score: int) -> void :
+	if _lb_my_rank_lbl == null:
+		return
+	var you_lbl: String = String(LB_YOU_I18N.get(_get_lb_locale(), "YOU"))
+	var score_txt: String = "$%s" % _compact_money(str(my_score))
+	if my_rank > 0:
+		_lb_my_rank_lbl.text = "%s: #%d  •  %s" % [you_lbl, my_rank, score_txt]
+	elif my_score > 0:
+		_lb_my_rank_lbl.text = "%s: #50+  •  %s" % [you_lbl, score_txt]
+	else:
+		_lb_my_rank_lbl.text = "%s: —  •  $0" % you_lbl
