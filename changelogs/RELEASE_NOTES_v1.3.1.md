@@ -1,5 +1,5 @@
 > **First Automatic `.pck` Hot-Patch Update!** Players already on **`v1.3.0`** will download **`PITT_PATCH_v1.3.1.pck` (`10.16 MB`)** directly in-app and restart automatically with **zero Android install prompt**! New players can install **`PITT_NATIVE_v1.3.1.apk`** directly.
-> `PATCH_SHA256=5d520a1dcb6c1b8814e862e31d7434376f63c4ded55f245b3bbf28ddbe03909d`
+> `PATCH_SHA256=c626378fcbad49e14b24d9f1d318f3bd6f8b6e90d79aeb082344efbfc339ff84`
 
 ---
 
@@ -31,7 +31,7 @@
 ---
 
 ## 🔒 APK & Patch Integrity / VirusTotal
-- **OTA Patch**: `PITT_PATCH_v1.3.1.pck` (`10,658,192` bytes) — SHA-256: `5d520a1dcb6c1b8814e862e31d7434376f63c4ded55f245b3bbf28ddbe03909d`
+- **OTA Patch**: `PITT_PATCH_v1.3.1.pck` (`10,658,544` bytes) — SHA-256: `c626378fcbad49e14b24d9f1d318f3bd6f8b6e90d79aeb082344efbfc339ff84`
 - **Full APK**: `PITT_NATIVE_v1.3.1.apk` (`124,158,101` bytes)
 - **APK SHA-256**: `c4e555c4af7898ded9ce8581f129e13165c5ad287fc79e0bcf0c42e78886f6bb`
 - **VirusTotal (APK)**: https://www.virustotal.com/gui/file/c4e555c4af7898ded9ce8581f129e13165c5ad287fc79e0bcf0c42e78886f6bb
