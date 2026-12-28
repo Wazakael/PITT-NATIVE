@@ -391,6 +391,9 @@ func _mount_and_launch() -> void :
 			_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.30, 0.25, 1.0))
 		return
 
+	# Charger automatiquement le patch OTA .pck s'il est plus récent que l'APK embarqué
+	_mount_ota_patch_if_newer()
+
 	# Register all 10 game translations from the mounted Steam PCK into TranslationServer
 	# (Godot only auto-loads locale/translations before main_scene, before PCK is mounted!)
 	var tr_langs := ["en", "fr", "cn", "es", "pl", "ru", "de", "pt", "jp", "ko"]
@@ -418,6 +421,33 @@ func _mount_and_launch() -> void :
 	if _music_player and _music_player.playing:
 		_music_player.stop()
 	get_tree().change_scene_to_file(SPLASH_SCENE)
+
+
+func _mount_ota_patch_if_newer() -> void :
+	const PATCH_PCK := "user://updates/patch.pck"
+	const PATCH_VER := "user://updates/patch_version.txt"
+	if not FileAccess.file_exists(PATCH_PCK) or not FileAccess.file_exists(PATCH_VER):
+		return
+	var apk_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.2.2"))
+	var patch_ver: String = FileAccess.get_file_as_string(PATCH_VER).strip_edges()
+	if not UpdateChecker._is_newer_version(patch_ver, apk_ver):
+		# L'APK installé est déjà aussi récent ou plus récent : nettoyage propre du vieux patch
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_PCK))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_VER))
+		return
+	var f := FileAccess.open(PATCH_PCK, FileAccess.READ)
+	if f == null:
+		return
+	var magic := f.get_buffer(4)
+	var sz := f.get_length()
+	f.close()
+	var valid_gdpc := sz > 64 and magic.size() == 4 and magic[0] == 0x47 and magic[1] == 0x44 and magic[2] == 0x50 and magic[3] == 0x43
+	if not valid_gdpc or not ProjectSettings.load_resource_pack(PATCH_PCK, true):
+		push_warning("[InstallerBoot] Corrupt OTA patch.pck removed cleanly.")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_PCK))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATCH_VER))
+		return
+	print("[InstallerBoot] Mounted OTA patch.pck (%s > APK %s)" % [patch_ver, apk_ver])
 
 
 func _setup_main_menu_background() -> void :

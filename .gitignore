@@ -38,3 +38,7 @@ android/build/libs/
 *.import
 *.uid
 gdre_export.log
+
+# Private Epic Online Services credentials
+scripts/net/eos_secrets.gd
+eos_secrets.gd

@@ -64,6 +64,7 @@ var _btn_reset: TacticalMedallion = null
 var _btn_dist: TacticalMedallion = null
 var _btn_pause: TacticalMedallion = null
 var _btn_sandbox: TacticalMedallion = null
+var _btn_mic: TacticalMedallion = null
 var _buttons: Array[TacticalMedallion] = []
 var _contextual_buttons: Array[TacticalMedallion] = []
 var _upgrade_back_layer: CanvasLayer = null
@@ -90,6 +91,7 @@ var _last_tap_pos: Vector2 = Vector2.ZERO
 var _sprint_touch_id: int = -1
 var _rot_touch_id: int = -1
 var _dist_touch_id: int = -1
+var _mic_touch_id: int = -1
 var _dist_accum_y: float = 0.0
 
 var _active_actions: Dictionary = {}
@@ -137,7 +139,7 @@ class TacticalMedallion extends Control:
 		var GRY_DEEP := Color(0.09, 0.095, 0.11, 0.95 * a) # deep recessed charcoal
 		var INK_DARK := Color(0.08, 0.085, 0.10, a)        # stamped industrial ink
 
-		var is_yellow_face := not is_contextual and icon_kind != "pause" and icon_kind != "sandbox"
+		var is_yellow_face := not is_contextual and icon_kind != "pause" and icon_kind != "sandbox" and icon_kind != "mic_off"
 
 		# 1. Chunky retro pixel drop shadow
 		var shadow_pts := _oct_poly(Rect2(rect.position + Vector2(3.0, 6.0), rect.size), ch)
@@ -477,6 +479,46 @@ class TacticalMedallion extends Control:
 					"................",
 					"................",
 				]
+			"mic_on":
+				# Retro industrial studio microphone (active / transmitting)
+				return [
+					"......####......",
+					".....#HHHH#.....",
+					".....######.....",
+					".....######.....",
+					".....######.....",
+					".....######.....",
+					"..##..####..##..",
+					"..##........##..",
+					"...##......##...",
+					"....########....",
+					".......##.......",
+					".......##.......",
+					"....########....",
+					"....########....",
+					"................",
+					"................",
+				]
+			"mic_off":
+				# Retro industrial microphone crossed out (muted)
+				return [
+					".##...####......",
+					"..##.#HHHH#.....",
+					"...########.....",
+					"....#######.....",
+					".....######.....",
+					".....#######....",
+					"..##..####.##...",
+					"..##........##..",
+					"...##......####.",
+					"....########.##.",
+					".......##.....##",
+					".......##.......",
+					"....########....",
+					"....########....",
+					"................",
+					"................",
+				]
 		return []
 
 
@@ -688,6 +730,10 @@ func _build_ui() -> void :
 	_btn_sandbox = _add_btn("__sandbox__", "sandbox", "", COL_CYAN, Vector2(62, 62), Vector2(-156, 134), Control.PRESET_TOP_RIGHT, false)
 	_btn_sandbox.visible = false
 	_btn_sandbox.fade_alpha = 0.0
+	# Dedicated Voice Chat Mic Medallion (visible ONLY in Online EOS multiplayer with voice active!)
+	_btn_mic = _add_btn("__mic__", "mic_off", "MIC", COL_CRT_GREEN, Vector2(76, 76), Vector2(-244, 134), Control.PRESET_TOP_RIGHT, false)
+	_btn_mic.visible = false
+	_btn_mic.fade_alpha = 0.0
 
 	# Dedicated Touch Back/ESC button shown whenever ANY overlay (Upgrade Terminal OR Sandbox Panel) is open
 	_upgrade_back_layer = CanvasLayer.new()
@@ -1090,6 +1136,15 @@ func _process(delta: float) -> void :
 	_update_btn_fade(_btn_dist, _holding_object, delta)
 	_update_btn_fade(_btn_reset, _holding_object and _is_upgrade_unlocked("reset_rotation"), delta)
 	_update_btn_fade(_btn_sandbox, GameState != null and GameState.sandbox_mode, delta)
+	# Bouton Micro tactile STRICTEMENT masqué en solo / menus / LAN sans vocal !
+	var show_mic: bool = EOSManager != null and EOSManager.is_voice_hud_visible()
+	_update_btn_fade(_btn_mic, show_mic, delta)
+	if _btn_mic and show_mic:
+		var tx_active: bool = EOSManager.is_transmitting_voice()
+		var want_kind := "mic_on" if tx_active else "mic_off"
+		if _btn_mic.icon_kind != want_kind:
+			_btn_mic.icon_kind = want_kind
+			_btn_mic.queue_redraw()
 
 
 func _input(event: InputEvent) -> void :
@@ -1135,6 +1190,10 @@ func _input(event: InputEvent) -> void :
 						_trigger_pause()
 					elif b == _btn_sandbox:
 						_trigger_sandbox()
+					elif b == _btn_mic:
+						_mic_touch_id = ev.index
+						if EOSManager:
+							EOSManager.set_touch_ptt_pressed(true)
 					elif b == _btn_reset:
 						# Pulse reset (G key) for 90ms so _physics_process Input.is_action_just_pressed("reset") never misses a fast tap!
 						_pulse_action("reset", 0.09)
@@ -1192,6 +1251,15 @@ func _input(event: InputEvent) -> void :
 				_dist_accum_y = 0.0
 				_btn_dist.touch_id = -1
 				_btn_dist.is_down = false
+				get_viewport().set_input_as_handled()
+				return
+			if ev.index == _mic_touch_id:
+				_mic_touch_id = -1
+				if _btn_mic:
+					_btn_mic.touch_id = -1
+					_btn_mic.is_down = false
+				if EOSManager:
+					EOSManager.set_touch_ptt_pressed(false)
 				get_viewport().set_input_as_handled()
 				return
 

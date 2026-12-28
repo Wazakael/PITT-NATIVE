@@ -73,7 +73,7 @@ const FIRST_MODULE_MSG: = 32
 
 
 
-enum Reject{VERSION = 1, IN_RUN = 2, FULL = 3, BUSY = 4, KICKED = 5}
+enum Reject{VERSION = 1, IN_RUN = 2, FULL = 3, BUSY = 4, KICKED = 5, BLOCKED = 6}
 
 const PROTOCOL_VERSION: = 25
 
@@ -121,6 +121,7 @@ const REMOTE_FLAGS_MAX_AGE_MS: = 1000
 
 const STEAM_TRANSPORT: = "res://scripts/net/steam_transport.gd"
 const ENET_TRANSPORT: = "res://scripts/net/enet_transport.gd"
+const EOS_TRANSPORT: = "res://scripts/net/eos_transport.gd"
 const OFFLINE_TRANSPORT: = "res://scripts/net/net_transport.gd"
 
 
@@ -307,9 +308,74 @@ func get_local_ip() -> String:
 
 
 func join_lan(ip: String, port: int = 24680) -> void :
+	switch_mode(EOSManager.NetMode.LAN)
 	if transport != null and transport.has_method("set_join_address"):
 		transport.call("set_join_address", ip, port)
 	join_lobby(1)
+
+
+## Bascule dynamiquement le transport actif entre LAN (ENet) et En ligne (EOSG).
+func switch_mode(mode: int) -> void :
+	if EOSManager:
+		EOSManager.current_mode = mode
+	var target_path := EOS_TRANSPORT if mode == EOSManager.NetMode.ONLINE_EOS else ENET_TRANSPORT
+	if transport != null and transport.get_script() and String(transport.get_script().resource_path) == target_path:
+		return
+	if is_active():
+		leave("switch_mode")
+	if transport != null:
+		if transport.lobby_created.is_connected(_on_lobby_created):
+			transport.lobby_created.disconnect(_on_lobby_created)
+		if transport.lobby_joined.is_connected(_on_lobby_joined):
+			transport.lobby_joined.disconnect(_on_lobby_joined)
+		if transport.member_left.is_connected(_on_member_left):
+			transport.member_left.disconnect(_on_member_left)
+		if transport.invite_accepted.is_connected(_on_invite_accepted):
+			transport.invite_accepted.disconnect(_on_invite_accepted)
+		transport.queue_free()
+	transport = load(target_path).new()
+	transport.name = "Transport"
+	add_child(transport)
+	transport.lobby_created.connect(_on_lobby_created)
+	transport.lobby_joined.connect(_on_lobby_joined)
+	transport.member_left.connect(_on_member_left)
+	transport.invite_accepted.connect(_on_invite_accepted)
+
+
+func host_lan_named(room_name: String) -> bool:
+	switch_mode(EOSManager.NetMode.LAN)
+	if EOSManager:
+		EOSManager.current_room_name = room_name
+		EOSManager.current_room_code = ""
+	return host_lobby(false)
+
+
+func host_online(room_name: String) -> bool:
+	switch_mode(EOSManager.NetMode.ONLINE_EOS)
+	if EOSManager:
+		EOSManager.current_room_name = room_name
+	return host_lobby(false)
+
+
+func search_online_lobbies(code_filter: String = "") -> void :
+	switch_mode(EOSManager.NetMode.ONLINE_EOS)
+	if transport != null and transport.has_method("search_lobbies"):
+		transport.call("search_lobbies", code_filter)
+
+
+func join_online_lobby(eos_lobby_id: String, host_puid: String = "") -> void :
+	switch_mode(EOSManager.NetMode.ONLINE_EOS)
+	if is_active():
+		leave("switch")
+	_clear_notice()
+	_rejoin_lobby = 0
+	_rejoin_name = ""
+	role = Role.GUEST
+	lobby_id = 0
+	if transport != null and transport.has_method("join_eos_lobby"):
+		transport.call("join_eos_lobby", eos_lobby_id, host_puid)
+	_update_joinable()
+	lobby_state_changed.emit()
 
 
 
@@ -579,7 +645,29 @@ func kick(peer: int) -> void :
 	print("[Net] Kicking %s" % member_name(peer))
 	_kicked[peer] = true
 	send_to(peer, PackedByteArray([Msg.KICK]))
+	if transport != null and transport.has_method("kick_peer"):
+		transport.call("kick_peer", peer)
+	if EOSManager:
+		EOSManager.unregister_peer(peer)
 	_peer_lost(peer, "kicked")
+
+
+## Bloque définitivement un joueur (user://blocked_players.json), lui notifie le blocage et l'expulse.
+func block_and_kick(peer: int) -> void :
+	if not is_host() or not _members.has(peer):
+		return
+	var pname: String = member_name(peer)
+	var uid: String = EOSManager.get_peer_uid(peer) if EOSManager else ("peer_%d" % peer)
+	if EOSManager:
+		EOSManager.block_player(uid, pname)
+	_kicked[peer] = true
+	_tx(peer, CH_EVENTS, PackedByteArray([Msg.REJECT, Reject.BLOCKED]), true)
+	send_to(peer, PackedByteArray([Msg.KICK]))
+	if transport != null and transport.has_method("kick_peer"):
+		transport.call("kick_peer", peer)
+	if EOSManager:
+		EOSManager.unregister_peer(peer)
+	_peer_lost(peer, "blocked")
 
 
 
@@ -1145,10 +1233,16 @@ func _on_hello(sender: int, p: PackedByteArray) -> void :
 	var protocol: = p.decode_u16(1)
 	var vlen: int = p[3] if p.size() > 3 else 0
 	var version: = p.slice(4, 4 + vlen).get_string_from_utf8() if protocol == PROTOCOL_VERSION else ""
+	var raw_tail: String = p.slice(4 + vlen).get_string_from_utf8()
+	var tail_parts := raw_tail.split("\t", true, 1)
+	var sent_name_str: String = tail_parts[0] if tail_parts.size() > 0 else ""
+	var sent_uid: String = tail_parts[1].strip_edges() if tail_parts.size() > 1 else ("peer_%d" % sender)
 	var reason: = 0
 
 	if protocol != PROTOCOL_VERSION or version != _build_version():
 		reason = Reject.VERSION
+	elif EOSManager and EOSManager.is_player_blocked(sent_uid):
+		reason = Reject.BLOCKED
 	elif _kicked.has(sender):
 		reason = Reject.KICKED
 	elif is_full():
@@ -1167,13 +1261,17 @@ func _on_hello(sender: int, p: PackedByteArray) -> void :
 
 	if reason != 0:
 		_tx(sender, CH_EVENTS, PackedByteArray([Msg.REJECT, reason]), true)
+		if reason == Reject.BLOCKED and transport != null and transport.has_method("kick_peer"):
+			transport.call("kick_peer", sender)
 		return
 
 	var first: = _members.is_empty()
 	_members[sender] = _new_member(_free_slot(), transport.peer_name(sender))
 	_members[sender]["heard"] = Time.get_ticks_msec()
 	_members[sender]["joining"] = not join.is_empty()
-	_take_peer_name(p.slice(4 + vlen), sender)
+	_take_peer_name(sent_name_str.to_utf8_buffer(), sender)
+	if EOSManager:
+		EOSManager.register_peer(sender, sent_uid, member_name(sender))
 	connected = true
 	_clear_notice()
 	_update_joinable()
@@ -1500,6 +1598,14 @@ func _on_reject(p: PackedByteArray) -> void :
 		Reject.BUSY:
 			_fail_join("COOP_ERR_BUSY")
 		Reject.KICKED:
+			if EOSManager:
+				EOSManager.last_kick_message = "Vous avez été exclu de la partie par l'hôte."
+				EOSManager.kicked_or_blocked_notice.emit(EOSManager.last_kick_message)
+			_fail_join("COOP_ERR_KICKED")
+		Reject.BLOCKED:
+			if EOSManager:
+				EOSManager.last_kick_message = "Vous avez été bloqué par l'hôte de cette partie."
+				EOSManager.kicked_or_blocked_notice.emit(EOSManager.last_kick_message)
 			_fail_join("COOP_ERR_KICKED")
 		_:
 			_fail_join("COOP_ERR_JOIN_FAILED")
@@ -1773,7 +1879,9 @@ func _send_hello() -> void :
 	p.encode_u16(1, PROTOCOL_VERSION)
 	p.encode_u8(3, version.size())
 	p.append_array(version)
-	p.append_array(_local_name_bytes())
+	var local_uid: String = EOSManager.get_local_unique_id() if EOSManager else ""
+	var name_and_uid: String = _clean_name(transport.local_name() if transport else "") + "\t" + local_uid
+	p.append_array(name_and_uid.to_utf8_buffer())
 	_send_event(p)
 
 

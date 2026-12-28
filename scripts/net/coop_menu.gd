@@ -23,6 +23,8 @@
 
 extends VBoxContainer
 
+const TextSanitizer := preload("res://scripts/net/text_sanitizer.gd")
+
 signal play_requested
 signal sandbox_requested
 signal back_requested
@@ -50,6 +52,25 @@ var _lan_manual_box: HBoxContainer = null
 var _lan_ip_input: LineEdit = null
 var _lan_join_btn: Button = null
 
+# --- Double mode En ligne (EOS) + Fenêtre Héberger + Joueurs bloqués ---
+var _online_join_box: HBoxContainer = null
+var _online_code_input: LineEdit = null
+var _online_code_btn: Button = null
+var _online_refresh_btn: Button = null
+var _online_games_box: VBoxContainer = null
+var _blocked_open_btn: Button = null
+var _nick_err_label: Label = null
+
+var _host_modal_layer: CanvasLayer = null
+var _host_mode_lan_btn: Button = null
+var _host_mode_eos_btn: Button = null
+var _host_room_input: LineEdit = null
+var _host_err_label: Label = null
+var _host_selected_mode: int = 0 # 0=LAN, 1=ONLINE_EOS
+
+var _blocked_modal_layer: CanvasLayer = null
+var _blocked_rows_box: VBoxContainer = null
+
 
 func _ready() -> void :
 	visible = false
@@ -59,6 +80,13 @@ func _ready() -> void :
 	_leave.pressed.connect(_on_leave_pressed)
 	_back.pressed.connect(_on_back_pressed)
 	Net.lobby_state_changed.connect(_refresh)
+	if EOSManager:
+		if not EOSManager.online_lobbies_updated.is_connected(_on_online_lobbies_updated):
+			EOSManager.online_lobbies_updated.connect(_on_online_lobbies_updated)
+		if not EOSManager.blocked_list_changed.is_connected(_rebuild_blocked_rows):
+			EOSManager.blocked_list_changed.connect(_rebuild_blocked_rows)
+		if not EOSManager.kicked_or_blocked_notice.is_connected(_on_kicked_notice):
+			EOSManager.kicked_or_blocked_notice.connect(_on_kicked_notice)
 
 	if _sandbox:
 		_sandbox.pressed.connect(_on_sandbox_pressed)
@@ -94,10 +122,25 @@ func _setup_lan_ui() -> void :
 	if Net.transport and Net.transport.has_method("local_name"):
 		_lan_nick_input.text = String(Net.transport.call("local_name"))
 	_lan_nick_input.text_changed.connect(func(t: String):
-		if Net.transport and Net.transport.has_method("set_local_name"):
-			Net.transport.call("set_local_name", t))
+		var res := TextSanitizer.validate(t, true)
+		if _nick_err_label:
+			_nick_err_label.visible = not bool(res["ok"])
+		if bool(res["ok"]) and String(res["clean"]) != "":
+			if Net.transport and Net.transport.has_method("set_local_name"):
+				Net.transport.call("set_local_name", String(res["clean"])))
 	add_child(_lan_nick_input)
 	move_child(_lan_nick_input, _status.get_index() + 1)
+
+	_nick_err_label = Label.new()
+	_nick_err_label.text = "Pseudo invalide ou interdit (3-24 car.)."
+	_nick_err_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_nick_err_label.add_theme_font_override("font", pixel_font)
+	_nick_err_label.add_theme_font_size_override("font_size", 14)
+	_nick_err_label.add_theme_color_override("font_color", Color(1.0, 0.30, 0.25, 1.0))
+	_nick_err_label.visible = false
+	add_child(_nick_err_label)
+	move_child(_nick_err_label, _lan_nick_input.get_index() + 1)
 
 	_lan_ip_box = HBoxContainer.new()
 	_lan_ip_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -121,8 +164,12 @@ func _setup_lan_ui() -> void :
 		_lan_copy_btn.theme = btn_theme
 	_lan_copy_btn.add_theme_font_size_override("font_size", 20)
 	_lan_copy_btn.pressed.connect(func():
-		var ip_txt := "%s:24680" % Net.get_local_ip()
-		DisplayServer.clipboard_set(ip_txt)
+		var copy_txt := ""
+		if EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS and EOSManager.current_room_code != "":
+			copy_txt = EOSManager.current_room_code
+		else:
+			copy_txt = "%s:24680" % Net.get_local_ip()
+		DisplayServer.clipboard_set(copy_txt)
 		_play_sound(click_sound)
 		if _lan_copy_btn and LocalizationManager:
 			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_IP_COPIED"))
@@ -176,6 +223,73 @@ func _setup_lan_ui() -> void :
 
 	add_child(_lan_manual_box)
 	move_child(_lan_manual_box, _lan_games_box.get_index() + 1)
+
+	# --- Zone Rejoindre En ligne (EOS) : Code de salle + Lobbies publics ---
+	_online_join_box = HBoxContainer.new()
+	_online_join_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_online_join_box.add_theme_constant_override("separation", 12)
+
+	_online_code_input = LineEdit.new()
+	_online_code_input.placeholder_text = "Code salle EOS (ex: A7K9P2)"
+	_online_code_input.custom_minimum_size = Vector2(280, 52)
+	_online_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_online_code_input.max_length = 8
+	if pixel_font:
+		_online_code_input.add_theme_font_override("font", pixel_font)
+	_online_code_input.add_theme_font_size_override("font_size", 18)
+	_online_join_box.add_child(_online_code_input)
+
+	_online_code_btn = Button.new()
+	_online_code_btn.text = "Rejoindre Code"
+	_online_code_btn.custom_minimum_size = Vector2(210, 52)
+	if pixel_font:
+		_online_code_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme:
+		_online_code_btn.theme = btn_theme
+	_online_code_btn.add_theme_font_size_override("font_size", 18)
+	_online_code_btn.pressed.connect(_on_join_code_pressed)
+	_online_code_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	_online_join_box.add_child(_online_code_btn)
+
+	_online_refresh_btn = Button.new()
+	_online_refresh_btn.text = "Lobbies EOS"
+	_online_refresh_btn.custom_minimum_size = Vector2(180, 52)
+	if pixel_font:
+		_online_refresh_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme:
+		_online_refresh_btn.theme = btn_theme
+	_online_refresh_btn.add_theme_font_size_override("font_size", 18)
+	_online_refresh_btn.pressed.connect(func():
+		_play_sound(click_sound)
+		Net.search_online_lobbies(""))
+	_online_refresh_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	_online_join_box.add_child(_online_refresh_btn)
+
+	add_child(_online_join_box)
+	move_child(_online_join_box, _lan_manual_box.get_index() + 1)
+
+	_online_games_box = VBoxContainer.new()
+	_online_games_box.add_theme_constant_override("separation", 10)
+	add_child(_online_games_box)
+	move_child(_online_games_box, _online_join_box.get_index() + 1)
+
+	# --- Bouton Joueurs Bloqués (Menu Coop) ---
+	_blocked_open_btn = Button.new()
+	_blocked_open_btn.text = "Joueurs bloqués (0)"
+	_blocked_open_btn.custom_minimum_size = Vector2(320, 50)
+	_blocked_open_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if pixel_font:
+		_blocked_open_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme:
+		_blocked_open_btn.theme = btn_theme
+	_blocked_open_btn.add_theme_font_size_override("font_size", 18)
+	_blocked_open_btn.pressed.connect(_open_blocked_modal)
+	_blocked_open_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	add_child(_blocked_open_btn)
+	move_child(_blocked_open_btn, _back.get_index())
+
+	_build_host_modal(pixel_font, btn_theme)
+	_build_blocked_modal(pixel_font, btn_theme)
 
 
 func _on_manual_join_pressed() -> void :
@@ -303,10 +417,23 @@ func _refresh() -> void :
 	if _lan_ip_box:
 		_lan_ip_box.visible = host
 	if _lan_ip_label and host:
-		var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
-		_lan_ip_label.text = ip_fmt % Net.get_local_ip()
-	if _lan_copy_btn and LocalizationManager:
-		_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
+		var rname := EOSManager.current_room_name if (EOSManager and EOSManager.current_room_name != "") else "Partie"
+		if EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS:
+			_lan_ip_label.text = "[EN LIGNE] %s | Code: %s" % [rname, EOSManager.current_room_code]
+		else:
+			var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
+			_lan_ip_label.text = "[LAN] %s | %s" % [rname, ip_fmt % Net.get_local_ip()]
+	if _lan_copy_btn:
+		if EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS:
+			_lan_copy_btn.text = "Copier Code"
+		elif LocalizationManager:
+			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
+	if _online_join_box:
+		_online_join_box.visible = not active
+	if _online_games_box:
+		_online_games_box.visible = not active
+	if _blocked_open_btn and EOSManager:
+		_blocked_open_btn.text = "Joueurs bloqués (%d)" % EOSManager.blocked_players.size()
 	if _lan_ip_input and LocalizationManager:
 		_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT")
 	if _lan_join_btn and LocalizationManager:
@@ -346,7 +473,333 @@ func _keep_focus() -> void :
 
 func _on_host_pressed() -> void :
 	_play_sound(click_sound)
-	Net.host_lobby()
+	_open_host_modal()
+
+
+# ==============================================================================
+# FENÊTRE MODALE "HÉBERGER" : CHOIX LAN / EN LIGNE (EOS) + NOM DE PARTIE FILTRÉ
+# ==============================================================================
+
+func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
+	_host_modal_layer = CanvasLayer.new()
+	_host_modal_layer.layer = 120
+	_host_modal_layer.visible = false
+	add_child(_host_modal_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.0, 0.78)
+	_host_modal_layer.add_child(bg)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -360
+	panel.offset_right = 360
+	panel.offset_top = -230
+	panel.offset_bottom = 230
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.11, 0.97)
+	sb.border_color = Color(0.97, 0.73, 0.08, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(22)
+	panel.add_theme_stylebox_override("panel", sb)
+	_host_modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "HÉBERGER UNE PARTIE (4 MAX)"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: title.add_theme_font_override("font", pixel_font)
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.97, 0.73, 0.08, 1.0))
+	vb.add_child(title)
+
+	var mode_hb := HBoxContainer.new()
+	mode_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mode_hb.add_theme_constant_override("separation", 16)
+	vb.add_child(mode_hb)
+
+	_host_mode_eos_btn = Button.new()
+	_host_mode_eos_btn.text = "En ligne (EOS + Vocal)"
+	_host_mode_eos_btn.custom_minimum_size = Vector2(300, 56)
+	if pixel_font: _host_mode_eos_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: _host_mode_eos_btn.theme = btn_theme
+	_host_mode_eos_btn.add_theme_font_size_override("font_size", 16)
+	_host_mode_eos_btn.pressed.connect(func():
+		_play_sound(click_sound)
+		_select_host_mode(EOSManager.NetMode.ONLINE_EOS))
+	mode_hb.add_child(_host_mode_eos_btn)
+
+	_host_mode_lan_btn = Button.new()
+	_host_mode_lan_btn.text = "LAN (Wi-Fi local)"
+	_host_mode_lan_btn.custom_minimum_size = Vector2(260, 56)
+	if pixel_font: _host_mode_lan_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: _host_mode_lan_btn.theme = btn_theme
+	_host_mode_lan_btn.add_theme_font_size_override("font_size", 16)
+	_host_mode_lan_btn.pressed.connect(func():
+		_play_sound(click_sound)
+		_select_host_mode(EOSManager.NetMode.LAN))
+	mode_hb.add_child(_host_mode_lan_btn)
+
+	var r_lbl := Label.new()
+	r_lbl.text = "Nom de la partie (3-24 caractères, vide = auto) :"
+	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: r_lbl.add_theme_font_override("font", pixel_font)
+	r_lbl.add_theme_font_size_override("font_size", 14)
+	vb.add_child(r_lbl)
+
+	_host_room_input = LineEdit.new()
+	_host_room_input.placeholder_text = "ex: Partie de Wazakael"
+	_host_room_input.max_length = TextSanitizer.MAX_LEN
+	_host_room_input.custom_minimum_size = Vector2(520, 54)
+	_host_room_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: _host_room_input.add_theme_font_override("font", pixel_font)
+	_host_room_input.add_theme_font_size_override("font_size", 20)
+	_host_room_input.text_changed.connect(func(_t: String):
+		if _host_err_label: _host_err_label.visible = false)
+	vb.add_child(_host_room_input)
+
+	_host_err_label = Label.new()
+	_host_err_label.text = "Nom de partie invalide ou interdit."
+	_host_err_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: _host_err_label.add_theme_font_override("font", pixel_font)
+	_host_err_label.add_theme_font_size_override("font_size", 15)
+	_host_err_label.add_theme_color_override("font_color", Color(1.0, 0.28, 0.24, 1.0))
+	_host_err_label.visible = false
+	vb.add_child(_host_err_label)
+
+	var act_hb := HBoxContainer.new()
+	act_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	act_hb.add_theme_constant_override("separation", 20)
+	vb.add_child(act_hb)
+
+	var create_btn := Button.new()
+	create_btn.text = "CRÉER LA PARTIE"
+	create_btn.custom_minimum_size = Vector2(260, 56)
+	if pixel_font: create_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: create_btn.theme = btn_theme
+	create_btn.add_theme_font_size_override("font_size", 18)
+	create_btn.add_theme_color_override("font_color", Color(0.20, 0.96, 0.48, 1.0))
+	create_btn.pressed.connect(_on_confirm_host_pressed)
+	act_hb.add_child(create_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "ANNULER"
+	cancel_btn.custom_minimum_size = Vector2(180, 56)
+	if pixel_font: cancel_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: cancel_btn.theme = btn_theme
+	cancel_btn.add_theme_font_size_override("font_size", 18)
+	cancel_btn.pressed.connect(func():
+		_play_sound(click_sound)
+		_host_modal_layer.visible = false)
+	act_hb.add_child(cancel_btn)
+
+
+func _open_host_modal() -> void :
+	if _host_modal_layer == null:
+		Net.host_lobby()
+		return
+	var default_mode := EOSManager.NetMode.ONLINE_EOS if (EOSManager and EOSManager.is_eos_plugin_installed() and EOSManager.is_eos_configured()) else EOSManager.NetMode.LAN
+	_select_host_mode(default_mode)
+	if _host_err_label:
+		_host_err_label.visible = false
+	_host_modal_layer.visible = true
+
+
+func _select_host_mode(mode: int) -> void :
+	_host_selected_mode = mode
+	var on_col := Color(0.97, 0.73, 0.08, 1.0)
+	var off_col := Color(0.75, 0.78, 0.82, 0.85)
+	if _host_mode_eos_btn:
+		_host_mode_eos_btn.add_theme_color_override("font_color", on_col if mode == EOSManager.NetMode.ONLINE_EOS else off_col)
+	if _host_mode_lan_btn:
+		_host_mode_lan_btn.add_theme_color_override("font_color", on_col if mode == EOSManager.NetMode.LAN else off_col)
+
+
+func _on_confirm_host_pressed() -> void :
+	_play_sound(click_sound)
+	var raw_room := _host_room_input.text.strip_edges() if _host_room_input else ""
+	var final_room := ""
+	if raw_room == "":
+		var nick: String = String(Net.transport.local_name()) if (Net.transport and Net.transport.has_method("local_name")) else "Worker"
+		final_room = TextSanitizer.sanitize_fallback("Partie de " + nick, "Partie Coop")
+	else:
+		var res := TextSanitizer.validate(raw_room, false)
+		if not bool(res["ok"]):
+			if _host_err_label:
+				_host_err_label.text = "Nom de partie invalide ou interdit."
+				_host_err_label.visible = true
+			return
+		final_room = String(res["clean"])
+
+	if _host_selected_mode == EOSManager.NetMode.ONLINE_EOS:
+		if not EOSManager or not EOSManager.is_eos_plugin_installed() or not EOSManager.is_eos_configured():
+			if _host_err_label:
+				_host_err_label.text = "EOSG non configuré — utilisez LAN ou ajoutez vos clés Epic."
+				_host_err_label.visible = true
+			return
+		_host_modal_layer.visible = false
+		Net.host_online(final_room)
+	else:
+		_host_modal_layer.visible = false
+		Net.host_lan_named(final_room)
+
+
+func _on_join_code_pressed() -> void :
+	_play_sound(click_sound)
+	var code := _online_code_input.text.strip_edges().to_upper() if _online_code_input else ""
+	if code.length() < 4:
+		return
+	Net.search_online_lobbies(code)
+
+
+func _on_online_lobbies_updated(lobbies: Array) -> void :
+	if _online_games_box == null:
+		return
+	for c in _online_games_box.get_children():
+		c.queue_free()
+	if Net.is_active():
+		return
+	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
+	var btn_theme: Theme = load("res://assets/main_menu.tres")
+	for info in lobbies:
+		var btn := Button.new()
+		btn.text = "[EOS] %s (%d/%d) [%s]" % [
+			String(info.get("name", "Partie EOS")),
+			int(info.get("players", 1)),
+			int(info.get("max_players", 4)),
+			String(info.get("code", ""))
+		]
+		btn.custom_minimum_size = Vector2(540, 52)
+		if pixel_font: btn.add_theme_font_override("font", pixel_font)
+		if btn_theme: btn.theme = btn_theme
+		btn.add_theme_font_size_override("font_size", 18)
+		var lid := String(info.get("lobby_id", ""))
+		btn.pressed.connect(func():
+			_play_sound(click_sound)
+			Net.join_online_lobby(lid))
+		btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+		_online_games_box.add_child(btn)
+
+
+# ==============================================================================
+# PANNEAU "JOUEURS BLOQUÉS" (user://blocked_players.json)
+# ==============================================================================
+
+func _build_blocked_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
+	_blocked_modal_layer = CanvasLayer.new()
+	_blocked_modal_layer.layer = 122
+	_blocked_modal_layer.visible = false
+	add_child(_blocked_modal_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.0, 0.78)
+	_blocked_modal_layer.add_child(bg)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -360
+	panel.offset_right = 360
+	panel.offset_top = -240
+	panel.offset_bottom = 240
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.11, 0.97)
+	sb.border_color = Color(0.97, 0.73, 0.08, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(20)
+	panel.add_theme_stylebox_override("panel", sb)
+	_blocked_modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "JOUEURS BLOQUÉS"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: title.add_theme_font_override("font", pixel_font)
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.30, 1.0))
+	vb.add_child(title)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(0, 290)
+	vb.add_child(sc)
+
+	_blocked_rows_box = VBoxContainer.new()
+	_blocked_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_blocked_rows_box.add_theme_constant_override("separation", 10)
+	sc.add_child(_blocked_rows_box)
+
+	var close_btn := Button.new()
+	close_btn.text = "FERMER"
+	close_btn.custom_minimum_size = Vector2(200, 50)
+	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if pixel_font: close_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme: close_btn.theme = btn_theme
+	close_btn.add_theme_font_size_override("font_size", 18)
+	close_btn.pressed.connect(func():
+		_play_sound(click_sound)
+		_blocked_modal_layer.visible = false)
+	vb.add_child(close_btn)
+
+
+func _open_blocked_modal() -> void :
+	_play_sound(click_sound)
+	_rebuild_blocked_rows()
+	if _blocked_modal_layer:
+		_blocked_modal_layer.visible = true
+
+
+func _rebuild_blocked_rows() -> void :
+	if _blocked_rows_box == null or not EOSManager:
+		return
+	for c in _blocked_rows_box.get_children():
+		c.queue_free()
+	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
+	if EOSManager.blocked_players.is_empty():
+		var empty := Label.new()
+		empty.text = "Aucun joueur bloqué."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if pixel_font: empty.add_theme_font_override("font", pixel_font)
+		empty.add_theme_font_size_override("font_size", 16)
+		_blocked_rows_box.add_child(empty)
+	else:
+		for entry in EOSManager.blocked_players:
+			var hb := HBoxContainer.new()
+			hb.add_theme_constant_override("separation", 12)
+			var lbl := Label.new()
+			lbl.text = "%s (%s)" % [String(entry.get("name", "Player")), String(entry.get("date", ""))]
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if pixel_font: lbl.add_theme_font_override("font", pixel_font)
+			lbl.add_theme_font_size_override("font_size", 15)
+			hb.add_child(lbl)
+
+			var unb := Button.new()
+			unb.text = "Débloquer"
+			unb.custom_minimum_size = Vector2(150, 42)
+			if pixel_font: unb.add_theme_font_override("font", pixel_font)
+			unb.add_theme_font_size_override("font_size", 14)
+			var uid := String(entry.get("uid", ""))
+			unb.pressed.connect(func():
+				_play_sound(click_sound)
+				EOSManager.unblock_player(uid))
+			hb.add_child(unb)
+			_blocked_rows_box.add_child(hb)
+	if _blocked_open_btn:
+		_blocked_open_btn.text = "Joueurs bloqués (%d)" % EOSManager.blocked_players.size()
+
+
+func _on_kicked_notice(msg: String) -> void :
+	if _status:
+		_status.text = msg
 
 
 func _on_invite_pressed() -> void :

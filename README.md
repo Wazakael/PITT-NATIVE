@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/Wazakael/PITT-NATIVE/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.2.2%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.3.0%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
   </a>
 </p>
 
@@ -78,7 +78,7 @@
 - *(Optional)* A legal Steam copy of **Lossless Scaling** (`Lossless.dll`) for LSFG 3.1 Frame Generation
 
 ### 🚀 Installation Guide
-1. Download **`PITT_NATIVE_v1.2.2.apk`** from the [Releases](../../releases/latest) tab and install it.
+1. Download **`PITT_NATIVE_v1.3.0.apk`** from the [Releases](../../releases/latest) tab and install it.
 2. Compress your Steam `Project P.I.T.T` folder (containing `projectpitt.pck`) into a `.zip` or `.rar` archive and copy it to your phone.
 3. Launch **P.I.T.T NATIVE**, pick your language, and tap **"Load Game Data (.zip / .rar)"**.
 4. Once extracted, you can delete the source archive — future **in-app OTA updates** keep your game data, saves, settings, and `Lossless.dll` intact!
@@ -108,7 +108,7 @@
 - **Mise à jour OTA directe dans l'appli, Export de sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** (appel / retour bureau) et **10 langues 100 % intégrales** (avec police de secours multilingue) : <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Installation
-1. Téléchargez et installez **`PITT_NATIVE_v1.2.2.apk`** depuis l'onglet [Releases](../../releases/latest).
+1. Téléchargez et installez **`PITT_NATIVE_v1.3.0.apk`** depuis l'onglet [Releases](../../releases/latest).
 2. Compressez votre dossier Steam `Project P.I.T.T` (contenant `projectpitt.pck`) en `.zip` ou `.rar` et copiez-le sur votre téléphone.
 3. Lancez **P.I.T.T NATIVE**, choisissez votre langue et appuyez sur **« Charger les données du jeu (.zip / .rar) »**.
 4. Une fois extrait, les futures mises à jour **OTA** conserveront automatiquement vos données, sauvegardes, réglages et `Lossless.dll`.
@@ -132,7 +132,7 @@
 - **Co-op Wi-Fi LAN Drop-In** (unirse en mitad de la partida), **Actualizador OTA integrado**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Instalación
-1. Descarga e instala **`PITT_NATIVE_v1.2.2.apk`** desde [Releases](../../releases/latest).
+1. Descarga e instala **`PITT_NATIVE_v1.3.0.apk`** desde [Releases](../../releases/latest).
 2. Comprime tu carpeta de Steam `Project P.I.T.T` (con `projectpitt.pck`) en `.zip` o `.rar` y pásala al teléfono.
 3. Abre **P.I.T.T NATIVE**, elige tu idioma y pulsa **« Cargar datos del juego (.zip / .rar) »**.
 4. *(Opcional — LSFG 3.1)* Copia tu `Lossless.dll` de Steam al teléfono → **Ajustes → PostProcess → Frame Generation (LSFG)** → **« Elegir archivo (.dll) »** → elige **`x2` / `x3` / `x4`** → **« Reiniciar ahora »**.
