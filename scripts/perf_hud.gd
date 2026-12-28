@@ -28,12 +28,15 @@ var _fg_sep: ColorRect = null
 var _upscaler_lbl: Label = null
 var _cpu_lbl: Label = null
 var _bat_lbl: Label = null
+var _ping_sep: ColorRect = null
+var _ping_lbl: Label = null
 
 # Compact widgets
 var _c_fps_lbl: Label = null
 var _c_fg_lbl: Label = null
 var _c_up_lbl: Label = null
 var _c_hw_lbl: Label = null
+var _c_ping_lbl: Label = null
 
 var _compact_mode: bool = false
 var _accum: float = 0.0
@@ -137,6 +140,13 @@ func _build_ui() -> void :
 	_bat_lbl = _make_badge_label(14, Color(0.45, 0.95, 0.55, 1.0))
 	_inline_box.add_child(_bat_lbl)
 
+	_ping_sep = _make_sep()
+	_ping_sep.visible = false
+	_inline_box.add_child(_ping_sep)
+	_ping_lbl = _make_badge_label(14, Color(0.35, 0.95, 0.55, 1.0))
+	_ping_lbl.visible = false
+	_inline_box.add_child(_ping_lbl)
+
 	# --- MODE 1: COMPACT / STACKED BLOCK ---
 	_compact_box = VBoxContainer.new()
 	_compact_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,6 +165,10 @@ func _build_ui() -> void :
 
 	_c_hw_lbl = _make_badge_label(12, Color(0.85, 0.92, 0.96, 1.0))
 	_compact_box.add_child(_c_hw_lbl)
+
+	_c_ping_lbl = _make_badge_label(12, Color(0.35, 0.95, 0.55, 1.0))
+	_c_ping_lbl.visible = false
+	_compact_box.add_child(_c_ping_lbl)
 
 	add_child(_panel)
 
@@ -395,6 +409,22 @@ func _refresh_text() -> void :
 	_bat_lbl.text = bat_str
 	_bat_lbl.add_theme_color_override("font_color", bat_col)
 
+	# 4b. Live LAN Ping badge (visible only during active Co-op session)
+	var show_ping: bool = Net != null and Net.in_session()
+	var ping_ms: int = int(round(Net.rtt_ms)) if show_ping else 0
+	var ping_str := "PING %dms" % ping_ms
+	var ping_col := Color(0.35, 0.95, 0.55, 1.0)
+	if ping_ms >= 100:
+		ping_col = Color(1.0, 0.30, 0.30, 1.0)
+	elif ping_ms >= 40:
+		ping_col = PITT_YELLOW
+	if _ping_sep:
+		_ping_sep.visible = show_ping
+	if _ping_lbl:
+		_ping_lbl.visible = show_ping
+		_ping_lbl.text = ping_str
+		_ping_lbl.add_theme_color_override("font_color", ping_col)
+
 	# 5. Update Compact Block labels
 	if _c_fps_lbl:
 		_c_fps_lbl.text = fps_str
@@ -408,5 +438,9 @@ func _refresh_text() -> void :
 	if _c_hw_lbl:
 		_c_hw_lbl.text = "%s | %s" % [cpu_str, bat_str]
 		_c_hw_lbl.add_theme_color_override("font_color", cpu_col)
+	if _c_ping_lbl:
+		_c_ping_lbl.visible = show_ping
+		_c_ping_lbl.text = ping_str
+		_c_ping_lbl.add_theme_color_override("font_color", ping_col)
 
 	_clamp_to_viewport.call_deferred()

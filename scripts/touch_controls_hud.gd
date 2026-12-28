@@ -30,6 +30,8 @@ var _root_ctrl: Control = null
 var _joy_visual: FloatingJoystickVisual = null
 var _ripple_visual: TapRippleVisual = null
 var _hud_opacity: float = 1.0
+var touch_look_sens_mult: float = 1.0
+var haptics_enabled: bool = true
 
 # Touch Layout Editor state
 var _edit_mode: bool = false
@@ -886,10 +888,27 @@ func _emit_scroll(up: bool) -> void :
 	Input.parse_input_event(ev)
 
 
+func _haptic(ms: int = 12) -> void :
+	if haptics_enabled and OS.has_feature("android"):
+		Input.vibrate_handheld(ms)
+
+
+func set_touch_sensitivity(mult: float) -> void :
+	touch_look_sens_mult = clampf(mult, 0.5, 2.5)
+	_save_touch_layout()
+
+
+func set_haptics_enabled(en: bool) -> void :
+	haptics_enabled = en
+	_save_touch_layout()
+	if en:
+		_haptic(14)
+
+
 func _send_camera_delta(rel: Vector2, is_object_rot: bool = false) -> void :
 	if rel.length_squared() <= 0.0:
 		return
-	var scaled := rel * TOUCH_LOOK_SENS
+	var scaled := rel * (TOUCH_LOOK_SENS * touch_look_sens_mult)
 	var cam := get_tree().get_first_node_in_group("main_camera")
 	if is_instance_valid(cam):
 		# Ensure main_camera uses mouse_motion_this_frame (not gamepad stick) when rotating objects via touch
@@ -999,6 +1018,7 @@ func _input(event: InputEvent) -> void :
 				if b.get_global_rect().grow(8.0).has_point(pos) and b.touch_id == -1:
 					b.touch_id = ev.index
 					b.is_down = true
+					_haptic(12)
 					if b == _btn_pause:
 						_trigger_pause()
 					elif b == _btn_reset:
@@ -1086,11 +1106,13 @@ func _input(event: InputEvent) -> void :
 						_last_tap_ms = -1000
 						_pulse_action("rMouse", 0.06)
 						_ripple_visual.spawn(pos, COL_CYAN)
+						_haptic(18)
 					else:
 						_last_tap_ms = now
 						_last_tap_pos = pos
 						_pulse_action("lMouse", 0.06)
 						_ripple_visual.spawn(pos, COL_AMBER)
+						_haptic(10)
 				get_viewport().set_input_as_handled()
 
 	elif event is InputEventScreenDrag:
@@ -1185,6 +1207,8 @@ func _apply_hud_opacity() -> void :
 func _save_touch_layout() -> void :
 	var cfg := ConfigFile.new()
 	cfg.set_value("global", "opacity", _hud_opacity)
+	cfg.set_value("global", "look_sens_mult", touch_look_sens_mult)
+	cfg.set_value("global", "haptics", haptics_enabled)
 	for b in _buttons:
 		cfg.set_value("buttons", b.icon_kind + "_ox", b.offset_left)
 		cfg.set_value("buttons", b.icon_kind + "_oy", b.offset_top)
@@ -1196,9 +1220,13 @@ func _load_touch_layout() -> void :
 	var cfg := ConfigFile.new()
 	if cfg.load(TOUCH_LAYOUT_PATH) != OK:
 		_hud_opacity = 1.0
+		touch_look_sens_mult = 1.0
+		haptics_enabled = true
 		_apply_hud_opacity()
 		return
 	_hud_opacity = clampf(float(cfg.get_value("global", "opacity", 1.0)), 0.30, 1.0)
+	touch_look_sens_mult = clampf(float(cfg.get_value("global", "look_sens_mult", 1.0)), 0.5, 2.5)
+	haptics_enabled = bool(cfg.get_value("global", "haptics", true))
 	_apply_hud_opacity()
 	for b in _buttons:
 		var sc: float = clampf(float(cfg.get_value("buttons", b.icon_kind + "_scale", 1.0)), 0.60, 1.60)

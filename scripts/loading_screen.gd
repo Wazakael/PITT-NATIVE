@@ -227,7 +227,9 @@ func _process_batch_loading() -> void :
 		_on_all_resources_loaded()
 		return
 
-	var batch_per_frame: int = 3
+	var flagship: bool = ResourceWarmer == null or not ResourceWarmer.has_method("is_flagship_gpu") or ResourceWarmer.is_flagship_gpu()
+	var cold: bool = ResourceWarmer != null and ResourceWarmer.is_cold_launch()
+	var batch_per_frame: int = 4 if flagship else (1 if cold else 3)
 	for _step in range(batch_per_frame):
 		if _batch_index >= _resource_paths.size():
 			_on_all_resources_loaded()

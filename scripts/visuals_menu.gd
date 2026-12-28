@@ -71,6 +71,13 @@ var perf_hud_toggle: CheckBox = null
 var _perf_hud_label: Label = null
 var touch_mode_dropdown: OptionButton = null
 var _touch_edit_btn: Button = null
+var _touch_sens_label: Label = null
+var _touch_sens_slider: HSlider = null
+var _touch_sens_val_lbl: Label = null
+var _touch_haptics_label: Label = null
+var _touch_haptics_toggle: CheckBox = null
+var _check_update_btn: Button = null
+var _check_update_status_lbl: Label = null
 var _bug_report_btn: Button = null
 var _bug_report_status_lbl: Label = null
 var _quick_profile_dropdown: OptionButton = null
@@ -401,6 +408,100 @@ func _setup_perf_hud_control():
 	if return_btn:
 		gen_tab.move_child(_touch_edit_btn, return_btn.get_index())
 
+	# Touch Camera Sensitivity Slider (50% -> 250%) (v1.2.0)
+	var sens_row := VBoxContainer.new()
+	sens_row.name = "HBoxContainerTouchSens"
+	_touch_sens_label = Label.new()
+	_touch_sens_label.text = LocalizationManager.tr_ui("TOUCH_SENS")
+	_touch_sens_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_touch_sens_label.add_theme_font_override("font", pixel_font)
+	_touch_sens_label.add_theme_font_size_override("font_size", 36)
+	sens_row.add_child(_touch_sens_label)
+
+	var sens_hb := HBoxContainer.new()
+	sens_hb.add_theme_constant_override("separation", 14)
+	_touch_sens_slider = HSlider.new()
+	_touch_sens_slider.min_value = 50.0
+	_touch_sens_slider.max_value = 250.0
+	_touch_sens_slider.step = 5.0
+	_touch_sens_slider.custom_minimum_size = Vector2(260, 42)
+	_touch_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var thud := PostProcessManager.get_touch_hud()
+	var init_sens: float = float(thud.get("touch_look_sens_mult")) if thud else 1.0
+	_touch_sens_slider.value = round(init_sens * 100.0)
+	_touch_sens_slider.value_changed.connect(_on_touch_sens_changed)
+	sens_hb.add_child(_touch_sens_slider)
+
+	_touch_sens_val_lbl = Label.new()
+	if pixel_font:
+		_touch_sens_val_lbl.add_theme_font_override("font", pixel_font)
+	_touch_sens_val_lbl.add_theme_font_size_override("font_size", 28)
+	_touch_sens_val_lbl.custom_minimum_size = Vector2(105, 0)
+	_touch_sens_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_touch_sens_val_lbl.text = "%d%%" % int(round(_touch_sens_slider.value))
+	sens_hb.add_child(_touch_sens_val_lbl)
+	sens_row.add_child(sens_hb)
+	gen_tab.add_child(sens_row)
+	if return_btn:
+		gen_tab.move_child(sens_row, return_btn.get_index())
+
+	# Touch Haptics Toggle (v1.2.0)
+	var hap_row := VBoxContainer.new()
+	hap_row.name = "HBoxContainerTouchHaptics"
+	_touch_haptics_label = Label.new()
+	_touch_haptics_label.text = LocalizationManager.tr_ui("TOUCH_HAPTICS")
+	_touch_haptics_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_touch_haptics_label.add_theme_font_override("font", pixel_font)
+	_touch_haptics_label.add_theme_font_size_override("font_size", 36)
+	hap_row.add_child(_touch_haptics_label)
+
+	_touch_haptics_toggle = CheckBox.new()
+	_touch_haptics_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if pixel_font:
+		_touch_haptics_toggle.add_theme_font_override("font", pixel_font)
+	_touch_haptics_toggle.add_theme_font_size_override("font_size", 28)
+	var init_hap: bool = bool(thud.get("haptics_enabled")) if thud else true
+	_touch_haptics_toggle.button_pressed = init_hap
+	_touch_haptics_toggle.text = tr("VISUALS_ON") if init_hap else tr("VISUALS_OFF")
+	_touch_haptics_toggle.toggled.connect(_on_touch_haptics_toggled)
+	_touch_haptics_toggle.mouse_entered.connect(_on_mouse_entered)
+	hap_row.add_child(_touch_haptics_toggle)
+	gen_tab.add_child(hap_row)
+	if return_btn:
+		gen_tab.move_child(hap_row, return_btn.get_index())
+
+	# Manual Check for Updates + Version display (v1.2.0)
+	var upd_box := VBoxContainer.new()
+	upd_box.name = "CheckUpdateBox"
+	upd_box.add_theme_constant_override("separation", 6)
+	_check_update_btn = Button.new()
+	_check_update_btn.name = "CheckUpdateButton"
+	var cur_v: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
+	_check_update_btn.text = "%s (v%s)" % [LocalizationManager.tr_ui("CHECK_UPDATE_BTN"), cur_v]
+	_check_update_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_check_update_btn.custom_minimum_size = Vector2(440, 48)
+	if pixel_font:
+		_check_update_btn.add_theme_font_override("font", pixel_font)
+	_check_update_btn.add_theme_font_size_override("font_size", 20)
+	_check_update_btn.add_theme_color_override("font_color", Color(0.25, 0.96, 0.55, 1.0))
+	_check_update_btn.pressed.connect(_on_check_update_pressed)
+	_check_update_btn.mouse_entered.connect(_on_mouse_entered)
+	upd_box.add_child(_check_update_btn)
+
+	_check_update_status_lbl = Label.new()
+	_check_update_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_check_update_status_lbl.add_theme_font_override("font", pixel_font)
+	_check_update_status_lbl.add_theme_font_size_override("font_size", 16)
+	_check_update_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 1.0))
+	_check_update_status_lbl.visible = false
+	upd_box.add_child(_check_update_status_lbl)
+	gen_tab.add_child(upd_box)
+	if return_btn:
+		gen_tab.move_child(upd_box, return_btn.get_index())
+
 	# Language selector (accessible directly in General settings too!)
 	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), 42)
 	for i in range(LocalizationManager.SUPPORTED_LOCALES.size()):
@@ -485,6 +586,15 @@ func _retranslate_custom_ui() -> void :
 	_populate_touch_dropdown()
 	if _touch_edit_btn:
 		_touch_edit_btn.text = LocalizationManager.tr_ui("TOUCH_EDIT_BTN")
+	if _touch_sens_label:
+		_touch_sens_label.text = LocalizationManager.tr_ui("TOUCH_SENS")
+	if _touch_haptics_label:
+		_touch_haptics_label.text = LocalizationManager.tr_ui("TOUCH_HAPTICS")
+	if _touch_haptics_toggle:
+		_touch_haptics_toggle.text = tr("VISUALS_ON") if _touch_haptics_toggle.button_pressed else tr("VISUALS_OFF")
+	if _check_update_btn:
+		var cur_v: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
+		_check_update_btn.text = "%s (v%s)" % [LocalizationManager.tr_ui("CHECK_UPDATE_BTN"), cur_v]
 	if _bug_report_btn:
 		_bug_report_btn.text = LocalizationManager.tr_ui("BUG_REPORT_BTN")
 	if _quick_profile_dropdown:
@@ -1494,6 +1604,44 @@ func _on_touch_edit_pressed() -> void :
 	var hud := PostProcessManager.get_touch_hud()
 	if hud and hud.has_method("open_layout_editor"):
 		hud.call("open_layout_editor")
+
+
+func _on_touch_sens_changed(value: float) -> void :
+	if _touch_sens_val_lbl:
+		_touch_sens_val_lbl.text = "%d%%" % int(round(value))
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("set_touch_sensitivity"):
+		hud.call("set_touch_sensitivity", value / 100.0)
+
+
+func _on_touch_haptics_toggled(pressed: bool) -> void :
+	if _touch_haptics_toggle:
+		_touch_haptics_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("set_haptics_enabled"):
+		hud.call("set_haptics_enabled", pressed)
+	_play_ui_sound(click_sound)
+
+
+func _on_check_update_pressed() -> void :
+	_play_ui_sound(click_sound)
+	if _check_update_status_lbl:
+		_check_update_status_lbl.text = LocalizationManager.tr_ui("UPDATE_CHECKING")
+		_check_update_status_lbl.visible = true
+	var checker: Node = get_tree().root.find_child("UpdateCheckerBanner", true, false)
+	if checker == null:
+		var sc := load("res://scripts/update_checker.gd") as GDScript
+		if sc:
+			checker = sc.new()
+			get_tree().root.add_child(checker)
+	if checker and checker.has_method("check_now"):
+		checker.call("check_now", func(found: bool, ver: String):
+			if _check_update_status_lbl:
+				if found:
+					_check_update_status_lbl.text = LocalizationManager.tr_ui("UPDATE_AVAIL") % ver
+				else:
+					_check_update_status_lbl.text = LocalizationManager.tr_ui("UPDATE_UP_TO_DATE") % ver
+				_check_update_status_lbl.visible = true)
 
 
 func _on_export_bug_report_pressed() -> void :

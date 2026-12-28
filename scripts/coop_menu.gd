@@ -40,7 +40,9 @@ signal back_requested
 @onready var _rejoin: Button = get_node_or_null("%CoopRejoin")
 
 var _lan_discovery: LanDiscovery = null
+var _lan_ip_box: HBoxContainer = null
 var _lan_ip_label: Label = null
+var _lan_copy_btn: Button = null
 var _lan_scan_label: Label = null
 var _lan_games_box: VBoxContainer = null
 var _lan_manual_box: HBoxContainer = null
@@ -78,15 +80,38 @@ func _setup_lan_ui() -> void :
 	_lan_discovery.lobbies_updated.connect(_on_lan_lobbies_updated)
 	add_child(_lan_discovery)
 
+	_lan_ip_box = HBoxContainer.new()
+	_lan_ip_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_lan_ip_box.add_theme_constant_override("separation", 12)
+	_lan_ip_box.visible = false
+
 	_lan_ip_label = Label.new()
 	_lan_ip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_lan_ip_label.add_theme_font_override("font", pixel_font)
 	_lan_ip_label.add_theme_font_size_override("font_size", 24)
 	_lan_ip_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
-	_lan_ip_label.visible = false
-	add_child(_lan_ip_label)
-	move_child(_lan_ip_label, _status.get_index() + 1)
+	_lan_ip_box.add_child(_lan_ip_label)
+
+	_lan_copy_btn = Button.new()
+	_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP") if LocalizationManager else "Copy IP"
+	_lan_copy_btn.custom_minimum_size = Vector2(150, 40)
+	if pixel_font:
+		_lan_copy_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme:
+		_lan_copy_btn.theme = btn_theme
+	_lan_copy_btn.add_theme_font_size_override("font_size", 18)
+	_lan_copy_btn.pressed.connect(func():
+		var ip_txt := "%s:24680" % Net.get_local_ip()
+		DisplayServer.clipboard_set(ip_txt)
+		_play_sound(click_sound)
+		if _lan_copy_btn and LocalizationManager:
+			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_IP_COPIED"))
+	_lan_copy_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	_lan_ip_box.add_child(_lan_copy_btn)
+
+	add_child(_lan_ip_box)
+	move_child(_lan_ip_box, _status.get_index() + 1)
 
 	_lan_scan_label = Label.new()
 	_lan_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -253,11 +278,13 @@ func _refresh() -> void :
 
 	_status.text = status
 
-	if _lan_ip_label:
-		_lan_ip_label.visible = host
-		if host:
-			var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
-			_lan_ip_label.text = ip_fmt % Net.get_local_ip()
+	if _lan_ip_box:
+		_lan_ip_box.visible = host
+	if _lan_ip_label and host:
+		var ip_fmt: String = LocalizationManager.tr_ui("LAN_IP_LABEL") if LocalizationManager else "Wi-Fi LAN IP: %s:24680"
+		_lan_ip_label.text = ip_fmt % Net.get_local_ip()
+	if _lan_copy_btn and LocalizationManager:
+		_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
 	if _lan_ip_input and LocalizationManager:
 		_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT")
 	if _lan_join_btn and LocalizationManager:

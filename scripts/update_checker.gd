@@ -22,6 +22,29 @@ var _dl_btn: Button = null
 var _close_btn: Button = null
 var _ota_polling: bool = false
 var _ota_poll_accum: float = 0.0
+var _manual_cb: Callable = Callable()
+
+
+func check_now(cb: Callable = Callable()) -> void :
+	_manual_cb = cb
+	_dismissed = false
+	if _http != null:
+		return
+	_http = HTTPRequest.new()
+	_http.timeout = 6.0
+	add_child(_http)
+	_http.request_completed.connect(_on_request_completed)
+	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
+	var headers := PackedStringArray([
+		"User-Agent: PITT-NATIVE/" + cur_ver,
+		"Accept: application/vnd.github+json",
+	])
+	if _http.request(API_URL, headers) != OK:
+		_http.queue_free()
+		_http = null
+		if _manual_cb.is_valid():
+			_manual_cb.call(false, cur_ver)
+			_manual_cb = Callable()
 
 
 func _ready() -> void :
@@ -74,12 +97,18 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 				if aname.ends_with(".apk"):
 					apk_url = String(a.get("browser_download_url", "")).strip_edges()
 					break
-	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.1.2"))
+	var cur_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
 	if _is_newer_version(tag, cur_ver):
 		_cached_latest_tag = tag
 		_cached_release_url = url if url != "" else FALLBACK_URL
 		_cached_apk_url = apk_url
 		_show_banner(_cached_latest_tag, _cached_release_url)
+		if _manual_cb.is_valid():
+			_manual_cb.call(true, tag)
+			_manual_cb = Callable()
+	elif _manual_cb.is_valid():
+		_manual_cb.call(false, cur_ver)
+		_manual_cb = Callable()
 
 
 static func _parse_semver(v: String) -> Array[int]:

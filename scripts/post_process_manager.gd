@@ -215,6 +215,8 @@ func _ready():
 	_setup_sgsr2_pipeline()
 	_setup_frame_gen_pipeline()
 	_setup_perf_hud()
+	if OS.has_feature("android"):
+		DisplayServer.screen_set_keep_on(true)
 	_setup_touch_hud()
 	await get_tree().process_frame
 	load_graphics_settings()
@@ -588,8 +590,16 @@ func apply_graphics_preset(preset_name: String):
 
 	if preset_name == "low" or preset_name == "potato":
 		_toggle_shadows(false)
+		_adjust_maw_red_glow(false)
 	else:
 		_toggle_shadows(true)
+		_adjust_maw_red_glow(true)
+
+	# Finer volumetric fog froxels on flagship GPUs (reduces blocky red halos around ToolTube)
+	if ResourceWarmer != null and ResourceWarmer.has_method("is_flagship_gpu") and ResourceWarmer.is_flagship_gpu():
+		RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
+	else:
+		RenderingServer.environment_set_volumetric_fog_volume_size(32, 32)
 
 	# Mode Potato: low-end CPU optimizations (30 Hz physics solo, 60 Hz locked in Co-op LAN to prevent physics desync)
 	var vp_root := get_viewport()
@@ -924,6 +934,15 @@ func _detect_first_run_preset() -> String:
 		return "medium"
 
 	return "low"
+
+
+func _adjust_maw_red_glow(shadows_on: bool) -> void :
+	var tree := get_tree()
+	if tree == null:
+		return
+	for ml in tree.get_nodes_in_group("maw_light"):
+		if ml is Light3D:
+			(ml as Light3D).light_energy = 100.0 if shadows_on else 45.0
 
 
 func get_touch_hud() -> CanvasLayer:
