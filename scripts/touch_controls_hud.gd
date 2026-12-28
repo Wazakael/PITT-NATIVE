@@ -25,6 +25,26 @@ const TAP_MAX_DIST_PX := 22.0
 const DOUBLE_TAP_WINDOW_MS := 320
 const SCROLL_STEP_PX := 26.0
 const TOUCH_LAYOUT_PATH := "user://touch_layout.cfg"
+const THROW_LBL_I18N := {
+	"en": "THROW", "fr": "JETER", "es": "LANZAR", "de": "WERFEN",
+	"pt-br": "JOGAR", "pl": "RZUĆ", "ru": "БРОС", "cn": "投掷", "jp": "投げる", "ko": "던지기",
+}
+const EQUIP_LBL_I18N := {
+	"en": "EQUIP", "fr": "ÉQUIP.", "es": "EQUIP.", "de": "AUSR.",
+	"pt-br": "EQUIP.", "pl": "ZAŁÓŻ", "ru": "ВЗЯТЬ", "cn": "装备", "jp": "装備", "ko": "장착",
+}
+const TORCH_LBL_I18N := {
+	"en": "LIGHT", "fr": "LAMPE", "es": "LUZ", "de": "LICHT",
+	"pt-br": "LUZ", "pl": "LAT.", "ru": "СВЕТ", "cn": "手电", "jp": "ライト", "ko": "조명",
+}
+const SNAP_LBL_I18N := {
+	"en": "SNAP", "fr": "GRILLE", "es": "REJA", "de": "RAST.",
+	"pt-br": "GRADE", "pl": "SIATKA", "ru": "СЕТКА", "cn": "吸附", "jp": "スナップ", "ko": "스냅",
+}
+const TIER_LBL_I18N := {
+	"en": "STEP", "fr": "PALIER", "es": "PASO", "de": "STUFE",
+	"pt-br": "PASSO", "pl": "KROK", "ru": "ШАГ", "cn": "档位", "jp": "段階", "ko": "단계",
+}
 
 var _root_ctrl: Control = null
 var _joy_visual: FloatingJoystickVisual = null
@@ -62,6 +82,11 @@ var _btn_crouch: TacticalMedallion = null
 var _btn_rot: TacticalMedallion = null
 var _btn_reset: TacticalMedallion = null
 var _btn_dist: TacticalMedallion = null
+var _btn_throw: TacticalMedallion = null
+var _btn_equip: TacticalMedallion = null
+var _btn_torch: TacticalMedallion = null
+var _btn_snap: TacticalMedallion = null
+var _btn_snap_tier: TacticalMedallion = null
 var _btn_pause: TacticalMedallion = null
 var _btn_sandbox: TacticalMedallion = null
 var _btn_mic: TacticalMedallion = null
@@ -502,6 +527,26 @@ class TacticalMedallion extends Control:
 					"................",
 					"................",
 				]
+			"throw":
+				# Retro industrial forward-launch throw arrow + speed trails
+				return [
+					"................",
+					"........#######.",
+					".........HHHH##.",
+					"..........###H#.",
+					".........####H#.",
+					"........#####.#.",
+					".......####..##.",
+					"......####......",
+					"..##.####.......",
+					"....####........",
+					"...####.........",
+					".####...........",
+					"..##..##........",
+					".....##.........",
+					"................",
+					"................",
+				]
 			"mic_off":
 				# Retro industrial microphone crossed out (muted)
 				return [
@@ -519,6 +564,82 @@ class TacticalMedallion extends Control:
 					".......##.......",
 					"....########....",
 					"....########....",
+					"................",
+					"................",
+				]
+			"equip":
+				return [
+					"................",
+					"......####......",
+					".....######.....",
+					"....##....##....",
+					"....##.##.##....",
+					"......####......",
+					".......##.......",
+					"......####......",
+					"......####......",
+					".......##.......",
+					".......##.......",
+					".......##.......",
+					"......####......",
+					"......####......",
+					"................",
+					"................",
+				]
+			"torch":
+				return [
+					"................",
+					".....##..##.....",
+					"...##......##...",
+					"................",
+					"....########....",
+					"....########....",
+					".....######.....",
+					"......####......",
+					"......####......",
+					"......####......",
+					"......####......",
+					"......####......",
+					"......####......",
+					".....######.....",
+					"................",
+					"................",
+				]
+			"snap":
+				return [
+					"................",
+					"..##..##..##..##",
+					"..##..##..##..##",
+					"................",
+					"..##..######..##",
+					"..##..#....#..##",
+					"......#.##.#....",
+					"..##..#.##.#..##",
+					"..##..#....#..##",
+					"......######....",
+					"..##..##..##..##",
+					"..##..##..##..##",
+					"................",
+					"..##..##..##..##",
+					"................",
+					"................",
+				]
+			"tier":
+				return [
+					"................",
+					"..........####..",
+					"..........####..",
+					"..........####..",
+					"......########..",
+					"......########..",
+					"......########..",
+					"..############..",
+					"..############..",
+					"..############..",
+					"..############..",
+					"..############..",
+					"..############..",
+					"................",
 					"................",
 					"................",
 				]
@@ -697,6 +818,23 @@ func _on_locale_changed(_loc: String) -> void :
 	if _btn_rot: _btn_rot.label_short = LocalizationManager.tr_ui("BTN_ROT"); _btn_rot.queue_redraw()
 	if _btn_reset: _btn_reset.label_short = LocalizationManager.tr_ui("BTN_RESET"); _btn_reset.queue_redraw()
 	if _btn_dist: _btn_dist.label_short = LocalizationManager.tr_ui("BTN_DIST"); _btn_dist.queue_redraw()
+	if _btn_throw:
+		var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+		_btn_throw.label_short = String(THROW_LBL_I18N.get(loc, "THROW"))
+		_btn_throw.queue_redraw()
+	var _loc_ctx := LocalizationManager.get_locale() if LocalizationManager else "en"
+	if _btn_equip:
+		_btn_equip.label_short = String(EQUIP_LBL_I18N.get(_loc_ctx, "EQUIP"))
+		_btn_equip.queue_redraw()
+	if _btn_torch:
+		_btn_torch.label_short = String(TORCH_LBL_I18N.get(_loc_ctx, "LIGHT"))
+		_btn_torch.queue_redraw()
+	if _btn_snap:
+		_btn_snap.label_short = String(SNAP_LBL_I18N.get(_loc_ctx, "SNAP"))
+		_btn_snap.queue_redraw()
+	if _btn_snap_tier:
+		_btn_snap_tier.label_short = String(TIER_LBL_I18N.get(_loc_ctx, "STEP"))
+		_btn_snap_tier.queue_redraw()
 	if _upgrade_back_btn:
 		_upgrade_back_btn.text = LocalizationManager.tr_ui("BTN_BACK")
 
@@ -707,6 +845,10 @@ func _build_ui() -> void :
 	_root_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root_ctrl)
+	_apply_safe_area_insets()
+	var _vp := get_viewport()
+	if _vp and not _vp.size_changed.is_connected(_apply_safe_area_insets):
+		_vp.size_changed.connect(_apply_safe_area_insets)
 
 	_joy_visual = FloatingJoystickVisual.new()
 	_joy_visual.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -736,9 +878,21 @@ func _build_ui() -> void :
 	_btn_reset = _add_btn("reset", "reset", "RESET", COL_STEEL, Vector2(86, 86), Vector2(-396, -240), Control.PRESET_BOTTOM_RIGHT, true)
 	# 7. DISTANCE / MOLETTE (hold + drag UP = scroll_up, DOWN = scroll_down)
 	_btn_dist = _add_btn("__dist__", "dist", "DIST", COL_AMBER, Vector2(86, 86), Vector2(-162, -386), Control.PRESET_BOTTOM_RIGHT, true)
+	# 8. JETER / THROW (96x96 placé en diagonale au-dessus de ROT / à gauche de DIST — uniquement quand objet en main + Lancer débloqué)
+	_btn_throw = _add_btn("rMouse", "throw", "JETER", COL_ORANGE, Vector2(96, 96), Vector2(-304, -378), Control.PRESET_BOTTOM_RIGHT, true)
+	# 9. ÉQUIPER / EQUIP (88x88 — uniquement quand upgrade Équiper débloquée + outil équipable visé/tenu ou équipé)
+	_btn_equip = _add_btn("equip", "equip", "ÉQUIP.", COL_CRT_GREEN, Vector2(88, 88), Vector2(-416, -184), Control.PRESET_BOTTOM_RIGHT, true)
+	# 10. SNAP GRID (82x82 — uniquement quand objet tenu + upgrade Snap Grid débloquée)
+	_btn_snap = _add_btn("rotate", "snap", "GRILLE", COL_CYAN, Vector2(82, 82), Vector2(-416, -346), Control.PRESET_BOTTOM_RIGHT, true)
+	# 11. PALIER SNAP (74x74 — uniquement quand le mode Snap Grid est actif)
+	_btn_snap_tier = _add_btn("action", "tier", "PALIER", COL_AMBER, Vector2(74, 74), Vector2(-416, -434), Control.PRESET_BOTTOM_RIGHT, true)
 
 	# Discreet top-right Pause button (shifted cleanly BELOW the top-right $ dollar counter)
 	_btn_pause = _add_btn("esc", "pause", "", COL_STEEL, Vector2(62, 62), Vector2(-84, 134), Control.PRESET_TOP_RIGHT, false)
+	# Contextual Flashlight / UV Lamp button (ONLY visible once Torch or UV is unlocked!)
+	_btn_torch = _add_btn("torch", "torch", "LAMPE", COL_AMBER, Vector2(72, 72), Vector2(-84, 212), Control.PRESET_TOP_RIGHT, false)
+	_btn_torch.visible = false
+	_btn_torch.fade_alpha = 0.0
 	# Discreet Sandbox panel button (visible ONLY in Sandbox mode, right beside Pause!)
 	_btn_sandbox = _add_btn("__sandbox__", "sandbox", "", COL_CYAN, Vector2(62, 62), Vector2(-156, 134), Control.PRESET_TOP_RIGHT, false)
 	_btn_sandbox.visible = false
@@ -808,6 +962,29 @@ func _trigger_sandbox() -> void :
 			sp.open()
 		return
 	_pulse_action("sandbox_menu", 0.08)
+
+
+func _apply_safe_area_insets() -> void :
+	if _root_ctrl == null:
+		return
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	var vp := get_viewport()
+	if vp == null or win_sz.x <= 0.0 or win_sz.y <= 0.0 or safe.size.x <= 0 or safe.size.y <= 0:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var sx := vp_sz.x / win_sz.x
+	var sy := vp_sz.y / win_sz.y
+	var min_x := 18.0 if OS.has_feature("android") else 0.0
+	var min_y := 12.0 if OS.has_feature("android") else 0.0
+	var pad_l := maxf(min_x, clampf(float(safe.position.x) * sx, 0.0, 110.0))
+	var pad_t := maxf(min_y, clampf(float(safe.position.y) * sy, 0.0, 72.0))
+	var pad_r := maxf(min_x, clampf((win_sz.x - float(safe.end.x)) * sx, 0.0, 110.0))
+	var pad_b := maxf(min_y, clampf((win_sz.y - float(safe.end.y)) * sy, 0.0, 64.0))
+	_root_ctrl.offset_left = pad_l
+	_root_ctrl.offset_top = pad_t
+	_root_ctrl.offset_right = -pad_r
+	_root_ctrl.offset_bottom = -pad_b
 
 
 func _add_btn(action: String, kind: String, lbl: String, col: Color, sz: Vector2, offset: Vector2, preset: Control.LayoutPreset, contextual: bool) -> TacticalMedallion:
@@ -910,7 +1087,63 @@ func _needs_use_button() -> bool:
 		var col: Object = (ray as RayCast3D).get_collider()
 		if is_instance_valid(col) and col is Node and ((col as Node).is_in_group("toggle") or (col as Node).is_in_group("rack")):
 			return true
+	# Auto-Rack: show USE when Panel Rack is unlocked and player can store/withdraw a panel (no separate RACK button needed!)
+	if _should_use_rack(cam):
+		return true
 	return false
+
+
+func _should_use_rack(cam: Node) -> bool:
+	if GameState == null or not GameState.has_method("panel_rack_capacity"):
+		return false
+	if int(GameState.panel_rack_capacity()) <= 0:
+		return false
+	var picked: Variant = cam.get("picked_object")
+	var equipped: Variant = cam.get("equipped_item")
+	# Hands empty and rack has stored panels -> withdraw via USE
+	if picked == null and equipped == null and not GameState.panel_stack.is_empty():
+		var ray: Variant = cam.get("interact_ray")
+		if ray is RayCast3D and (ray as RayCast3D).is_colliding():
+			var col: Object = (ray as RayCast3D).get_collider()
+			if is_instance_valid(col) and col is Node and (col as Node).is_in_group("toggle"):
+				return false
+		return true
+	# Aiming at a rackable panel while rack has room -> store via USE
+	if GameState.panel_stack.size() < int(GameState.panel_rack_capacity()):
+		var ray2: Variant = cam.get("interact_ray")
+		if ray2 is RayCast3D and (ray2 as RayCast3D).is_colliding():
+			var col2: Object = (ray2 as RayCast3D).get_collider()
+			if is_instance_valid(col2) and cam.has_method("_is_rackable") and bool(cam.call("_is_rackable", col2)):
+				return true
+	return false
+
+
+func _needs_equip_button() -> bool:
+	if _preview_force_visible:
+		return true
+	if not _is_upgrade_unlocked("equip"):
+		return false
+	var cam := get_tree().get_first_node_in_group("main_camera")
+	if not is_instance_valid(cam):
+		return false
+	if cam.get("equipped_item") != null:
+		return true
+	var picked: Variant = cam.get("picked_object")
+	if picked != null and is_instance_valid(picked) and picked is Node and (picked as Node).is_in_group("equipable"):
+		return true
+	var hov: Variant = cam.get("hovered_object")
+	if hov != null and is_instance_valid(hov) and hov is Node and (hov as Node).is_in_group("equipable"):
+		return true
+	return false
+
+
+func _is_snap_active() -> bool:
+	if _preview_force_visible:
+		return true
+	var cam := get_tree().get_first_node_in_group("main_camera")
+	if not is_instance_valid(cam):
+		return false
+	return bool(cam.get("snap_mode"))
 
 
 func _update_btn_fade(b: TacticalMedallion, want: bool, delta: float) -> void :
@@ -1148,6 +1381,13 @@ func _process(delta: float) -> void :
 	_update_btn_fade(_btn_rot, _holding_object, delta)
 	_update_btn_fade(_btn_dist, _holding_object, delta)
 	_update_btn_fade(_btn_reset, _holding_object and _is_upgrade_unlocked("reset_rotation"), delta)
+	_update_btn_fade(_btn_throw, _holding_object and _is_upgrade_unlocked("throw"), delta)
+	_update_btn_fade(_btn_equip, _needs_equip_button(), delta)
+	var snap_unlocked := _is_upgrade_unlocked("snap_grid")
+	_update_btn_fade(_btn_snap, _holding_object and snap_unlocked, delta)
+	_update_btn_fade(_btn_snap_tier, _holding_object and snap_unlocked and _is_snap_active(), delta)
+	var torch_ready := _preview_force_visible or (GameState != null and (bool(GameState.get("torch_unlocked")) or bool(GameState.get("uv_unlocked"))))
+	_update_btn_fade(_btn_torch, torch_ready, delta)
 	_update_btn_fade(_btn_sandbox, GameState != null and GameState.sandbox_mode, delta)
 	# Bouton Micro tactile STRICTEMENT masqué en solo / menus / LAN sans vocal !
 	var show_mic: bool = EOSManager != null and EOSManager.is_voice_hud_visible()
@@ -1210,6 +1450,25 @@ func _input(event: InputEvent) -> void :
 					elif b == _btn_reset:
 						# Pulse reset (G key) for 90ms so _physics_process Input.is_action_just_pressed("reset") never misses a fast tap!
 						_pulse_action("reset", 0.09)
+					elif b == _btn_throw:
+						# Pulse rMouse for 90ms so _physics_process Input.is_action_just_pressed("rMouse") throws reliably on any FPS!
+						_pulse_action("rMouse", 0.09)
+						_ripple_visual.spawn(pos, COL_CYAN)
+						_haptic(18)
+					elif b == _btn_equip:
+						_pulse_action("equip", 0.09)
+					elif b == _btn_torch:
+						_pulse_action("torch", 0.09)
+					elif b == _btn_snap:
+						_pulse_action("rotate", 0.09)
+					elif b == _btn_snap_tier:
+						_pulse_action("action", 0.09)
+					elif b == _btn_interact:
+						var cam_use := get_tree().get_first_node_in_group("main_camera")
+						if is_instance_valid(cam_use) and _should_use_rack(cam_use):
+							_pulse_action("rack", 0.09)
+						else:
+							_pulse_action("interact", 0.09)
 					elif b == _btn_sprint:
 						_sprint_touch_id = ev.index
 						_set_action("sprint", true, 1.0)
@@ -1280,7 +1539,7 @@ func _input(event: InputEvent) -> void :
 				if b.touch_id == ev.index:
 					b.touch_id = -1
 					b.is_down = false
-					if b != _btn_reset and b != _btn_pause:
+					if b != _btn_reset and b != _btn_throw and b != _btn_pause:
 						_set_action(b.action_name, false)
 					get_viewport().set_input_as_handled()
 					return
@@ -1296,18 +1555,12 @@ func _input(event: InputEvent) -> void :
 				var now := Time.get_ticks_msec()
 				var elapsed := now - _look_start_ms
 				if elapsed <= TAP_MAX_TIME_MS and _look_moved_dist <= TAP_MAX_DIST_PX:
-					# Quick tap on right half: Double-Tap = Right Click (Throw), Single Tap = Left Click (Grab/Drop)
-					if (now - _last_tap_ms) <= DOUBLE_TAP_WINDOW_MS and pos.distance_to(_last_tap_pos) <= 90.0:
-						_last_tap_ms = -1000
-						_pulse_action("rMouse", 0.06)
-						_ripple_visual.spawn(pos, COL_CYAN)
-						_haptic(18)
-					else:
-						_last_tap_ms = now
-						_last_tap_pos = pos
-						_pulse_action("lMouse", 0.06)
-						_ripple_visual.spawn(pos, COL_AMBER)
-						_haptic(10)
+					# Instant single-tap = Left Click (Grab / Drop); dedicated JETER/THROW medallion handles throwing with 0ms delay!
+					_last_tap_ms = now
+					_last_tap_pos = pos
+					_pulse_action("lMouse", 0.06)
+					_ripple_visual.spawn(pos, COL_AMBER)
+					_haptic(10)
 				get_viewport().set_input_as_handled()
 
 	elif event is InputEventScreenDrag:
@@ -1464,6 +1717,28 @@ func _apply_claw_4finger_layout() -> void :
 		_btn_sprint.offset_right = 230.0 + _btn_sprint.default_size.x
 		_btn_sprint.offset_bottom = 150.0 + _btn_sprint.default_size.y
 		_btn_sprint.queue_redraw()
+
+
+func _apply_tablet_layout() -> void :
+	# Profil optionnel Tablette / Grand écran : boutons 0.86x rapprochés des bords pour un accès pouce confortable
+	_reset_touch_layout_defaults()
+	var sc := 0.86
+	for b in _buttons:
+		b.btn_scale = sc
+		var w := b.default_size.x * sc
+		var h := b.default_size.y * sc
+		var nx := b.default_offset.x * 0.84
+		var ny := b.default_offset.y * 0.84
+		if b.anchor_top > 0.5:
+			ny = minf(ny, -h - 14.0)
+		b.offset_left = nx
+		b.offset_top = ny
+		b.offset_right = nx + w
+		b.offset_bottom = ny + h
+		b.queue_redraw()
+	if _edit_selected_btn and _edit_size_slider:
+		_edit_size_slider.set_value_no_signal(round(sc * 100.0))
+		_update_editor_labels()
 
 
 func _reset_touch_layout_defaults() -> void :
@@ -1707,6 +1982,21 @@ func _ensure_editor_ui() -> void :
 	claw_btn.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
 	claw_btn.pressed.connect(_apply_claw_4finger_layout)
 	btn_row.add_child(claw_btn)
+
+	var tablet_btn := Button.new()
+	var _tab_i18n := {
+		"en": "Tablet", "fr": "Tablette", "es": "Tableta", "de": "Tablet",
+		"pt-br": "Tablet", "pl": "Tablet", "ru": "Планшет", "cn": "平板", "jp": "タブレット", "ko": "태블릿",
+	}
+	var _tloc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	tablet_btn.text = String(_tab_i18n.get(_tloc, "Tablet"))
+	tablet_btn.custom_minimum_size = Vector2(150, 40)
+	if PIXEL_FONT:
+		tablet_btn.add_theme_font_override("font", PIXEL_FONT)
+	tablet_btn.add_theme_font_size_override("font_size", 14)
+	tablet_btn.add_theme_color_override("font_color", Color(0.98, 0.78, 0.22, 1.0))
+	tablet_btn.pressed.connect(_apply_tablet_layout)
+	btn_row.add_child(tablet_btn)
 
 	_edit_save_btn = Button.new()
 	_edit_save_btn.custom_minimum_size = Vector2(220, 40)
