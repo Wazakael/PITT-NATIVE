@@ -1339,8 +1339,13 @@ const LB_EMPTY_I18N := {
 	"ru": "Пока нет рекордов", "cn": "暂无排名", "jp": "記録なし", "ko": "기록 없음",
 }
 const DEV_PUIDS: PackedStringArray = [
+	"0002047c34f142bb8ecf8b45a05dec94",
 	"0002caff4a9d4b38a4f54970066f75a0",
 ]
+const DEV_DEFAULT_NAMES := {
+	"0002047c34f142bb8ecf8b45a05dec94": "Wazakael",
+	"0002caff4a9d4b38a4f54970066f75a0": "TEST",
+}
 const LB_NICK_TITLE_I18N := {
 	"en": "Your Nickname", "fr": "Votre Pseudo", "es": "Tu Apodo",
 	"de": "Dein Spitzname", "pt-br": "Seu Apelido", "pl": "Twój Pseudonim",
@@ -1535,8 +1540,8 @@ func _apply_lb_safe_area() -> void :
 		if win_sz.x > 0 and win_sz.y > 0:
 			var sx := vp_sz.x / float(win_sz.x)
 			var sy := vp_sz.y / float(win_sz.y)
-			right_pad = maxf(28.0, float(win_sz.x - safe.end.x) * sx + 10.0)
-			top_pad = maxf(18.0, float(safe.position.y) * sy + 8.0)
+			right_pad = maxf(54.0, float(win_sz.x - safe.end.x) * sx + 22.0)
+			top_pad = maxf(20.0, float(safe.position.y) * sy + 10.0)
 	_lb_panel.offset_right = -right_pad
 	_lb_panel.offset_left = -right_pad - 360.0
 	var final_top := top_pad + _lb_update_banner_offset
@@ -1789,9 +1794,14 @@ func _render_lb_data(data: Dictionary) -> void :
 		var puid: String = String(r.get("puid", ""))
 		var is_me: bool = bool(r.get("is_me", false))
 		var is_dev: bool = DEV_PUIDS.has(puid)
-		var nm: String = String(r.get("name", "Worker"))
+		var nm: String = String(r.get("name", ""))
 		if is_me:
 			nm = _get_my_display_name()
+		elif DEV_DEFAULT_NAMES.has(puid) and (nm == "" or nm == "Worker"):
+			nm = String(DEV_DEFAULT_NAMES[puid])
+		elif nm == "" or nm == "Worker":
+			var tag4: String = puid.right(4).to_upper() if puid.length() >= 4 else str(rnk)
+			nm = "Worker#%s" % tag4
 		if nm.length() > (9 if is_dev else 12):
 			nm = nm.substr(0, 8 if is_dev else 11) + "."
 		var sc: int = int(r.get("score", 0))
