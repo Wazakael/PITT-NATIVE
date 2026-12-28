@@ -248,6 +248,18 @@ func _connect_rtc_signals() -> void :
 		ieos.connect("rtc_audio_interface_audio_devices_changed", _on_audio_devices_changed)
 	if ieos.has_signal("rtc_audio_interface_participant_updated") and not ieos.is_connected("rtc_audio_interface_participant_updated", _on_rtc_participant_updated):
 		ieos.connect("rtc_audio_interface_participant_updated", _on_rtc_participant_updated)
+	if ieos.has_signal("lobby_interface_rtc_room_connection_changed") and not ieos.is_connected("lobby_interface_rtc_room_connection_changed", _on_rtc_room_connection_changed):
+		ieos.connect("lobby_interface_rtc_room_connection_changed", _on_rtc_room_connection_changed)
+
+
+func _on_rtc_room_connection_changed(data: Dictionary) -> void :
+	if not voice_active_in_lobby:
+		return
+	if bool(data.get("is_connected", false)):
+		refresh_audio_input_devices()
+		_apply_input_device_settings()
+		var want_tx: bool = (voice_mode == VoiceMode.CONTINUOUS and not local_mic_muted) or (voice_mode == VoiceMode.PUSH_TO_TALK and (_ptt_hw_held or _ptt_touch_held))
+		_set_rtc_sending(want_tx, true)
 
 
 # ==============================================================================
@@ -385,12 +397,18 @@ func start_voice_session(lobby_id: String, rtc_room: String = "") -> void :
 	_currently_transmitting = false
 	refresh_audio_input_devices()
 	_apply_input_device_settings()
-	_set_rtc_sending(voice_mode == VoiceMode.CONTINUOUS and not local_mic_muted)
+	var want_tx: bool = (voice_mode == VoiceMode.CONTINUOUS and not local_mic_muted)
+	_set_rtc_sending(want_tx, true)
+	# Re-synchronise après connexion asynchrone de la salle RTC EOS (évite le micro ouvert par défaut !)
+	get_tree().create_timer(1.5).timeout.connect(func():
+		if voice_active_in_lobby:
+			var cur_want: bool = (voice_mode == VoiceMode.CONTINUOUS and not local_mic_muted) or (voice_mode == VoiceMode.PUSH_TO_TALK and (_ptt_hw_held or _ptt_touch_held))
+			_set_rtc_sending(cur_want, true))
 	voice_state_changed.emit()
 
 
 func stop_voice_session() -> void :
-	_set_rtc_sending(false)
+	_set_rtc_sending(false, true)
 	voice_active_in_lobby = false
 	_ptt_hw_held = false
 	_ptt_touch_held = false
@@ -407,22 +425,37 @@ func is_transmitting_voice() -> bool:
 	return voice_active_in_lobby and _currently_transmitting
 
 
+func _recheck_android_mic_permission() -> void :
+	if mic_permission_granted or not OS.has_feature("android"):
+		return
+	for p in OS.get_granted_permissions():
+		if String(p).ends_with("RECORD_AUDIO"):
+			mic_permission_granted = true
+			refresh_audio_input_devices()
+			_apply_input_device_settings()
+			return
+
+
 func set_touch_ptt_pressed(pressed: bool) -> void :
 	if not voice_active_in_lobby:
 		return
+	_recheck_android_mic_permission()
 	if voice_mode == VoiceMode.PUSH_TO_TALK:
 		_ptt_touch_held = pressed
 		if pressed:
 			_ptt_grace_timer = PTT_RELEASE_GRACE_S
-			_set_rtc_sending(true)
+			_set_rtc_sending(true, true)
+		else:
+			_ptt_grace_timer = PTT_RELEASE_GRACE_S
 	elif pressed:
 		toggle_local_mute()
 
 
 func toggle_local_mute() -> void :
+	_recheck_android_mic_permission()
 	local_mic_muted = not local_mic_muted
 	if voice_mode == VoiceMode.CONTINUOUS and voice_active_in_lobby:
-		_set_rtc_sending(not local_mic_muted)
+		_set_rtc_sending(not local_mic_muted, true)
 	_save_voice_settings()
 	voice_state_changed.emit()
 
@@ -431,15 +464,15 @@ func set_voice_mode(mode: int) -> void :
 	voice_mode = clampi(mode, VoiceMode.CONTINUOUS, VoiceMode.PUSH_TO_TALK)
 	if voice_active_in_lobby:
 		if voice_mode == VoiceMode.PUSH_TO_TALK:
-			_set_rtc_sending(false)
+			_set_rtc_sending(false, true)
 		else:
-			_set_rtc_sending(not local_mic_muted)
+			_set_rtc_sending(not local_mic_muted, true)
 	_save_voice_settings()
 	voice_state_changed.emit()
 
 
-func _set_rtc_sending(enabled: bool) -> void :
-	if _currently_transmitting == enabled:
+func _set_rtc_sending(enabled: bool, force: bool = false) -> void :
+	if not force and _currently_transmitting == enabled:
 		return
 	_currently_transmitting = enabled
 	if HPlatform.is_ready() and local_puid != "" and current_rtc_room_name != "":
