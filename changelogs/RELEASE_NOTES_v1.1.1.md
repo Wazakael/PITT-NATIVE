@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.1.1 (Wi-Fi LAN Co-op Hotfix)
-
 > **SHA-256 (`PITT_NATIVE_v1.1.1.apk`)**: `90AFFD61CCBA45CA072921ECFF36C613980DF7E09E2D63737DD097AAE3592F74`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/90affd61ccba45ca072921ecff36c613980df7e09e2d63737dd097aae3592f74  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  

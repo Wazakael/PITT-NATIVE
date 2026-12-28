@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.1.2 (Direct In-App OTA Auto-Updater)
-
 > **SHA-256 (`PITT_NATIVE_v1.1.2.apk`)**: `1A067EB0C925CA3B0BEFE5DB6C4F86431C99C994C3A92C5B96C9A7B0131DBF2D`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/1a067eb0c925ca3b0befe5db6c4f86431c99c994c3a92c5b96c9a7b0131dbf2d  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  

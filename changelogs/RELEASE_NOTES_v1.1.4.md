@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.1.4 (8x Faster LAN Join & 6x Faster Scene Loading)
-
 > **SHA-256 (`PITT_NATIVE_v1.1.4.apk`)**: `5592805AE72EB4823E7DE572FCC44B0DE35B6363E943B199E6B37D2ADB02FD7E`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/5592805ae72eb4823e7de572fcc44b0de35b6363e943b199e6b37d2adb02fd7e  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  

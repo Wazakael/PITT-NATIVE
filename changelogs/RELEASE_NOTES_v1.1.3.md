@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.1.3 (Mid-Range Android RAM, Loading & LAN Stability Fix)
-
 > **SHA-256 (`PITT_NATIVE_v1.1.3.apk`)**: `CB4661BD9599C503E8B4462EA4EBC0FE3CE64056B941F6C1EFEC843C083CD0FD`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/cb4661bd9599c503e8b4462ea4ebc0fe3ce64056b941f6c1efec843c083cd0fd  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  

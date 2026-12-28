@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.0.0 (Android ARM64 Vulkan)
-
 > **SHA-256 (`PITT_NATIVE_v1.0.0.apk`)**: `11EA8B6D29437CF49E3A00E4890466CF85C0CA3B975F364AD0AECB7F0CB33D05`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/11ea8b6d29437cf49e3a00e4890466cf85c0ca3b975f364ad0aecb7f0cb33d05  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  

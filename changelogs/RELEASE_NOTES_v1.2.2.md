@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE v1.2.2 — Custom FPS Fix, Full Touch Sandbox, Android Back & QoL Pack
-
 > **In-App OTA Updater**: Players on `v1.1.2+` can update directly from the Main Menu or **Settings → General → Check for Updates**.
 
 ---

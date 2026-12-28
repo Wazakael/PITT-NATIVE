@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.1.5 (Adaptive GPU Cold-Launch Anti-Crash Fix)
-
 > **SHA-256 (`PITT_NATIVE_v1.1.5.apk`)**: `9649641623E7D01A0F1D21C60596216847CA3D1E114881402377812E00A449AA`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/9649641623e7d01a0f1d21c60596216847ca3d1e114881402377812e00a449aa  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  

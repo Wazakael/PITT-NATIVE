@@ -1,5 +1,3 @@
-# P.I.T.T NATIVE — v1.2.0 (Quality-of-Life, Touch Pro, Adaptive GPU & Lighting Polish)
-
 > **SHA-256 (`PITT_NATIVE_v1.2.0.apk`)**: `560A9D5F2AA6578EE7B421573277D30C24A16168ECB92A38FE22F8C1A9AF7AF7`  
 > **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/560a9d5f2aa6578ee7b421573277d30c24a16168ecb92a38fe22f8c1a9af7af7  
 > **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
