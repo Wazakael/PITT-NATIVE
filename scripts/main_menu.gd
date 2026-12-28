@@ -1064,7 +1064,12 @@ func _update_version_label() -> void :
 	if not version_label:
 		return
 
-	var version_string: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
+	var version_string: String = String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+	if FileAccess.file_exists("user://updates/patch.pck") and FileAccess.file_exists("user://updates/patch_version.txt"):
+		var pv := FileAccess.get_file_as_string("user://updates/patch_version.txt").strip_edges().trim_prefix("v").trim_prefix("V")
+		if pv != "" and UpdateChecker._is_newer_version(pv, version_string):
+			version_string = pv
+			ProjectSettings.set_setting("application/config/version", pv)
 
 	var prefix: String = "DEMO " if GameState.IS_DEMO else ""
 	version_label.text = "%sV%s" % [prefix, version_string]
