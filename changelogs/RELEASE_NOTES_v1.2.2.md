@@ -4,7 +4,7 @@
 
 ---
 
-## 🇬🇧 English — What's New
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> English — What's New
 - **Fixed Custom FPS Limit (`5 FPS` lock & hidden slider)**:
   - Fixed Godot `OptionButton` ID collision (`CUSTOM_FPS_ID = 9999`) so selecting **Custom** immediately reveals the **`20–144+ FPS` slider** with live `Base → LSFG` preview and applies your exact chosen FPS limit.
   - Added an automatic startup safety guard in `PostProcessManager.apply_fps_limit()` that rescues any saved `< 20 FPS` limit back to `60 FPS`.
@@ -25,7 +25,7 @@
 
 ---
 
-## 🇫🇷 Français — Nouveautés & Correctifs
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Français — Nouveautés & Correctifs
 - **Correction de la Limite FPS Personnalisée (`5 FPS` et barre masquée)** :
   - Correction de l'identifiant du menu déroulant (`CUSTOM_FPS_ID = 9999`) : choisir **Personnalisé** affiche immédiatement la **barre `20–144+ FPS`** avec aperçu `Base → LSFG`.
   - Garde-fou automatique au démarrage : toute sauvegarde bloquée sous `20 FPS` est automatiquement remise à `60 FPS`.
@@ -46,7 +46,7 @@
 
 ---
 
-## 🇪🇸 Español — Novedades y Correcciones
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Español — Novedades y Correcciones
 - **Corregido el Límite de FPS Personalizado (`5 FPS` y barra oculta)** + rescate automático a `60 FPS` si se guardó `< 20 FPS`.
 - **Soporte táctil completo para Modo Sandbox**: botón táctil **`SANDBOX`** + botón **`X VOLVER`** traducido a los **10 idiomas** en todos los overlays (Terminal de mejoras y Panel Sandbox).
 - **Gesto / Botón Atrás nativo de Android** para cerrar paneles, volver en los menús o pausar la partida.

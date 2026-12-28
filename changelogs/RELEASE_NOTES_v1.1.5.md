@@ -7,7 +7,7 @@
 
 ---
 
-## 🇬🇧 What's Fixed in v1.1.5
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's Fixed in v1.1.5
 
 - **Adaptive GPU Tier Detection (`ressource_warmer.gd` + `loading_screen.gd`)**:
   - **Flagship GPUs** (Adreno 830 / 840 / 850, 740 / 750, Immortalis-G720/G925): full-speed batch loading (`4 resources/frame`) and fast staggered background warm-up.
@@ -17,7 +17,7 @@
 
 ---
 
-## 🇫🇷 Corrections de la v1.1.5
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Corrections de la v1.1.5
 
 - **Détection automatique du GPU (`ressource_warmer.gd` + `loading_screen.gd`)** :
   - **GPU haut de gamme** (Adreno 830 / 840 / 850, 740 / 750, Immortalis-G720/G925) : chargement pleine vitesse (`4 ressources/frame`).
@@ -26,7 +26,7 @@
 
 ---
 
-## 🇪🇸 Correcciones en v1.1.5
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Correcciones en v1.1.5
 
 - **Detección automática de GPU**: carga a máxima velocidad (`4 recursos/frame`) en gama alta y carga progresiva en frío en gama media/baja para evitar cierres tras actualizar.
 - **Compilación escalonada de shaders Vulkan**: 1 material por frame en segundo plano para evitar el bloqueo del controlador Vulkan en el primer inicio.

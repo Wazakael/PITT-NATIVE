@@ -7,7 +7,7 @@
 
 ---
 
-## 🇬🇧 What's Fixed in v1.1.1
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's Fixed in v1.1.1
 
 - **1:1 Host Carried Entity Sync (`net_world.gd`)**:
   - Host's currently carried object (`_my_picked`) now receives top network priority in every 30 Hz state packet, even when held steady or surrounded by 50+ moving objects.
@@ -19,7 +19,7 @@
 
 ---
 
-## 🇫🇷 Corrections de la v1.1.1
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Corrections de la v1.1.1
 
 - **Synchronisation 1:1 des objets portés par l'hôte (`net_world.gd`)** :
   - L'objet porté par l'hôte est désormais prioritaire à chaque paquet réseau 30 Hz, même immobile ou au milieu de 50+ entités.
@@ -31,7 +31,7 @@
 
 ---
 
-## 🇪🇸 Correcciones en v1.1.1
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Correcciones en v1.1.1
 
 - **Sincronización 1:1 de objetos cargados por el anfitrión**: prioridad máxima en cada paquete 30 Hz e interpolación cinemática fluida a 60 FPS en el cliente.
 - **Corregido el bug de «múltiples entidades pegadas al anfitrión»**: `coop_ride` ahora solo agrupa objetos dentro de contenedores reales (cajas, bandejas, paneles) con timeout reducido a `650 ms`.

@@ -7,7 +7,7 @@
 
 ---
 
-## 🇬🇧 What's New in v1.2.0
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's New in v1.2.0
 
 ### 🎮 Touch Controls Pro & Gamepad Comfort
 - **Touch Camera Sensitivity Slider (`50% → 250%`)**: Fine-tune right-half touch look speed in **Settings → General** (saved in `touch_layout.cfg`).
@@ -27,7 +27,7 @@
 
 ---
 
-## 🇫🇷 Nouveautés de la v1.2.0
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Nouveautés de la v1.2.0
 
 ### 🎮 Tactile Pro & Confort Manette
 - **Slider « Sensibilité caméra tactile » (`50 % → 250 %`)** dans **Paramètres → Général** (sauvegardé dans `touch_layout.cfg`).
@@ -47,7 +47,7 @@
 
 ---
 
-## 🇪🇸 Novedades en v1.2.0
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Novedades en v1.2.0
 
 - **Sensibilidad de cámara táctil (`50%–250%`)**, **vibración háptica (`ON/OFF`)** y **pantalla siempre encendida** para jugar con mando.
 - **Detección precisa de GPU** (separa Adreno 810 gama media de Adreno 830/840 gama alta) con compilación escalonada de shaders Vulkan anti-crash y **corrección del brillo rojo en el tubo central**.

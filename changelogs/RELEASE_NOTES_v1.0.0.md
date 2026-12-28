@@ -7,7 +7,7 @@
 
 ---
 
-## 🇬🇧 What's Changed vs. the Original PC Game (Full Changelog)
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's Changed vs. the Original PC Game (Full Changelog)
 
 ### Engine & Performance
 - **Native Android ARM64 Vulkan Build**: Custom-compiled Godot `4.7.2-stable` (`template_release`) with Swappy Frame Pacing and `VSYNC_MAILBOX` + highest display refresh rate negotiation (90 / 120 / 144 / 165 Hz).
@@ -38,7 +38,7 @@
 
 ---
 
-## 🇫🇷 Toutes les modifications par rapport au jeu PC original
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Toutes les modifications par rapport au jeu PC original
 
 ### Moteur & Performances
 - **Portage natif Android ARM64 Vulkan** : Godot `4.7.2-stable` (`template_release`) recompilé sur mesure avec Swappy, `VSYNC_MAILBOX` et demande automatique de la fréquence d'écran maximale (90 / 120 / 144 / 165 Hz).
@@ -62,7 +62,7 @@
 
 ---
 
-## 🇪🇸 Todos los cambios respecto al juego original de PC
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Todos los cambios respecto al juego original de PC
 
 - **Motor nativo Android ARM64 Vulkan** (Godot `4.7.2-stable` Release) con **Lossless Scaling LSFG 3.1 (`x2 / x3 / x4`) autónomo sin ADB ni Root** (importa tu propio `Lossless.dll` + botón **« Reiniciar ahora »** en 1 toque + drenaje seguro al minimizar).
 - **Upscaling unificado**: **Qualcomm SGSR v1 & v2**, **FSR 1.0 & 2.2**, límite de FPS personalizado (`20–144 FPS`), **Modo Potato (CPU)**, filtro anisotrópico y resolución retro.

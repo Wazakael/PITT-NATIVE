@@ -8,7 +8,7 @@
 
 ---
 
-## 🇬🇧 What's New in v1.1.0
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's New in v1.1.0
 
 ### 🎮 Touch Layout Editor (Drag, Resize & Opacity)
 - New **"Customize Touch Layout"** button in **Settings → General** (accessible from both Main Menu and Pause Menu).
@@ -35,7 +35,7 @@
 
 ---
 
-## 🇫🇷 Nouveautés de la v1.1.0
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Nouveautés de la v1.1.0
 
 ### 🎮 Éditeur de disposition tactile complet
 - Nouveau bouton **« Personnaliser le tactile »** dans **Paramètres → Général** (accessible depuis le menu principal et en pause).
@@ -55,7 +55,7 @@
 
 ---
 
-## 🇪🇸 Novedades de la v1.1.0
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Novedades de la v1.1.0
 
 - **🎮 Editor táctil completo** (**Ajustes → General → Personalizar botones**): arrastra libremente los 8 botones, cambia el tamaño individual (`60%–160%`), ajusta la opacidad (`30%–100%`), restablece y guarda en `touch_layout.cfg`.
 - **⚡ Perfiles gráficos rápidos en 1 toque** (*Potato*, *Ahorro batería 60 FPS*, *Equilibrado SGSR v2*, *Ultra 120 FPS SGSR v2 + LSFG*) + botón **« Exportar informe de error »** (copia el diagnóstico Vulkan/LSFG al portapapeles).

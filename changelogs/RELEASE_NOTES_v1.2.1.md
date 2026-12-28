@@ -7,7 +7,7 @@
 
 ---
 
-## 🇬🇧 What's New in v1.2.1
+## <img src="https://flagcdn.com/24x18/gb.png" width="22" alt="EN" /> What's New in v1.2.1
 
 ### 🌐 Wi-Fi LAN Co-op Upgrades
 - **Drop-In Mid-Game Join (`net.gd` + `coop_menu.gd`)**: Hosts can now tap **Host → Play** immediately alone; persistent UDP LAN broadcasting keeps your running session visible on Wi-Fi so friends can **join mid-game in 1 tap**.
@@ -28,7 +28,7 @@
 
 ---
 
-## 🇫🇷 Nouveautés de la v1.2.1
+## <img src="https://flagcdn.com/24x18/fr.png" width="22" alt="FR" /> Nouveautés de la v1.2.1
 
 ### 🌐 Coop Wi-Fi LAN amélioré
 - **Drop-In en cours de partie** : l'hôte peut lancer **Héberger → Jouer seul** sans attendre, et la partie reste visible en Wi-Fi LAN pour qu'un ami **rejoigne en cours de partie en 1 clic**.
@@ -43,7 +43,7 @@
 
 ---
 
-## 🇪🇸 Novedades en v1.2.1
+## <img src="https://flagcdn.com/24x18/es.png" width="22" alt="ES" /> Novedades en v1.2.1
 
 - **Cooperativo Wi-Fi LAN Drop-In en partida** (el anfitrión puede empezar solo y los amigos se unen en 1 toque) + **apodo LAN personalizable** y menú Coop más espaciado.
 - **Límites de FPS dinámicos según los Hz reales de la pantalla** (`60 / 90 / 120 / 144 / 165 Hz`) con deslizador personalizado condicional.
