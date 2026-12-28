@@ -70,6 +70,7 @@ var _host_selected_mode: int = 0 # 0=LAN, 1=ONLINE_EOS
 
 var _blocked_modal_layer: CanvasLayer = null
 var _blocked_rows_box: VBoxContainer = null
+var _browser_layer: CanvasLayer = null
 var _online_poll_accum: float = 0.0
 var _online_scan_label: Label = null
 
@@ -183,110 +184,155 @@ func _setup_lan_ui() -> void :
 	add_child(_lan_ip_box)
 	move_child(_lan_ip_box, _status.get_index() + 1)
 
-	_lan_scan_label = Label.new()
-	_lan_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# --- Panneau DÉDIÉ SUR LA DROITE pour toutes les parties disponibles (En ligne EOS + LAN) ---
+	_browser_layer = CanvasLayer.new()
+	_browser_layer.name = "CoopBrowserLayer"
+	_browser_layer.layer = 60
+	_browser_layer.visible = false
+	add_child(_browser_layer)
+
+	var b_panel := PanelContainer.new()
+	b_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	b_panel.offset_left = -640.0
+	b_panel.offset_right = -24.0
+	b_panel.offset_top = 86.0
+	b_panel.offset_bottom = -28.0
+	var b_sb := StyleBoxFlat.new()
+	b_sb.bg_color = Color(0.06, 0.07, 0.09, 0.90)
+	b_sb.border_color = Color(0.97, 0.73, 0.08, 0.92)
+	b_sb.set_border_width_all(2)
+	b_sb.set_corner_radius_all(6)
+	b_sb.set_content_margin_all(16)
+	b_panel.add_theme_stylebox_override("panel", b_sb)
+	_browser_layer.add_child(b_panel)
+
+	var b_root := VBoxContainer.new()
+	b_root.add_theme_constant_override("separation", 12)
+	b_panel.add_child(b_root)
+
+	var b_title := Label.new()
+	b_title.text = "PARTIES DISPONIBLES (EN LIGNE & LAN)"
+	b_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
-		_lan_scan_label.add_theme_font_override("font", pixel_font)
-	_lan_scan_label.add_theme_font_size_override("font_size", 20)
-	_lan_scan_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 0.90))
-	_lan_scan_label.text = LocalizationManager.tr_ui("LAN_SCANNING") if LocalizationManager else "Scanning Wi-Fi for LAN games..."
-	_lan_scan_label.visible = false
-	add_child(_lan_scan_label)
-	move_child(_lan_scan_label, _host.get_index() + 1)
+		b_title.add_theme_font_override("font", pixel_font)
+	b_title.add_theme_font_size_override("font_size", 16)
+	b_title.add_theme_color_override("font_color", Color(0.97, 0.73, 0.08, 1.0))
+	b_root.add_child(b_title)
 
-	_lan_games_box = VBoxContainer.new()
-	_lan_games_box.add_theme_constant_override("separation", 12)
-	add_child(_lan_games_box)
-	move_child(_lan_games_box, _lan_scan_label.get_index() + 1)
-
-	_lan_manual_box = HBoxContainer.new()
-	_lan_manual_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_lan_manual_box.add_theme_constant_override("separation", 14)
-
-	_lan_ip_input = LineEdit.new()
-	_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT") if LocalizationManager else "Wi-Fi IP (e.g. 192.168.1.42)"
-	_lan_ip_input.custom_minimum_size = Vector2(360, 56)
-	_lan_ip_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if pixel_font:
-		_lan_ip_input.add_theme_font_override("font", pixel_font)
-	_lan_ip_input.add_theme_font_size_override("font_size", 22)
-	_lan_ip_input.text_submitted.connect( func(_t: String): _on_manual_join_pressed())
-	_lan_manual_box.add_child(_lan_ip_input)
-
-	_lan_join_btn = Button.new()
-	_lan_join_btn.text = LocalizationManager.tr_ui("LAN_JOIN_IP") if LocalizationManager else "Join IP"
-	_lan_join_btn.custom_minimum_size = Vector2(220, 56)
-	if pixel_font:
-		_lan_join_btn.add_theme_font_override("font", pixel_font)
-	if btn_theme:
-		_lan_join_btn.theme = btn_theme
-	_lan_join_btn.add_theme_font_size_override("font_size", 22)
-	_lan_join_btn.pressed.connect(_on_manual_join_pressed)
-	_lan_join_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
-	_lan_manual_box.add_child(_lan_join_btn)
-
-	add_child(_lan_manual_box)
-	move_child(_lan_manual_box, _lan_games_box.get_index() + 1)
-
-	# --- Zone Rejoindre En ligne (EOS) : Code de salle + Lobbies publics ---
+	# Code salle EOS + bouton Actualiser en haut du panneau droit
 	_online_join_box = HBoxContainer.new()
 	_online_join_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_online_join_box.add_theme_constant_override("separation", 12)
+	_online_join_box.add_theme_constant_override("separation", 8)
 
 	_online_code_input = LineEdit.new()
-	_online_code_input.placeholder_text = "Code salle EOS (ex: A7K9P2)"
-	_online_code_input.custom_minimum_size = Vector2(280, 52)
+	_online_code_input.placeholder_text = "Code EOS (ex: A7K9P2)"
+	_online_code_input.custom_minimum_size = Vector2(220, 46)
+	_online_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_online_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_online_code_input.max_length = 8
 	if pixel_font:
 		_online_code_input.add_theme_font_override("font", pixel_font)
-	_online_code_input.add_theme_font_size_override("font_size", 18)
+	_online_code_input.add_theme_font_size_override("font_size", 15)
 	_online_join_box.add_child(_online_code_input)
 
 	_online_code_btn = Button.new()
-	_online_code_btn.text = "Rejoindre Code"
-	_online_code_btn.custom_minimum_size = Vector2(210, 52)
+	_online_code_btn.text = "Rejoindre"
+	_online_code_btn.custom_minimum_size = Vector2(145, 46)
 	if pixel_font:
 		_online_code_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme:
 		_online_code_btn.theme = btn_theme
-	_online_code_btn.add_theme_font_size_override("font_size", 18)
+	_online_code_btn.add_theme_font_size_override("font_size", 15)
 	_online_code_btn.pressed.connect(_on_join_code_pressed)
 	_online_code_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 	_online_join_box.add_child(_online_code_btn)
 
 	_online_refresh_btn = Button.new()
-	_online_refresh_btn.text = "Lobbies EOS"
-	_online_refresh_btn.custom_minimum_size = Vector2(180, 52)
+	_online_refresh_btn.text = "Actualiser"
+	_online_refresh_btn.custom_minimum_size = Vector2(135, 46)
 	if pixel_font:
 		_online_refresh_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme:
 		_online_refresh_btn.theme = btn_theme
-	_online_refresh_btn.add_theme_font_size_override("font_size", 18)
+	_online_refresh_btn.add_theme_font_size_override("font_size", 14)
 	_online_refresh_btn.pressed.connect(func():
 		_play_sound(click_sound)
-		Net.search_online_lobbies(""))
+		Net.search_online_lobbies("", false))
 	_online_refresh_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 	_online_join_box.add_child(_online_refresh_btn)
+	b_root.add_child(_online_join_box)
 
-	add_child(_online_join_box)
-	move_child(_online_join_box, _lan_manual_box.get_index() + 1)
+	# Zone scrollable pour les listes EOS + LAN
+	var b_scroll := ScrollContainer.new()
+	b_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b_scroll.follow_focus = true
+	b_root.add_child(b_scroll)
+
+	var b_list := VBoxContainer.new()
+	b_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_list.add_theme_constant_override("separation", 10)
+	b_scroll.add_child(b_list)
 
 	_online_scan_label = Label.new()
 	_online_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_online_scan_label.add_theme_font_override("font", pixel_font)
-	_online_scan_label.add_theme_font_size_override("font_size", 16)
+	_online_scan_label.add_theme_font_size_override("font_size", 14)
 	_online_scan_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 0.92))
 	_online_scan_label.text = "Recherche des salons en ligne (EOS)..."
-	_online_scan_label.visible = false
-	add_child(_online_scan_label)
-	move_child(_online_scan_label, _online_join_box.get_index() + 1)
+	b_list.add_child(_online_scan_label)
 
 	_online_games_box = VBoxContainer.new()
-	_online_games_box.add_theme_constant_override("separation", 10)
-	add_child(_online_games_box)
-	move_child(_online_games_box, _online_scan_label.get_index() + 1)
+	_online_games_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_online_games_box.add_theme_constant_override("separation", 8)
+	b_list.add_child(_online_games_box)
+
+	var sep := HSeparator.new()
+	b_list.add_child(sep)
+
+	_lan_scan_label = Label.new()
+	_lan_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_lan_scan_label.add_theme_font_override("font", pixel_font)
+	_lan_scan_label.add_theme_font_size_override("font_size", 14)
+	_lan_scan_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 0.90))
+	_lan_scan_label.text = LocalizationManager.tr_ui("LAN_SCANNING") if LocalizationManager else "Scanning Wi-Fi for LAN games..."
+	b_list.add_child(_lan_scan_label)
+
+	_lan_games_box = VBoxContainer.new()
+	_lan_games_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lan_games_box.add_theme_constant_override("separation", 8)
+	b_list.add_child(_lan_games_box)
+
+	# Rejoindre par IP LAN en bas du panneau droit
+	_lan_manual_box = HBoxContainer.new()
+	_lan_manual_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_lan_manual_box.add_theme_constant_override("separation", 8)
+
+	_lan_ip_input = LineEdit.new()
+	_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT") if LocalizationManager else "Wi-Fi IP (e.g. 192.168.1.42)"
+	_lan_ip_input.custom_minimum_size = Vector2(260, 46)
+	_lan_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lan_ip_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_lan_ip_input.add_theme_font_override("font", pixel_font)
+	_lan_ip_input.add_theme_font_size_override("font_size", 15)
+	_lan_ip_input.text_submitted.connect( func(_t: String): _on_manual_join_pressed())
+	_lan_manual_box.add_child(_lan_ip_input)
+
+	_lan_join_btn = Button.new()
+	_lan_join_btn.text = LocalizationManager.tr_ui("LAN_JOIN_IP") if LocalizationManager else "Join IP"
+	_lan_join_btn.custom_minimum_size = Vector2(150, 46)
+	if pixel_font:
+		_lan_join_btn.add_theme_font_override("font", pixel_font)
+	if btn_theme:
+		_lan_join_btn.theme = btn_theme
+	_lan_join_btn.add_theme_font_size_override("font_size", 15)
+	_lan_join_btn.pressed.connect(_on_manual_join_pressed)
+	_lan_join_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	_lan_manual_box.add_child(_lan_join_btn)
+	b_root.add_child(_lan_manual_box)
 
 	# --- Bouton Joueurs Bloqués (Menu Coop) ---
 	_blocked_open_btn = Button.new()
@@ -397,6 +443,8 @@ func _process(delta: float) -> void :
 
 func close() -> void :
 	visible = false
+	if _browser_layer:
+		_browser_layer.visible = false
 	if _lan_discovery and not Net.is_host():
 		_lan_discovery.stop_listen()
 
@@ -463,6 +511,8 @@ func _refresh() -> void :
 			_lan_copy_btn.text = "Copier Code"
 		elif LocalizationManager:
 			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
+	if _browser_layer:
+		_browser_layer.visible = visible and not active
 	if _online_join_box:
 		_online_join_box.visible = not active
 	if _online_scan_label:

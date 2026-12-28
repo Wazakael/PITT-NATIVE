@@ -211,6 +211,8 @@ func _join_eos_lobby_async(eos_lobby_id: String) -> void :
 	var p := EOSGMultiplayerPeer.new()
 	var err: int = p.create_client(SOCKET_NAME, joined.owner_product_user_id)
 	if err != OK:
+		EOSManager.last_eos_error = "EOS P2P Client err %d" % err
+		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 		push_warning("[EOSTransport] EOSGMultiplayerPeer.create_client failed: %d" % err)
 		await joined.leave_async()
 		lobby_joined.emit(0, 0)
@@ -219,13 +221,27 @@ func _join_eos_lobby_async(eos_lobby_id: String) -> void :
 	_lobby = joined
 	_peer = p
 	_is_host = false
+	_connect_peer_signals()
+
+	# Attendre réellement l'ouverture du tunnel P2P EOS (CONNECTION_CONNECTED) avant d'envoyer HELLO !
+	var deadline_ms: int = Time.get_ticks_msec() + 10000
+	while _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING and Time.get_ticks_msec() < deadline_ms:
+		_peer.poll()
+		await get_tree().process_frame
+
+	if _peer == null or _peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		EOSManager.last_eos_error = "EOS P2P Timeout (NAT/Relay)"
+		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
+		leave_lobby()
+		lobby_joined.emit(0, 0)
+		return
+
 	_lobby_id_int = absi(_lobby.lobby_id.hash())
 	if _lobby_id_int == 0:
 		_lobby_id_int = 1
 	EOSManager.current_room_name = String(_lobby.get_attribute_value("ROOM_NAME", "Partie EOS"))
 	EOSManager.current_room_code = String(_lobby.get_attribute_value("ROOM_CODE", ""))
 	_members[1] = true
-	_connect_peer_signals()
 	EOSManager.register_peer(1, _lobby.owner_product_user_id, String(_lobby.get_attribute_value("HOST_NAME", "Host")))
 	EOSManager.start_voice_session(_lobby.lobby_id, _lobby.rtc_room_name)
 	lobby_joined.emit(_lobby_id_int, 1)
