@@ -51,18 +51,19 @@ func _ready() -> void :
 		_rows.name = "Rows"
 		add_child(_rows)
 
-	# Enveloppe _rows dans un ScrollContainer tactile pour que 4 joueurs ne débordent jamais
+	# Enveloppe _rows dans un ScrollContainer tactile avec hauteur minimale garantie
 	var sc := ScrollContainer.new()
 	sc.name = "PlayersScroll"
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(0, 220)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	sc.clip_contents = true
 	add_child(sc)
 	_rows.reparent(sc)
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows.add_theme_constant_override("separation", 10)
+	_rows.add_theme_constant_override("separation", 12)
 
 	_build_voice_and_header_ui()
 	Net.lobby_state_changed.connect(_refresh)
@@ -222,7 +223,10 @@ func _refresh() -> void :
 		return
 
 	var list: = Net.players()
-	visible = not list.is_empty()
+	if list.is_empty() and Net.is_active():
+		var local_nm := String(Net.transport.local_name()) if (Net.transport and Net.transport.has_method("local_name")) else "Host"
+		list.append({"id": 0, "slot": Net.local_slot, "name": local_nm, "host": Net.is_host(), "me": true, "rtt": -1.0, "joining": false})
+	visible = Net.is_active()
 
 	if not is_visible_in_tree():
 		return

@@ -15,8 +15,20 @@ var _debug_input_buffer: Array[String] = []
 
 
 const MAX_MODIFIER_ITEMS: = 12
+const PLAYERS_TITLE_I18N := {
+	"en": "PLAYERS", "fr": "JOUEURS", "es": "JUGADORES", "de": "SPIELER",
+	"pt-br": "JOGADORES", "pl": "GRACZE", "ru": "ИГРОКИ", "cn": "玩家", "jp": "プレイヤー", "ko": "플레이어",
+}
 var _players_btn: Button = null
-var _players_modal_layer: CanvasLayer = null
+var _players_subpage: VBoxContainer = null
+var _players_back_btn: Button = null
+var _players_open: bool = false
+var _orig_pause_title_text: String = ""
+
+
+func _tr_players_title() -> String:
+	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	return String(PLAYERS_TITLE_I18N.get(loc, "PLAYERS"))
 
 
 func _ready():
@@ -35,86 +47,107 @@ func _ready():
 func _setup_players_submenu() -> void :
 	var menu_btns := get_node_or_null("Background/MenuContainer/MenuButtons") as VBoxContainer
 	var options_btn := get_node_or_null("Background/MenuContainer/MenuButtons/Options") as Button
+	var main_theme := load("res://assets/main_menu.tres") as Theme
+	var pf := load("res://assets/PublicPixel-rv0pA.ttf") as FontFile
 	if menu_btns and options_btn:
 		_players_btn = Button.new()
 		_players_btn.name = "Players"
-		_players_btn.text = LocalizationManager.tr_ui("PAUSE_PLAYERS_BTN") if LocalizationManager else "PLAYERS"
-		var pf := load("res://assets/PublicPixel-rv0pA.ttf") as FontFile
+		_players_btn.text = _tr_players_title()
 		if pf:
 			_players_btn.add_theme_font_override("font", pf)
 		_players_btn.add_theme_font_size_override("font_size", 104)
-		_players_btn.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 1.0))
 		_players_btn.visible = false
 		_players_btn.pressed.connect(_on_players_pressed)
 		_players_btn.mouse_entered.connect(_on_mouse_entered)
 		menu_btns.add_child(_players_btn)
 		menu_btns.move_child(_players_btn, options_btn.get_index() + 1)
 
-	# Déplace PlayerPanel dans un sous-menu modal dédié centré (propre, aéré et 100% tactile)
+	# Intègre PlayerPanel comme un VRAI sous-menu natif (même fond, même titre, même style que Options !)
+	var menu_container := get_node_or_null("Background/MenuContainer") as Control
 	var player_panel := get_node_or_null("Background/MenuContainer/PlayerPanel") as Control
-	if player_panel:
-		_players_modal_layer = CanvasLayer.new()
-		_players_modal_layer.name = "PausePlayersModal"
-		_players_modal_layer.layer = 110
-		_players_modal_layer.visible = false
-		add_child(_players_modal_layer)
+	if menu_container and player_panel:
+		_players_subpage = VBoxContainer.new()
+		_players_subpage.name = "PlayersSubpage"
+		_players_subpage.set_anchors_preset(Control.PRESET_CENTER)
+		_players_subpage.offset_left = -460.0
+		_players_subpage.offset_right = 460.0
+		_players_subpage.offset_top = -180.0
+		_players_subpage.offset_bottom = 420.0
+		_players_subpage.add_theme_constant_override("separation", 20)
+		_players_subpage.visible = false
+		menu_container.add_child(_players_subpage)
 
-		var scrim := ColorRect.new()
-		scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-		scrim.color = Color(0.0, 0.0, 0.0, 0.80)
-		_players_modal_layer.add_child(scrim)
-
-		var card := PanelContainer.new()
-		card.set_anchors_preset(Control.PRESET_CENTER)
-		card.offset_left = -460.0
-		card.offset_right = 460.0
-		card.offset_top = -300.0
-		card.offset_bottom = 300.0
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.07, 0.08, 0.10, 0.98)
-		sb.border_color = Color(0.97, 0.73, 0.08, 1.0)
-		sb.set_border_width_all(3)
-		sb.set_corner_radius_all(6)
-		sb.set_content_margin_all(22)
-		card.add_theme_stylebox_override("panel", sb)
-		_players_modal_layer.add_child(card)
-
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 14)
-		card.add_child(vb)
-
-		player_panel.reparent(vb)
+		player_panel.reparent(_players_subpage)
 		player_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		player_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-		var back_btn := Button.new()
-		back_btn.name = "PlayersBackBtn"
-		back_btn.text = tr("MENU_BACK")
-		back_btn.custom_minimum_size = Vector2(240, 54)
-		back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var pf2 := load("res://assets/PublicPixel-rv0pA.ttf") as FontFile
-		if pf2:
-			back_btn.add_theme_font_override("font", pf2)
-		back_btn.add_theme_font_size_override("font_size", 22)
-		back_btn.add_theme_color_override("font_color", Color(0.97, 0.73, 0.08, 1.0))
-		back_btn.pressed.connect(_close_players_modal)
-		back_btn.mouse_entered.connect(_on_mouse_entered)
-		vb.add_child(back_btn)
+		_players_back_btn = Button.new()
+		_players_back_btn.name = "PlayersBackBtn"
+		_players_back_btn.text = tr("MENU_BACK")
+		_players_back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if main_theme:
+			_players_back_btn.theme = main_theme
+		if pf:
+			_players_back_btn.add_theme_font_override("font", pf)
+		_players_back_btn.add_theme_font_size_override("font_size", 72)
+		_players_back_btn.pressed.connect(_close_players_subpage)
+		_players_back_btn.mouse_entered.connect(_on_mouse_entered)
+		_players_subpage.add_child(_players_back_btn)
+
+
+func _get_pause_title_label() -> Label:
+	var mc := get_node_or_null("Background/MenuContainer")
+	if mc == null:
+		return null
+	for ch in mc.get_children():
+		if ch is Label and ch.visible:
+			return ch as Label
+	return null
 
 
 func _on_players_pressed() -> void :
 	_play_ui_sound(click_sound)
-	if _players_modal_layer:
-		_players_modal_layer.visible = true
-		var pp := _players_modal_layer.find_child("PlayerPanel", true, false)
-		if pp and pp.has_method("_refresh"):
-			pp.call("_refresh")
+	_players_open = true
+	var menu_btns := get_node_or_null("Background/MenuContainer/MenuButtons") as Control
+	if menu_btns:
+		menu_btns.visible = false
+	var t_lbl := _get_pause_title_label()
+	if t_lbl:
+		if _orig_pause_title_text == "":
+			_orig_pause_title_text = t_lbl.text
+		t_lbl.text = _tr_players_title()
+	if has_node("Unstuck"):
+		$Unstuck.visible = false
+	if has_node("ClearItems"):
+		$ClearItems.visible = false
+	if _players_subpage:
+		_players_subpage.visible = true
+		var pp := _players_subpage.get_node_or_null("PlayerPanel")
+		if pp:
+			pp.visible = true
+			if pp.has_method("_refresh"):
+				pp.call("_refresh")
+	if _players_back_btn:
+		_players_back_btn.text = tr("MENU_BACK")
+		if InputManager.using_gamepad:
+			_players_back_btn.grab_focus.call_deferred()
 
 
-func _close_players_modal() -> void :
+func _close_players_subpage() -> void :
 	_play_ui_sound(click_sound)
-	if _players_modal_layer:
-		_players_modal_layer.visible = false
+	_players_open = false
+	if _players_subpage:
+		_players_subpage.visible = false
+	var menu_btns := get_node_or_null("Background/MenuContainer/MenuButtons") as Control
+	if menu_btns:
+		menu_btns.visible = true
+	var t_lbl := _get_pause_title_label()
+	if t_lbl and _orig_pause_title_text != "":
+		t_lbl.text = _orig_pause_title_text
+	if has_node("Unstuck"):
+		$Unstuck.visible = true
+	if has_node("ClearItems"):
+		$ClearItems.visible = true
 	if InputManager.using_gamepad and _players_btn and _players_btn.visible:
 		_players_btn.grab_focus.call_deferred()
 
@@ -496,8 +529,8 @@ func _setup_bottom_row_focus(
 
 func _refresh_for_run() -> void :
 	if not visible:
-		if _players_modal_layer:
-			_players_modal_layer.visible = false
+		if _players_open:
+			_close_players_subpage()
 		return
 
 	var row: Control = $Background / MenuContainer / MenuButtons / HBoxContainer
@@ -507,8 +540,7 @@ func _refresh_for_run() -> void :
 
 	if _players_btn:
 		_players_btn.visible = Net != null and Net.is_active()
-		if LocalizationManager:
-			_players_btn.text = LocalizationManager.tr_ui("PAUSE_PLAYERS_BTN")
+		_players_btn.text = _tr_players_title()
 
 	row.visible = not RunRules.is_monthly() and not Net.is_guest()
 

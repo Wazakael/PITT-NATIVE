@@ -586,7 +586,8 @@ func _setup_perf_hud_control():
 	# 1-Click Restore Latest Backup (v1.3.3)
 	_restore_save_btn = Button.new()
 	_restore_save_btn.name = "RestoreSaveButton"
-	_restore_save_btn.text = LocalizationManager.tr_ui("RESTORE_SAVE_BTN") if LocalizationManager else "Restore Latest Backup"
+	var _rs_t := LocalizationManager.tr_ui("RESTORE_SAVE_BTN") if LocalizationManager else "RESTORE_SAVE_BTN"
+	_restore_save_btn.text = _rs_t if _rs_t != "RESTORE_SAVE_BTN" else ("Restaurer sauvegarde" if (LocalizationManager and LocalizationManager.get_locale() == "fr") else "Restore Latest Backup")
 	_restore_save_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_restore_save_btn.custom_minimum_size = Vector2(440, 58)
 	if pixel_font:
@@ -601,7 +602,8 @@ func _setup_perf_hud_control():
 	var tg_row := VBoxContainer.new()
 	tg_row.name = "HBoxContainerThermalGuard"
 	var tg_lbl := Label.new()
-	tg_lbl.text = LocalizationManager.tr_ui("THERMAL_GUARD") if LocalizationManager else "Thermal Guard (Auto Cool)"
+	var _tg_t := LocalizationManager.tr_ui("THERMAL_GUARD") if LocalizationManager else "THERMAL_GUARD"
+	tg_lbl.text = _tg_t if _tg_t != "THERMAL_GUARD" else ("Anti-chauffe (Thermal Guard)" if (LocalizationManager and LocalizationManager.get_locale() == "fr") else "Thermal Guard (Auto Cool)")
 	tg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		tg_lbl.add_theme_font_override("font", pixel_font)
@@ -630,7 +632,8 @@ func _setup_perf_hud_control():
 	var fl_row := VBoxContainer.new()
 	fl_row.name = "HBoxContainerFlipScreen"
 	var fl_lbl := Label.new()
-	fl_lbl.text = LocalizationManager.tr_ui("FLIP_SCREEN_180") if LocalizationManager else "Flip Screen 180°"
+	var _fl_t := LocalizationManager.tr_ui("FLIP_SCREEN_180") if LocalizationManager else "FLIP_SCREEN_180"
+	fl_lbl.text = _fl_t if _fl_t != "FLIP_SCREEN_180" else ("Inverser l'écran (180°)" if (LocalizationManager and LocalizationManager.get_locale() == "fr") else "Flip Screen 180°")
 	fl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		fl_lbl.add_theme_font_override("font", pixel_font)
@@ -703,7 +706,10 @@ func _setup_perf_hud_control():
 	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), UI_ROW_TITLE_SIZE)
 	for i in range(LocalizationManager.SUPPORTED_LOCALES.size()):
 		_language_dropdown.add_item(LocalizationManager.LOCALE_DISPLAY_NAMES[i], i)
-	var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
+	var _cur_loc := LocalizationManager.get_locale().to_lower()
+	var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(_cur_loc)
+	if cur_loc_idx < 0:
+		cur_loc_idx = LocalizationManager.SUPPORTED_LOCALES.find(_cur_loc.split("_")[0])
 	_language_dropdown.select(cur_loc_idx if cur_loc_idx >= 0 else 0)
 	_language_dropdown.item_selected.connect(_on_visuals_language_selected)
 
@@ -813,7 +819,10 @@ func _retranslate_custom_ui() -> void :
 		_populate_quick_profiles_dropdown()
 	_set_row_title(_language_dropdown, LocalizationManager.tr_ui("LANGUAGE"))
 	if _language_dropdown:
-		var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
+		var _cur_loc := LocalizationManager.get_locale().to_lower()
+		var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(_cur_loc)
+		if cur_loc_idx < 0:
+			cur_loc_idx = LocalizationManager.SUPPORTED_LOCALES.find(_cur_loc.split("_")[0])
 		if cur_loc_idx >= 0:
 			_language_dropdown.select(cur_loc_idx)
 	_set_row_title(aa_dropdown, LocalizationManager.tr_ui("ANTIALIASING"))
