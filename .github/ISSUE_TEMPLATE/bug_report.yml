@@ -1,0 +1,57 @@
+name: "🐛 Bug Report"
+description: "Report a crash, graphical glitch, touch/gamepad issue, or LAN co-op bug in P.I.T.T NATIVE"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include your **in-game Bug Report** (found in **Settings → General → Export Bug Report**) so we can diagnose it quickly.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: "P.I.T.T NATIVE Version"
+      description: "Which APK version are you running?"
+      placeholder: "e.g. v1.2.2"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: "Android Device, SoC / GPU & Android Version"
+      description: "Your phone/tablet model, chip/GPU (Adreno / Mali / Xclipse), and Android version."
+      placeholder: "e.g. Snapdragon 8 Gen 3 (Adreno 750), Android 15"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: lsfg
+    attributes:
+      label: "Lossless Scaling (LSFG 3.1) Mode"
+      options:
+        - "Off (Native)"
+        - "x2 (LSFG 3.1)"
+        - "x3 (LSFG 3.1)"
+        - "x4 (LSFG 3.1)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "What happened?"
+      description: "Describe the bug clearly and how to reproduce it."
+      placeholder: "Steps to reproduce..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: bug_report
+    attributes:
+      label: "In-Game Bug Report (Optional but Recommended)"
+      description: "In the game, go to Settings → General → Export Bug Report, then paste the clipboard text here."
+      render: text
+    validations:
+      required: false
