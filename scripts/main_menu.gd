@@ -116,7 +116,9 @@ func _ready():
 	# Non-blocking GitHub Releases update checker (v1.1.0)
 	var updater_script := load("res://scripts/update_checker.gd") as GDScript
 	if updater_script:
-		add_child(updater_script.new())
+		var upd: Node = updater_script.new()
+		upd.name = "UpdateChecker"
+		add_child(upd)
 
 	_build_top50_leaderboard_widget()
 	_refresh_top50_leaderboard_async()
@@ -1345,6 +1347,7 @@ var _lb_collapsed: bool = false
 var _lb_drag_id: int = -1
 var _lb_drag_accum: float = 0.0
 var _lb_font: Font = null
+var _lb_update_banner_offset: float = 0.0
 
 
 func _get_lb_locale() -> String:
@@ -1485,8 +1488,9 @@ func _apply_lb_safe_area() -> void :
 			top_pad = maxf(18.0, float(safe.position.y) * sy + 8.0)
 	_lb_panel.offset_right = -right_pad
 	_lb_panel.offset_left = -right_pad - 360.0
-	_lb_panel.offset_top = top_pad
-	_lb_panel.offset_bottom = top_pad + (44.0 if _lb_collapsed else 284.0)
+	var final_top := top_pad + _lb_update_banner_offset
+	_lb_panel.offset_top = final_top
+	_lb_panel.offset_bottom = final_top + (44.0 if _lb_collapsed else 284.0)
 
 
 func _toggle_lb_collapsed() -> void :
@@ -1517,6 +1521,16 @@ func _update_lb_visibility() -> void :
 	if monthly_menu and monthly_menu.visible:
 		on_root_main = false
 	_lb_panel.visible = on_root_main
+	if on_root_main:
+		var want_offset := 0.0
+		var upd := get_node_or_null("UpdateChecker")
+		if upd != null:
+			var up_panel: Variant = upd.get("_panel")
+			if up_panel != null and is_instance_valid(up_panel) and bool(up_panel.visible):
+				want_offset = 76.0
+		if not is_equal_approx(want_offset, _lb_update_banner_offset):
+			_lb_update_banner_offset = want_offset
+			_apply_lb_safe_area()
 
 
 func _input(event: InputEvent) -> void :
