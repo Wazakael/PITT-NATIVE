@@ -1195,8 +1195,6 @@ func _refresh_coop() -> void :
 
 	if coop_button:
 		coop_button.visible = Net.is_available()
-		if LocalizationManager:
-			coop_button.text = LocalizationManager.tr_ui("MENU_MULTI_COOP")
 
 	if play_button:
 		play_button.disabled = guest

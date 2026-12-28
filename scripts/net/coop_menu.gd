@@ -89,6 +89,8 @@ func _ready() -> void :
 			EOSManager.blocked_list_changed.connect(_rebuild_blocked_rows)
 		if not EOSManager.kicked_or_blocked_notice.is_connected(_on_kicked_notice):
 			EOSManager.kicked_or_blocked_notice.connect(_on_kicked_notice)
+		if not EOSManager.eos_login_changed.is_connected(_on_eos_login_changed):
+			EOSManager.eos_login_changed.connect(_on_eos_login_changed)
 
 	if _sandbox:
 		_sandbox.pressed.connect(_on_sandbox_pressed)
@@ -844,6 +846,12 @@ func _rebuild_blocked_rows() -> void :
 func _on_kicked_notice(msg: String) -> void :
 	if _status:
 		_status.text = msg
+
+
+func _on_eos_login_changed(logged_in: bool, status_msg: String) -> void :
+	if not logged_in and _online_scan_label:
+		_online_scan_label.text = status_msg
+		_online_scan_label.visible = visible
 
 
 func _on_invite_pressed() -> void :
