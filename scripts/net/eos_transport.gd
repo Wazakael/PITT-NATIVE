@@ -67,6 +67,10 @@ func peer_name(peer: int) -> String:
 	return String(_peer_names.get(peer, "Player %d" % peer))
 
 
+func join_error_key() -> String:
+	return ""
+
+
 func is_member(peer: int) -> bool:
 	return _members.has(peer)
 
@@ -204,7 +208,9 @@ func _join_eos_lobby_async(eos_lobby_id: String) -> void :
 		joined = await HLobbies.join_by_id_async(eos_lobby_id)
 
 	if joined == null:
-		push_warning("[EOSTransport] join lobby failed: %s" % str(HLobbies.last_result))
+		EOSManager.last_eos_error = "EOS JoinLobby: %s" % EOS.result_str(HLobbies.last_result)
+		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
+		push_warning("[EOSTransport] join lobby failed: %s" % EOSManager.last_eos_error)
 		lobby_joined.emit(0, 0)
 		return
 
@@ -324,8 +330,9 @@ func send(peer: int, channel: int, data: PackedByteArray, reliable: bool) -> voi
 		return
 	var ch := clampi(channel, 0, CHANNEL_COUNT - 1)
 	_peer.set_target_peer(peer)
-	_peer.set_transfer_channel(ch)
-	_peer.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE)
+	# Canal 0 réservé en interne par EOSGMultiplayerPeer : utiliser channel + 1 comme ENetTransport !
+	_peer.transfer_channel = ch + 1
+	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
 	_peer.put_packet(data)
 
 
@@ -348,7 +355,8 @@ func tick() -> void :
 	while _peer.get_available_packet_count() > 0 and safety < 128:
 		safety += 1
 		var sender := _peer.get_packet_peer()
-		var ch := clampi(_peer.get_packet_channel(), 0, CHANNEL_COUNT - 1)
+		var raw_ch := _peer.get_packet_channel()
+		var ch := clampi(raw_ch - 1 if raw_ch >= 1 else 0, 0, CHANNEL_COUNT - 1)
 		var bytes := _peer.get_packet()
 		if sender > 0 and not bytes.is_empty():
 			_members[sender] = true

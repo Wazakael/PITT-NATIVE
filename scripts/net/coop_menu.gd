@@ -71,6 +71,9 @@ var _host_selected_mode: int = 0 # 0=LAN, 1=ONLINE_EOS
 var _blocked_modal_layer: CanvasLayer = null
 var _blocked_rows_box: VBoxContainer = null
 var _browser_layer: CanvasLayer = null
+var _browser_scroll: ScrollContainer = null
+var _browser_drag_id: int = -1
+var _browser_drag_accum: float = 0.0
 var _online_poll_accum: float = 0.0
 var _online_scan_label: Label = null
 
@@ -262,12 +265,15 @@ func _setup_lan_ui() -> void :
 	_online_join_box.add_child(_online_refresh_btn)
 	b_root.add_child(_online_join_box)
 
-	# Zone scrollable pour les listes EOS + LAN
+	# Zone scrollable tactile pour les listes EOS + LAN
 	var b_scroll := ScrollContainer.new()
 	b_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	b_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	b_scroll.follow_focus = true
 	b_root.add_child(b_scroll)
+	_browser_scroll = b_scroll
 
 	var b_list := VBoxContainer.new()
 	b_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -428,6 +434,27 @@ func open() -> void :
 
 	if InputManager.using_gamepad:
 		grab_default_focus.call_deferred()
+
+
+func _input(event: InputEvent) -> void :
+	if _browser_layer == null or not _browser_layer.visible or _browser_scroll == null:
+		return
+	if event is InputEventScreenTouch:
+		var ev := event as InputEventScreenTouch
+		if ev.pressed:
+			if _browser_drag_id == -1 and _browser_scroll.get_global_rect().has_point(ev.position):
+				_browser_drag_id = ev.index
+				_browser_drag_accum = 0.0
+		elif ev.index == _browser_drag_id:
+			_browser_drag_id = -1
+			_browser_drag_accum = 0.0
+	elif event is InputEventScreenDrag:
+		var ev := event as InputEventScreenDrag
+		if ev.index == _browser_drag_id:
+			_browser_drag_accum += absf(ev.relative.y)
+			if _browser_drag_accum > 10.0:
+				_browser_scroll.scroll_vertical = maxi(0, _browser_scroll.scroll_vertical - int(round(ev.relative.y)))
+				get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void :
