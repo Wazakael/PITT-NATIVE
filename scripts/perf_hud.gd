@@ -12,6 +12,7 @@ const UPDATE_INTERVAL := 0.5
 const EDGE_MARGIN := 10.0
 const TAP_MAX_DIST := 14.0
 const TAP_MAX_MS := 320
+const DOUBLE_TAP_WINDOW := 0.28
 const PREFS_PATH := "user://perf_hud.cfg"
 const PIXEL_FONT: FontFile = preload("res://launcher/PublicPixel-rv0pA.ttf")
 const PITT_YELLOW := Color(0.9686, 0.7294, 0.0784, 1.0)
@@ -27,24 +28,34 @@ var _fg_lbl: Label = null
 var _fg_sep: ColorRect = null
 var _upscaler_lbl: Label = null
 var _cpu_lbl: Label = null
+var _ram_sep: ColorRect = null
+var _ram_lbl: Label = null
 var _bat_lbl: Label = null
+var _ping_sep: ColorRect = null
+var _ping_lbl: Label = null
 
 # Compact widgets
 var _c_fps_lbl: Label = null
 var _c_fg_lbl: Label = null
 var _c_up_lbl: Label = null
 var _c_hw_lbl: Label = null
+var _c_ram_lbl: Label = null
+var _c_ping_lbl: Label = null
 
 var _compact_mode: bool = false
+var _show_ram: bool = false
+var hud_pos_preset: int = 0
 var _accum: float = 0.0
 var _android_plugin: Object = null
 
-# Touch drag & short-tap state
+# Touch drag, short-tap & double-tap state
 var _drag_touch_id: int = -1
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _drag_panel_start: Vector2 = Vector2.ZERO
 var _drag_start_ms: int = 0
 var _drag_moved: float = 0.0
+var _pending_single_tap: bool = false
+var _single_tap_timer: float = 0.0
 
 
 func _ready() -> void :
@@ -133,9 +144,23 @@ func _build_ui() -> void :
 	_cpu_lbl = _make_badge_label(14, Color(0.85, 0.90, 0.96, 1.0))
 	_inline_box.add_child(_cpu_lbl)
 
+	_ram_sep = _make_sep()
+	_ram_sep.visible = false
+	_inline_box.add_child(_ram_sep)
+	_ram_lbl = _make_badge_label(14, Color(0.75, 0.85, 1.0, 1.0))
+	_ram_lbl.visible = false
+	_inline_box.add_child(_ram_lbl)
+
 	_inline_box.add_child(_make_sep())
 	_bat_lbl = _make_badge_label(14, Color(0.45, 0.95, 0.55, 1.0))
 	_inline_box.add_child(_bat_lbl)
+
+	_ping_sep = _make_sep()
+	_ping_sep.visible = false
+	_inline_box.add_child(_ping_sep)
+	_ping_lbl = _make_badge_label(14, Color(0.35, 0.95, 0.55, 1.0))
+	_ping_lbl.visible = false
+	_inline_box.add_child(_ping_lbl)
 
 	# --- MODE 1: COMPACT / STACKED BLOCK ---
 	_compact_box = VBoxContainer.new()
@@ -155,6 +180,14 @@ func _build_ui() -> void :
 
 	_c_hw_lbl = _make_badge_label(12, Color(0.85, 0.92, 0.96, 1.0))
 	_compact_box.add_child(_c_hw_lbl)
+
+	_c_ram_lbl = _make_badge_label(12, Color(0.70, 0.88, 1.0, 1.0))
+	_c_ram_lbl.visible = false
+	_compact_box.add_child(_c_ram_lbl)
+
+	_c_ping_lbl = _make_badge_label(12, Color(0.35, 0.95, 0.55, 1.0))
+	_c_ping_lbl.visible = false
+	_compact_box.add_child(_c_ping_lbl)
 
 	add_child(_panel)
 
@@ -184,9 +217,34 @@ func _clamp_to_viewport() -> void :
 	_panel.position.y = clampf(_panel.position.y, EDGE_MARGIN, max_y)
 
 
+func snap_to_preset(preset: int) -> void :
+	hud_pos_preset = clampi(preset, 0, 3)
+	if _panel == null:
+		return
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var min_sz := _panel.get_combined_minimum_size()
+	var sz := Vector2(maxf(_panel.size.x, min_sz.x), maxf(_panel.size.y, min_sz.y))
+	match hud_pos_preset:
+		0: # Top-Left
+			_panel.position = Vector2(18.0, 14.0)
+		1: # Top-Center (avoids left/right camera cutouts)
+			_panel.position = Vector2(maxf(EDGE_MARGIN, (vp_sz.x - sz.x) * 0.5), 14.0)
+		2: # Top-Right
+			_panel.position = Vector2(maxf(EDGE_MARGIN, vp_sz.x - sz.x - 18.0), 14.0)
+		3: # Bottom-Left
+			_panel.position = Vector2(18.0, maxf(EDGE_MARGIN, vp_sz.y - sz.y - 18.0))
+	_clamp_to_viewport()
+	_save_prefs()
+
+
 func _save_prefs() -> void :
 	var cfg := ConfigFile.new()
 	cfg.set_value("hud", "compact", _compact_mode)
+	cfg.set_value("hud", "show_ram", _show_ram)
+	cfg.set_value("hud", "pos_preset", hud_pos_preset)
 	cfg.set_value("hud", "pos_x", _panel.position.x if _panel else 18.0)
 	cfg.set_value("hud", "pos_y", _panel.position.y if _panel else 14.0)
 	cfg.save(PREFS_PATH)
@@ -196,6 +254,8 @@ func _load_prefs() -> void :
 	var cfg := ConfigFile.new()
 	if cfg.load(PREFS_PATH) == OK:
 		_compact_mode = bool(cfg.get_value("hud", "compact", false))
+		_show_ram = bool(cfg.get_value("hud", "show_ram", false))
+		hud_pos_preset = clampi(int(cfg.get_value("hud", "pos_preset", 0)), 0, 3)
 		if _panel:
 			_panel.position = Vector2(
 				float(cfg.get_value("hud", "pos_x", 18.0)),
@@ -220,17 +280,32 @@ func _input(event: InputEvent) -> void :
 			_drag_touch_id = -1
 			var elapsed := Time.get_ticks_msec() - _drag_start_ms
 			if _drag_moved <= TAP_MAX_DIST and elapsed <= TAP_MAX_MS:
-				# Short tap -> toggle Inline <-> Compact layout!
-				_compact_mode = not _compact_mode
-				_apply_layout_mode()
-			_clamp_to_viewport()
-			_save_prefs()
+				if _pending_single_tap:
+					# Double-tap -> toggle RAM / VRAM telemetry display!
+					_pending_single_tap = false
+					_single_tap_timer = 0.0
+					_show_ram = not _show_ram
+					_refresh_text()
+					_apply_layout_mode()
+					_save_prefs()
+				else:
+					# Arm single-tap timer (fires after DOUBLE_TAP_WINDOW if no 2nd tap)
+					_pending_single_tap = true
+					_single_tap_timer = DOUBLE_TAP_WINDOW
+			else:
+				_pending_single_tap = false
+				_single_tap_timer = 0.0
+				_clamp_to_viewport()
+				_save_prefs()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var ev := event as InputEventScreenDrag
 		if ev.index == _drag_touch_id:
 			var delta := ev.position - _drag_start_pos
 			_drag_moved = maxf(_drag_moved, delta.length())
+			if _drag_moved > TAP_MAX_DIST:
+				_pending_single_tap = false
+				_single_tap_timer = 0.0
 			_panel.position = _drag_panel_start + delta
 			_clamp_to_viewport()
 			get_viewport().set_input_as_handled()
@@ -239,6 +314,14 @@ func _input(event: InputEvent) -> void :
 func _process(delta: float) -> void :
 	if not visible:
 		return
+	if _pending_single_tap:
+		_single_tap_timer -= delta
+		if _single_tap_timer <= 0.0:
+			_pending_single_tap = false
+			# Single tap -> toggle Inline <-> Compact layout!
+			_compact_mode = not _compact_mode
+			_apply_layout_mode()
+			_save_prefs()
 	_accum += delta
 	if _accum >= UPDATE_INTERVAL:
 		_accum = 0.0
@@ -382,6 +465,27 @@ func _refresh_text() -> void :
 	_cpu_lbl.text = cpu_str
 	_cpu_lbl.add_theme_color_override("font_color", cpu_col)
 
+	# 3b. RAM + VRAM live footprint badge (double-tap Perf HUD bar to toggle!)
+	var ram_only_mb: int = int(round(float(OS.get_static_memory_usage()) / 1048576.0))
+	var vram_mb: int = int(round(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0))
+	var total_mem_mb: int = ram_only_mb + vram_mb
+	var ram_str := "RAM %dM VRAM %dM" % [ram_only_mb, vram_mb]
+	var ram_col := Color(0.70, 0.88, 1.0, 1.0)
+	if total_mem_mb >= 1200:
+		ram_col = Color(1.0, 0.30, 0.30, 1.0)
+	elif total_mem_mb >= 800:
+		ram_col = PITT_YELLOW
+	if _ram_sep:
+		_ram_sep.visible = _show_ram
+	if _ram_lbl:
+		_ram_lbl.visible = _show_ram
+		_ram_lbl.text = ram_str
+		_ram_lbl.add_theme_color_override("font_color", ram_col)
+	if _c_ram_lbl:
+		_c_ram_lbl.visible = _show_ram
+		_c_ram_lbl.text = ram_str
+		_c_ram_lbl.add_theme_color_override("font_color", ram_col)
+
 	# 4. Battery badge
 	var bat_str := "BAT --"
 	var bat_col := Color(0.65, 0.70, 0.78, 1.0)
@@ -394,6 +498,22 @@ func _refresh_text() -> void :
 		elif bat_pct <= 35 or bat_c >= 39.0: bat_col = Color(1.0, 0.78, 0.22, 1.0)
 	_bat_lbl.text = bat_str
 	_bat_lbl.add_theme_color_override("font_color", bat_col)
+
+	# 4b. Live LAN Ping badge (visible only during active Co-op session)
+	var show_ping: bool = Net != null and Net.in_session()
+	var ping_ms: int = int(round(Net.rtt_ms)) if show_ping else 0
+	var ping_str := "PING %dms" % ping_ms
+	var ping_col := Color(0.35, 0.95, 0.55, 1.0)
+	if ping_ms >= 100:
+		ping_col = Color(1.0, 0.30, 0.30, 1.0)
+	elif ping_ms >= 40:
+		ping_col = PITT_YELLOW
+	if _ping_sep:
+		_ping_sep.visible = show_ping
+	if _ping_lbl:
+		_ping_lbl.visible = show_ping
+		_ping_lbl.text = ping_str
+		_ping_lbl.add_theme_color_override("font_color", ping_col)
 
 	# 5. Update Compact Block labels
 	if _c_fps_lbl:
@@ -408,5 +528,9 @@ func _refresh_text() -> void :
 	if _c_hw_lbl:
 		_c_hw_lbl.text = "%s | %s" % [cpu_str, bat_str]
 		_c_hw_lbl.add_theme_color_override("font_color", cpu_col)
+	if _c_ping_lbl:
+		_c_ping_lbl.visible = show_ping
+		_c_ping_lbl.text = ping_str
+		_c_ping_lbl.add_theme_color_override("font_color", ping_col)
 
 	_clamp_to_viewport.call_deferred()

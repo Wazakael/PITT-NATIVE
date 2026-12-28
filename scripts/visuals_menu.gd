@@ -61,6 +61,9 @@ var upscaling_dropdown: OptionButton = null
 var aniso_dropdown: OptionButton = null
 var retro_res_dropdown: OptionButton = null
 var lsfg_dropdown: OptionButton = null
+var _lsfg_flow_dropdown: OptionButton = null
+var _lsfg_flow_row: Control = null
+var _reset_gfx_btn: Button = null
 var lsfg_note_label: Label = null
 var _lsfg_dll_btn: Button = null
 var _lsfg_change_dll_btn: Button = null
@@ -69,8 +72,22 @@ var _lsfg_dll_polling: bool = false
 var _lsfg_dll_poll_accum: float = 0.0
 var perf_hud_toggle: CheckBox = null
 var _perf_hud_label: Label = null
+var _perf_hud_pos_dropdown: OptionButton = null
 var touch_mode_dropdown: OptionButton = null
 var _touch_edit_btn: Button = null
+var _touch_sens_label: Label = null
+var _touch_sens_slider: HSlider = null
+var _touch_sens_val_lbl: Label = null
+var _touch_haptics_label: Label = null
+var _touch_haptics_toggle: CheckBox = null
+var _touch_invert_y_label: Label = null
+var _touch_invert_y_toggle: CheckBox = null
+var _touch_labels_label: Label = null
+var _touch_labels_toggle: CheckBox = null
+var _backup_save_btn: Button = null
+var _backup_save_status_lbl: Label = null
+var _check_update_btn: Button = null
+var _check_update_status_lbl: Label = null
 var _bug_report_btn: Button = null
 var _bug_report_status_lbl: Label = null
 var _quick_profile_dropdown: OptionButton = null
@@ -94,8 +111,20 @@ var _aa_row: Control = null
 var _retro_res_row: Control = null
 var _tab_scrolls: Array[ScrollContainer] = []
 var _touch_scroll_id: int = -1
+var _touch_scroll_start_y: float = 0.0
 var _touch_scroll_last_y: float = 0.0
+var _touch_scroll_dragging: bool = false
 var _touch_scroll_active: ScrollContainer = null
+var _slider_lock_active: bool = false
+var _all_sliders: Array[HSlider] = []
+
+const UI_ROW_TITLE_SIZE := 36
+const UI_OPTION_FONT_SIZE := 26
+const UI_BTN_FONT_SIZE := 22
+const UI_VAL_FONT_SIZE := 26
+const UI_NOTE_FONT_SIZE := 18
+const TOUCH_SCROLL_DEADZONE_PX := 16.0
+const CUSTOM_FPS_ID := 9999
 
 const UI_SCALE_STEPS: = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 
@@ -151,16 +180,7 @@ func setup_ui_controls():
 
 
 
-	fps_limit_dropdown.clear()
-	fps_limit_dropdown.add_item("30 FPS", 30)
-	fps_limit_dropdown.add_item("40 FPS", 40)
-	fps_limit_dropdown.add_item("45 FPS", 45)
-	fps_limit_dropdown.add_item("60 FPS", 60)
-	fps_limit_dropdown.add_item("72 FPS", 72)
-	fps_limit_dropdown.add_item("90 FPS", 90)
-	fps_limit_dropdown.add_item("120 FPS", 120)
-	fps_limit_dropdown.add_item(tr("VISUALS_UNLIMITED"), 0)
-	fps_limit_dropdown.add_item(LocalizationManager.tr_ui("Q_CUSTOM"), -1)
+	_populate_fps_limit_dropdown()
 	fps_limit_dropdown.item_selected.connect(_on_fps_limit_selected)
 	_setup_custom_fps_slider()
 
@@ -184,13 +204,17 @@ func setup_ui_controls():
 	fov_slider.min_value = 60.0
 	fov_slider.max_value = 120.0
 	fov_slider.step = 1.0
+	fov_slider.custom_minimum_size.y = maxf(fov_slider.custom_minimum_size.y, 52.0)
 	fov_slider.value_changed.connect(_on_fov_changed)
+	_register_slider(fov_slider)
 
 
 	brightness_slider.min_value = 0.5
 	brightness_slider.max_value = 2.0
 	brightness_slider.step = 0.01
+	brightness_slider.custom_minimum_size.y = maxf(brightness_slider.custom_minimum_size.y, 52.0)
 	brightness_slider.value_changed.connect(_on_brightness_changed)
+	_register_slider(brightness_slider)
 
 
 	for dd in [graphics_preset_dropdown, fps_limit_dropdown, resolution_dropdown, window_mode_dropdown]:
@@ -204,9 +228,11 @@ func _setup_accessibility_controls():
 	screen_shake_slider.min_value = 0.0
 	screen_shake_slider.max_value = 100.0
 	screen_shake_slider.step = 5.0
+	screen_shake_slider.custom_minimum_size.y = maxf(screen_shake_slider.custom_minimum_size.y, 52.0)
 	screen_shake_slider.value = gp.screen_shake * 100.0
 	_update_shake_label()
 	screen_shake_slider.value_changed.connect(_on_screen_shake_changed)
+	_register_slider(screen_shake_slider)
 
 
 	dynamic_fov_toggle.button_pressed = gp.dynamic_fov
@@ -359,16 +385,17 @@ func _setup_perf_hud_control():
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	if pixel_font:
 		lbl.add_theme_font_override("font", pixel_font)
-	lbl.add_theme_font_size_override("font_size", 42)
+	lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
 	row.add_child(lbl)
 
 	perf_hud_toggle = CheckBox.new()
 	perf_hud_toggle.name = "CheckBox"
 	perf_hud_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	perf_hud_toggle.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	perf_hud_toggle.custom_minimum_size = Vector2(220, 54)
 	if pixel_font:
 		perf_hud_toggle.add_theme_font_override("font", pixel_font)
-	perf_hud_toggle.add_theme_font_size_override("font_size", 32)
+	perf_hud_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
 	perf_hud_toggle.button_pressed = PostProcessManager.show_perf_hud
 	perf_hud_toggle.text = tr("VISUALS_ON") if PostProcessManager.show_perf_hud else tr("VISUALS_OFF")
 	perf_hud_toggle.toggled.connect(_on_perf_hud_toggled)
@@ -381,7 +408,7 @@ func _setup_perf_hud_control():
 		gen_tab.move_child(row, return_btn.get_index())
 
 	# Touch Controls Mode (Auto / ON / OFF)
-	touch_mode_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("TOUCH_CONTROLS"), 42)
+	touch_mode_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("TOUCH_CONTROLS"), UI_ROW_TITLE_SIZE)
 	_populate_touch_dropdown()
 	touch_mode_dropdown.item_selected.connect(_on_touch_mode_selected)
 
@@ -390,10 +417,10 @@ func _setup_perf_hud_control():
 	_touch_edit_btn.name = "TouchEditLayoutButton"
 	_touch_edit_btn.text = LocalizationManager.tr_ui("TOUCH_EDIT_BTN")
 	_touch_edit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_touch_edit_btn.custom_minimum_size = Vector2(400, 52)
+	_touch_edit_btn.custom_minimum_size = Vector2(440, 58)
 	if pixel_font:
 		_touch_edit_btn.add_theme_font_override("font", pixel_font)
-	_touch_edit_btn.add_theme_font_size_override("font_size", 22)
+	_touch_edit_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
 	_touch_edit_btn.add_theme_color_override("font_color", Color(0.98, 0.78, 0.16, 1.0))
 	_touch_edit_btn.pressed.connect(_on_touch_edit_pressed)
 	_touch_edit_btn.mouse_entered.connect(_on_mouse_entered)
@@ -401,8 +428,197 @@ func _setup_perf_hud_control():
 	if return_btn:
 		gen_tab.move_child(_touch_edit_btn, return_btn.get_index())
 
+	# Touch Camera Sensitivity Slider (50% -> 250%) (v1.2.0)
+	var sens_row := VBoxContainer.new()
+	sens_row.name = "HBoxContainerTouchSens"
+	sens_row.add_theme_constant_override("separation", 8)
+	_touch_sens_label = Label.new()
+	_touch_sens_label.text = LocalizationManager.tr_ui("TOUCH_SENS")
+	_touch_sens_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_touch_sens_label.add_theme_font_override("font", pixel_font)
+	_touch_sens_label.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	sens_row.add_child(_touch_sens_label)
+
+	var sens_hb := HBoxContainer.new()
+	sens_hb.add_theme_constant_override("separation", 14)
+	_touch_sens_slider = HSlider.new()
+	_touch_sens_slider.min_value = 50.0
+	_touch_sens_slider.max_value = 250.0
+	_touch_sens_slider.step = 5.0
+	_touch_sens_slider.custom_minimum_size = Vector2(280, 54)
+	_touch_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var thud := PostProcessManager.get_touch_hud()
+	var init_sens: float = float(thud.get("touch_look_sens_mult")) if thud else 1.0
+	_touch_sens_slider.value = round(init_sens * 100.0)
+	_touch_sens_slider.value_changed.connect(_on_touch_sens_changed)
+	_register_slider(_touch_sens_slider)
+	sens_hb.add_child(_touch_sens_slider)
+
+	_touch_sens_val_lbl = Label.new()
+	if pixel_font:
+		_touch_sens_val_lbl.add_theme_font_override("font", pixel_font)
+	_touch_sens_val_lbl.add_theme_font_size_override("font_size", UI_VAL_FONT_SIZE)
+	_touch_sens_val_lbl.custom_minimum_size = Vector2(110, 0)
+	_touch_sens_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_touch_sens_val_lbl.text = "%d%%" % int(round(_touch_sens_slider.value))
+	sens_hb.add_child(_touch_sens_val_lbl)
+	sens_row.add_child(sens_hb)
+	gen_tab.add_child(sens_row)
+	if return_btn:
+		gen_tab.move_child(sens_row, return_btn.get_index())
+
+	# Touch Invert Y-Axis Toggle (directly paired with Touch Camera Sensitivity!) (v1.2.2)
+	var inv_row := VBoxContainer.new()
+	inv_row.name = "HBoxContainerTouchInvertY"
+	inv_row.add_theme_constant_override("separation", 8)
+	_touch_invert_y_label = Label.new()
+	_touch_invert_y_label.text = LocalizationManager.tr_ui("TOUCH_INVERT_Y")
+	_touch_invert_y_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_touch_invert_y_label.add_theme_font_override("font", pixel_font)
+	_touch_invert_y_label.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	inv_row.add_child(_touch_invert_y_label)
+
+	_touch_invert_y_toggle = CheckBox.new()
+	_touch_invert_y_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_touch_invert_y_toggle.custom_minimum_size = Vector2(220, 54)
+	if pixel_font:
+		_touch_invert_y_toggle.add_theme_font_override("font", pixel_font)
+	_touch_invert_y_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	var init_inv_y: bool = bool(thud.get("touch_invert_y")) if thud else false
+	_touch_invert_y_toggle.button_pressed = init_inv_y
+	_touch_invert_y_toggle.text = tr("VISUALS_ON") if init_inv_y else tr("VISUALS_OFF")
+	_touch_invert_y_toggle.toggled.connect(_on_touch_invert_y_toggled)
+	_touch_invert_y_toggle.mouse_entered.connect(_on_mouse_entered)
+	inv_row.add_child(_touch_invert_y_toggle)
+	gen_tab.add_child(inv_row)
+	if return_btn:
+		gen_tab.move_child(inv_row, return_btn.get_index())
+
+	# Touch Haptics Toggle (v1.2.0)
+	var hap_row := VBoxContainer.new()
+	hap_row.name = "HBoxContainerTouchHaptics"
+	hap_row.add_theme_constant_override("separation", 8)
+	_touch_haptics_label = Label.new()
+	_touch_haptics_label.text = LocalizationManager.tr_ui("TOUCH_HAPTICS")
+	_touch_haptics_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_touch_haptics_label.add_theme_font_override("font", pixel_font)
+	_touch_haptics_label.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	hap_row.add_child(_touch_haptics_label)
+
+	_touch_haptics_toggle = CheckBox.new()
+	_touch_haptics_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_touch_haptics_toggle.custom_minimum_size = Vector2(220, 54)
+	if pixel_font:
+		_touch_haptics_toggle.add_theme_font_override("font", pixel_font)
+	_touch_haptics_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	var init_hap: bool = bool(thud.get("haptics_enabled")) if thud else true
+	_touch_haptics_toggle.button_pressed = init_hap
+	_touch_haptics_toggle.text = tr("VISUALS_ON") if init_hap else tr("VISUALS_OFF")
+	_touch_haptics_toggle.toggled.connect(_on_touch_haptics_toggled)
+	_touch_haptics_toggle.mouse_entered.connect(_on_mouse_entered)
+	hap_row.add_child(_touch_haptics_toggle)
+	gen_tab.add_child(hap_row)
+	if return_btn:
+		gen_tab.move_child(hap_row, return_btn.get_index())
+
+	# Touch Button Text Labels Toggle (v1.2.2)
+	var lbl_row := VBoxContainer.new()
+	lbl_row.name = "HBoxContainerTouchLabels"
+	lbl_row.add_theme_constant_override("separation", 8)
+	_touch_labels_label = Label.new()
+	_touch_labels_label.text = LocalizationManager.tr_ui("TOUCH_LABELS")
+	_touch_labels_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_touch_labels_label.add_theme_font_override("font", pixel_font)
+	_touch_labels_label.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	lbl_row.add_child(_touch_labels_label)
+
+	_touch_labels_toggle = CheckBox.new()
+	_touch_labels_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_touch_labels_toggle.custom_minimum_size = Vector2(220, 54)
+	if pixel_font:
+		_touch_labels_toggle.add_theme_font_override("font", pixel_font)
+	_touch_labels_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	var init_lbls: bool = bool(thud.get("touch_show_labels")) if thud else true
+	_touch_labels_toggle.button_pressed = init_lbls
+	_touch_labels_toggle.text = tr("VISUALS_ON") if init_lbls else tr("VISUALS_OFF")
+	_touch_labels_toggle.toggled.connect(_on_touch_labels_toggled)
+	_touch_labels_toggle.mouse_entered.connect(_on_mouse_entered)
+	lbl_row.add_child(_touch_labels_toggle)
+	gen_tab.add_child(lbl_row)
+	if return_btn:
+		gen_tab.move_child(lbl_row, return_btn.get_index())
+
+	# Perf HUD Quick Position Preset (anti-notch / punch-hole) (v1.2.2)
+	_perf_hud_pos_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("PERF_HUD_POS"), UI_ROW_TITLE_SIZE)
+	_populate_perf_hud_pos_dropdown()
+	_perf_hud_pos_dropdown.item_selected.connect(_on_perf_hud_pos_selected)
+
+	# Export Save Backup button (v1.2.2)
+	var bak_box := VBoxContainer.new()
+	bak_box.name = "SaveBackupBox"
+	bak_box.add_theme_constant_override("separation", 8)
+	_backup_save_btn = Button.new()
+	_backup_save_btn.name = "BackupSaveButton"
+	_backup_save_btn.text = LocalizationManager.tr_ui("BACKUP_SAVE_BTN")
+	_backup_save_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_backup_save_btn.custom_minimum_size = Vector2(440, 58)
+	if pixel_font:
+		_backup_save_btn.add_theme_font_override("font", pixel_font)
+	_backup_save_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
+	_backup_save_btn.add_theme_color_override("font_color", Color(0.98, 0.78, 0.22, 1.0))
+	_backup_save_btn.pressed.connect(_on_backup_save_pressed)
+	_backup_save_btn.mouse_entered.connect(_on_mouse_entered)
+	bak_box.add_child(_backup_save_btn)
+
+	_backup_save_status_lbl = Label.new()
+	_backup_save_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_backup_save_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if pixel_font:
+		_backup_save_status_lbl.add_theme_font_override("font", pixel_font)
+	_backup_save_status_lbl.add_theme_font_size_override("font_size", UI_NOTE_FONT_SIZE)
+	_backup_save_status_lbl.add_theme_color_override("font_color", Color(0.25, 0.96, 0.50, 1.0))
+	_backup_save_status_lbl.visible = false
+	bak_box.add_child(_backup_save_status_lbl)
+	gen_tab.add_child(bak_box)
+	if return_btn:
+		gen_tab.move_child(bak_box, return_btn.get_index())
+
+	# Manual Check for Updates + Version display (v1.2.0)
+	var upd_box := VBoxContainer.new()
+	upd_box.name = "CheckUpdateBox"
+	upd_box.add_theme_constant_override("separation", 8)
+	_check_update_btn = Button.new()
+	_check_update_btn.name = "CheckUpdateButton"
+	var cur_v: String = String(ProjectSettings.get_setting("application/config/version", "1.2.1"))
+	_check_update_btn.text = "%s (v%s)" % [LocalizationManager.tr_ui("CHECK_UPDATE_BTN"), cur_v]
+	_check_update_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_check_update_btn.custom_minimum_size = Vector2(440, 58)
+	if pixel_font:
+		_check_update_btn.add_theme_font_override("font", pixel_font)
+	_check_update_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
+	_check_update_btn.add_theme_color_override("font_color", Color(0.25, 0.96, 0.55, 1.0))
+	_check_update_btn.pressed.connect(_on_check_update_pressed)
+	_check_update_btn.mouse_entered.connect(_on_mouse_entered)
+	upd_box.add_child(_check_update_btn)
+
+	_check_update_status_lbl = Label.new()
+	_check_update_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_check_update_status_lbl.add_theme_font_override("font", pixel_font)
+	_check_update_status_lbl.add_theme_font_size_override("font_size", UI_NOTE_FONT_SIZE)
+	_check_update_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 1.0))
+	_check_update_status_lbl.visible = false
+	upd_box.add_child(_check_update_status_lbl)
+	gen_tab.add_child(upd_box)
+	if return_btn:
+		gen_tab.move_child(upd_box, return_btn.get_index())
+
 	# Language selector (accessible directly in General settings too!)
-	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), 42)
+	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), UI_ROW_TITLE_SIZE)
 	for i in range(LocalizationManager.SUPPORTED_LOCALES.size()):
 		_language_dropdown.add_item(LocalizationManager.LOCALE_DISPLAY_NAMES[i], i)
 	var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(LocalizationManager.get_locale())
@@ -412,15 +628,15 @@ func _setup_perf_hud_control():
 	# Export Bug Report button + confirmation toast (v1.1.0)
 	var bug_box := VBoxContainer.new()
 	bug_box.name = "BugReportBox"
-	bug_box.add_theme_constant_override("separation", 6)
+	bug_box.add_theme_constant_override("separation", 8)
 	_bug_report_btn = Button.new()
 	_bug_report_btn.name = "ExportBugReportButton"
 	_bug_report_btn.text = LocalizationManager.tr_ui("BUG_REPORT_BTN")
 	_bug_report_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_bug_report_btn.custom_minimum_size = Vector2(400, 48)
+	_bug_report_btn.custom_minimum_size = Vector2(440, 58)
 	if pixel_font:
 		_bug_report_btn.add_theme_font_override("font", pixel_font)
-	_bug_report_btn.add_theme_font_size_override("font_size", 20)
+	_bug_report_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
 	_bug_report_btn.add_theme_color_override("font_color", Color(0.35, 0.88, 1.0, 1.0))
 	_bug_report_btn.pressed.connect(_on_export_bug_report_pressed)
 	_bug_report_btn.mouse_entered.connect(_on_mouse_entered)
@@ -430,7 +646,7 @@ func _setup_perf_hud_control():
 	_bug_report_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_bug_report_status_lbl.add_theme_font_override("font", pixel_font)
-	_bug_report_status_lbl.add_theme_font_size_override("font_size", 16)
+	_bug_report_status_lbl.add_theme_font_size_override("font_size", UI_NOTE_FONT_SIZE)
 	_bug_report_status_lbl.add_theme_color_override("font_color", Color(0.25, 0.96, 0.50, 1.0))
 	_bug_report_status_lbl.visible = false
 	bug_box.add_child(_bug_report_status_lbl)
@@ -485,8 +701,31 @@ func _retranslate_custom_ui() -> void :
 	_populate_touch_dropdown()
 	if _touch_edit_btn:
 		_touch_edit_btn.text = LocalizationManager.tr_ui("TOUCH_EDIT_BTN")
+	if _touch_sens_label:
+		_touch_sens_label.text = LocalizationManager.tr_ui("TOUCH_SENS")
+	if _touch_haptics_label:
+		_touch_haptics_label.text = LocalizationManager.tr_ui("TOUCH_HAPTICS")
+	if _touch_haptics_toggle:
+		_touch_haptics_toggle.text = tr("VISUALS_ON") if _touch_haptics_toggle.button_pressed else tr("VISUALS_OFF")
+	if _touch_invert_y_label:
+		_touch_invert_y_label.text = LocalizationManager.tr_ui("TOUCH_INVERT_Y")
+	if _touch_invert_y_toggle:
+		_touch_invert_y_toggle.text = tr("VISUALS_ON") if _touch_invert_y_toggle.button_pressed else tr("VISUALS_OFF")
+	if _touch_labels_label:
+		_touch_labels_label.text = LocalizationManager.tr_ui("TOUCH_LABELS")
+	if _touch_labels_toggle:
+		_touch_labels_toggle.text = tr("VISUALS_ON") if _touch_labels_toggle.button_pressed else tr("VISUALS_OFF")
+	if _perf_hud_pos_dropdown:
+		_set_row_title(_perf_hud_pos_dropdown, LocalizationManager.tr_ui("PERF_HUD_POS"))
+		_populate_perf_hud_pos_dropdown()
+	if _backup_save_btn:
+		_backup_save_btn.text = LocalizationManager.tr_ui("BACKUP_SAVE_BTN")
+	if _check_update_btn:
+		var cur_v: String = String(ProjectSettings.get_setting("application/config/version", "1.2.0"))
+		_check_update_btn.text = "%s (v%s)" % [LocalizationManager.tr_ui("CHECK_UPDATE_BTN"), cur_v]
 	if _bug_report_btn:
 		_bug_report_btn.text = LocalizationManager.tr_ui("BUG_REPORT_BTN")
+	_populate_fps_limit_dropdown()
 	if _quick_profile_dropdown:
 		_set_row_title(_quick_profile_dropdown, LocalizationManager.tr_ui("QUICK_PROFILE"))
 		_populate_quick_profiles_dropdown()
@@ -545,6 +784,11 @@ func _retranslate_custom_ui() -> void :
 		_lsfg_change_dll_btn.text = LocalizationManager.tr_ui("FG_CHANGE_DLL")
 	if _lsfg_restart_btn:
 		_lsfg_restart_btn.text = LocalizationManager.tr_ui("FG_RESTART_BTN")
+	if _lsfg_flow_dropdown:
+		_set_row_title(_lsfg_flow_dropdown, LocalizationManager.tr_ui("LSFG_FLOW"))
+		_populate_lsfg_flow_dropdown()
+	if _reset_gfx_btn:
+		_reset_gfx_btn.text = LocalizationManager.tr_ui("RESET_GFX_BTN")
 	_refresh_lsfg_dll_ui()
 	_set_row_title(aniso_dropdown, LocalizationManager.tr_ui("ANISO"))
 	if aniso_dropdown:
@@ -639,6 +883,7 @@ func update_ui_from_settings():
 	update_brightness_label()
 
 
+	_populate_fps_limit_dropdown()
 	var limit = PostProcessManager.fps_limit_choice if PostProcessManager else Engine.max_fps
 	var found = false
 
@@ -648,15 +893,14 @@ func update_ui_from_settings():
 			found = true
 			break
 
-
-
 	if not found:
-		var target_id := -1 if limit > 0 else 0
+		var target_id := CUSTOM_FPS_ID if limit > 0 else 0
 		for i in range(fps_limit_dropdown.item_count):
 			if fps_limit_dropdown.get_item_id(i) == target_id:
 				fps_limit_dropdown.selected = i
 				break
-	_sync_custom_fps_ui(limit)
+	var is_custom_sel: bool = fps_limit_dropdown.selected >= 0 and int(fps_limit_dropdown.get_item_id(fps_limit_dropdown.selected)) == CUSTOM_FPS_ID
+	_sync_custom_fps_ui(limit, is_custom_sel)
 
 
 	if fill_screen_toggle and PostProcessManager:
@@ -692,31 +936,37 @@ func update_ui_from_settings():
 		var mult_map := [0, 2, 3, 4]
 		var l_idx := mult_map.find(PostProcessManager.lsfg_multiplier)
 		lsfg_dropdown.select(l_idx if l_idx >= 0 else 0)
+	if _lsfg_flow_dropdown:
+		_populate_lsfg_flow_dropdown()
 	_refresh_lsfg_dll_ui()
 
 	_refresh_upscaler_option_visibility()
 
 
-func _make_option_row(parent_box: VBoxContainer, title_text: String, font_sz: int = 52) -> OptionButton:
+func _make_option_row(parent_box: VBoxContainer, title_text: String, _font_sz: int = UI_ROW_TITLE_SIZE) -> OptionButton:
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	var row := VBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 8)
 
 	var lbl := Label.new()
 	lbl.text = title_text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		lbl.add_theme_font_override("font", pixel_font)
-	lbl.add_theme_font_size_override("font_size", font_sz)
+	lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
 	row.add_child(lbl)
 
 	var opt := OptionButton.new()
 	opt.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	opt.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	opt.custom_minimum_size = Vector2(380, 56)
 	opt.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		opt.add_theme_font_override("font", pixel_font)
-	opt.add_theme_font_size_override("font_size", 32)
+		opt.get_popup().add_theme_font_override("font", pixel_font)
+	opt.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	opt.get_popup().add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
 	opt.mouse_entered.connect(_on_mouse_entered)
 	opt.get_popup().popup_hide.connect(_on_dropdown_closed.bind(opt))
 	row.add_child(opt)
@@ -753,16 +1003,17 @@ func _setup_fill_screen_control():
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	if pixel_font:
 		lbl.add_theme_font_override("font", pixel_font)
-	lbl.add_theme_font_size_override("font_size", 56)
+	lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
 	row.add_child(lbl)
 
 	fill_screen_toggle = CheckBox.new()
 	fill_screen_toggle.name = "CheckBox"
 	fill_screen_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	fill_screen_toggle.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	fill_screen_toggle.custom_minimum_size = Vector2(220, 54)
 	if pixel_font:
 		fill_screen_toggle.add_theme_font_override("font", pixel_font)
-	fill_screen_toggle.add_theme_font_size_override("font_size", 32)
+	fill_screen_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
 	fill_screen_toggle.button_pressed = PostProcessManager.fill_screen
 	fill_screen_toggle.text = tr("VISUALS_ON") if PostProcessManager.fill_screen else tr("VISUALS_OFF")
 	fill_screen_toggle.toggled.connect(_on_fill_screen_toggled)
@@ -796,7 +1047,7 @@ func _setup_fill_screen_control():
 		var pp_content := VBoxContainer.new()
 		pp_content.name = "PostProcessContent"
 		pp_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pp_content.add_theme_constant_override("separation", 10)
+		pp_content.add_theme_constant_override("separation", 18)
 		pp_scroll.add_child(pp_content)
 
 		var pp_return := pp_tab.get_node_or_null("Return")
@@ -850,7 +1101,7 @@ func _setup_fill_screen_control():
 		scale_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if pixel_font:
 			scale_lbl.add_theme_font_override("font", pixel_font)
-		scale_lbl.add_theme_font_size_override("font_size", 40)
+		scale_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
 		scale_row.add_child(scale_lbl)
 
 		var slider_hbox := HBoxContainer.new()
@@ -859,16 +1110,17 @@ func _setup_fill_screen_control():
 		render_scale_slider.min_value = 33.0
 		render_scale_slider.max_value = 100.0
 		render_scale_slider.step = 1.0
-		render_scale_slider.custom_minimum_size = Vector2(0, 44)
+		render_scale_slider.custom_minimum_size = Vector2(280, 54)
 		render_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		render_scale_slider.value = round(PostProcessManager.render_scale * 100.0)
 		render_scale_slider.value_changed.connect(_on_render_scale_slider_changed)
+		_register_slider(render_scale_slider)
 		slider_hbox.add_child(render_scale_slider)
 
 		render_scale_value_label = Label.new()
 		if pixel_font:
 			render_scale_value_label.add_theme_font_override("font", pixel_font)
-		render_scale_value_label.add_theme_font_size_override("font_size", 36)
+		render_scale_value_label.add_theme_font_size_override("font_size", UI_VAL_FONT_SIZE)
 		render_scale_value_label.custom_minimum_size = Vector2(110, 0)
 		render_scale_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		slider_hbox.add_child(render_scale_value_label)
@@ -889,10 +1141,10 @@ func _setup_fill_screen_control():
 		_lsfg_dll_btn.name = "ChooseLsfgDllButton"
 		_lsfg_dll_btn.text = LocalizationManager.tr_ui("FG_CHOOSE_DLL")
 		_lsfg_dll_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_lsfg_dll_btn.custom_minimum_size = Vector2(360, 56)
+		_lsfg_dll_btn.custom_minimum_size = Vector2(440, 58)
 		if pixel_font:
 			_lsfg_dll_btn.add_theme_font_override("font", pixel_font)
-		_lsfg_dll_btn.add_theme_font_size_override("font_size", 24)
+		_lsfg_dll_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
 		_lsfg_dll_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2, 1.0))
 		_lsfg_dll_btn.pressed.connect(_on_choose_lsfg_dll_pressed)
 		_lsfg_dll_btn.mouse_entered.connect(_on_mouse_entered)
@@ -903,10 +1155,11 @@ func _setup_fill_screen_control():
 		_lsfg_change_dll_btn.name = "ChangeLsfgDllButton"
 		_lsfg_change_dll_btn.text = LocalizationManager.tr_ui("FG_CHANGE_DLL")
 		_lsfg_change_dll_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_lsfg_change_dll_btn.custom_minimum_size = Vector2(360, 48)
 		if pixel_font:
 			_lsfg_change_dll_btn.add_theme_font_override("font", pixel_font)
-		_lsfg_change_dll_btn.add_theme_font_size_override("font_size", 16)
-		_lsfg_change_dll_btn.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75, 0.85))
+		_lsfg_change_dll_btn.add_theme_font_size_override("font_size", UI_NOTE_FONT_SIZE)
+		_lsfg_change_dll_btn.add_theme_color_override("font_color", Color(0.82, 0.82, 0.82, 0.92))
 		_lsfg_change_dll_btn.pressed.connect(_on_choose_lsfg_dll_pressed)
 		_lsfg_change_dll_btn.mouse_entered.connect(_on_mouse_entered)
 		if lsfg_row:
@@ -917,7 +1170,7 @@ func _setup_fill_screen_control():
 		lsfg_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if pixel_font:
 			lsfg_note_label.add_theme_font_override("font", pixel_font)
-		lsfg_note_label.add_theme_font_size_override("font_size", 18)
+		lsfg_note_label.add_theme_font_size_override("font_size", UI_NOTE_FONT_SIZE)
 		lsfg_note_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28, 0.9))
 		lsfg_note_label.visible = PostProcessManager.lsfg_multiplier >= 2
 		pp_content.add_child(lsfg_note_label)
@@ -926,15 +1179,21 @@ func _setup_fill_screen_control():
 		_lsfg_restart_btn.name = "RestartLsfgButton"
 		_lsfg_restart_btn.text = LocalizationManager.tr_ui("FG_RESTART_BTN")
 		_lsfg_restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_lsfg_restart_btn.custom_minimum_size = Vector2(320, 48)
+		_lsfg_restart_btn.custom_minimum_size = Vector2(440, 58)
 		if pixel_font:
 			_lsfg_restart_btn.add_theme_font_override("font", pixel_font)
-		_lsfg_restart_btn.add_theme_font_size_override("font_size", 20)
+		_lsfg_restart_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
 		_lsfg_restart_btn.add_theme_color_override("font_color", Color(0.25, 0.95, 1.0, 1.0))
 		_lsfg_restart_btn.visible = false
 		_lsfg_restart_btn.pressed.connect(_on_lsfg_restart_pressed)
 		_lsfg_restart_btn.mouse_entered.connect(_on_mouse_entered)
 		pp_content.add_child(_lsfg_restart_btn)
+
+		# 4b. LSFG Flow Scale (50% / 65% / 75% / 100%) — reduces GPU temp!
+		_lsfg_flow_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("LSFG_FLOW"), UI_ROW_TITLE_SIZE)
+		_lsfg_flow_row = _lsfg_flow_dropdown.get_parent() as Control
+		_populate_lsfg_flow_dropdown()
+		_lsfg_flow_dropdown.item_selected.connect(_on_lsfg_flow_selected)
 		_refresh_lsfg_dll_ui()
 
 		# 5. Anisotropic Filtering
@@ -944,6 +1203,20 @@ func _setup_fill_screen_control():
 		aniso_dropdown.add_item("8x", 3)
 		aniso_dropdown.add_item("16x", 4)
 		aniso_dropdown.item_selected.connect(_on_aniso_selected)
+
+		# 6. 1-Click Reset Graphics Defaults button (v1.2.1)
+		_reset_gfx_btn = Button.new()
+		_reset_gfx_btn.name = "ResetGraphicsButton"
+		_reset_gfx_btn.text = LocalizationManager.tr_ui("RESET_GFX_BTN")
+		_reset_gfx_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_reset_gfx_btn.custom_minimum_size = Vector2(440, 58)
+		if pixel_font:
+			_reset_gfx_btn.add_theme_font_override("font", pixel_font)
+		_reset_gfx_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
+		_reset_gfx_btn.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35, 1.0))
+		_reset_gfx_btn.pressed.connect(_on_reset_graphics_pressed)
+		_reset_gfx_btn.mouse_entered.connect(_on_mouse_entered)
+		pp_content.add_child(_reset_gfx_btn)
 
 	# Wrap General and Resolution tabs in ScrollContainers too for clean touch & gamepad scrolling
 	_wrap_tab_in_scroll($Background / MenuContainer / TabContainer / General, "GeneralScroll")
@@ -961,7 +1234,7 @@ func _wrap_tab_in_scroll(tab_vbox: VBoxContainer, scroll_name: String) -> void :
 	var content := VBoxContainer.new()
 	content.name = scroll_name + "Content"
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 10)
+	content.add_theme_constant_override("separation", 18)
 	sc.add_child(content)
 	var ret := tab_vbox.get_node_or_null("Return")
 	var items: Array[Node] = []
@@ -1000,24 +1273,64 @@ func _process(delta: float) -> void :
 			sc.scroll_vertical = maxi(0, sc.scroll_vertical + int(round(ry * 920.0 * delta)))
 
 
+func _register_slider(s: HSlider) -> void :
+	if s == null or s in _all_sliders:
+		return
+	_all_sliders.append(s)
+	s.drag_started.connect(func():
+		_slider_lock_active = true
+		_touch_scroll_id = -1
+		_touch_scroll_dragging = false
+		_touch_scroll_active = null)
+	s.drag_ended.connect(func(_changed: bool):
+		_slider_lock_active = false)
+
+
+func _is_point_on_slider(pos: Vector2) -> bool:
+	for s in _all_sliders:
+		if is_instance_valid(s) and s.is_visible_in_tree():
+			var r := s.get_global_rect().grow_individual(12.0, 18.0, 12.0, 18.0)
+			if r.has_point(pos):
+				return true
+	return false
+
+
 func _input(event: InputEvent) -> void :
 	if not visible or MenuManager.current_menu != self:
 		return
-	# Smooth finger drag vertical scrolling anywhere inside the active ScrollContainer
+	# Smooth finger drag vertical scrolling with 16px tap deadzone + strict slider lock!
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
 		if ev.pressed:
+			if _is_point_on_slider(ev.position):
+				_slider_lock_active = true
+				_touch_scroll_id = -1
+				_touch_scroll_dragging = false
+				_touch_scroll_active = null
+				return
 			var sc := _get_active_scroll()
 			if sc and sc.get_global_rect().has_point(ev.position):
 				_touch_scroll_id = ev.index
+				_touch_scroll_start_y = ev.position.y
 				_touch_scroll_last_y = ev.position.y
+				_touch_scroll_dragging = false
 				_touch_scroll_active = sc
-		elif ev.index == _touch_scroll_id:
-			_touch_scroll_id = -1
-			_touch_scroll_active = null
+		else:
+			if ev.index == _touch_scroll_id:
+				_touch_scroll_id = -1
+				_touch_scroll_dragging = false
+				_touch_scroll_active = null
+			_slider_lock_active = false
 	elif event is InputEventScreenDrag:
 		var ev := event as InputEventScreenDrag
+		if _slider_lock_active:
+			return
 		if ev.index == _touch_scroll_id and is_instance_valid(_touch_scroll_active):
+			if not _touch_scroll_dragging:
+				if absf(ev.position.y - _touch_scroll_start_y) < TOUCH_SCROLL_DEADZONE_PX:
+					return
+				_touch_scroll_dragging = true
+				_touch_scroll_last_y = ev.position.y
 			var dy := ev.position.y - _touch_scroll_last_y
 			_touch_scroll_last_y = ev.position.y
 			if absf(dy) > 0.5:
@@ -1194,7 +1507,8 @@ func _on_lsfg_selected(index: int):
 		lsfg_note_label.text = (LocalizationManager.tr_ui("FG_NOTE_ON") % mult) if mult >= 2 else LocalizationManager.tr_ui("FG_NOTE_OFF")
 	if _lsfg_restart_btn and OS.has_feature("android"):
 		_lsfg_restart_btn.visible = true
-	_sync_custom_fps_ui(PostProcessManager.fps_limit_choice)
+	var is_custom_sel: bool = fps_limit_dropdown != null and fps_limit_dropdown.selected >= 0 and int(fps_limit_dropdown.get_item_id(fps_limit_dropdown.selected)) == CUSTOM_FPS_ID
+	_sync_custom_fps_ui(PostProcessManager.fps_limit_choice, is_custom_sel)
 	_refresh_upscaler_option_visibility()
 	_play_ui_sound(click_sound)
 	trigger_autosave()
@@ -1217,6 +1531,8 @@ func _refresh_upscaler_option_visibility() -> void :
 		_retro_res_row.visible = not hide_retro
 	if _aa_row:
 		_aa_row.visible = not hide_aa
+	if _lsfg_flow_row:
+		_lsfg_flow_row.visible = lsfg_on and _has_lsfg_dll()
 
 
 func _on_aniso_selected(index: int):
@@ -1267,6 +1583,39 @@ func _on_graphics_preset_selected(index: int):
 	trigger_autosave()
 
 
+func _get_detected_screen_hz() -> int:
+	var raw_hz: float = DisplayServer.screen_get_refresh_rate()
+	if raw_hz < 40.0 or raw_hz > 360.0:
+		return 60
+	return int(round(raw_hz))
+
+
+func _populate_fps_limit_dropdown() -> void :
+	if fps_limit_dropdown == null:
+		return
+	var hz := _get_detected_screen_hz()
+	var prev_id: int = fps_limit_dropdown.get_item_id(fps_limit_dropdown.selected) if (fps_limit_dropdown.item_count > 0 and fps_limit_dropdown.selected >= 0) else -999
+	fps_limit_dropdown.clear()
+	var added: Dictionary = {}
+	for div in [4, 3, 2, 1]:
+		var f: int = int(round(float(hz) / float(div)))
+		if f >= 20 and not added.has(f):
+			added[f] = true
+			if div == 1:
+				fps_limit_dropdown.add_item("%d FPS (%dHz)" % [f, hz], f)
+			else:
+				fps_limit_dropdown.add_item("%d FPS (1/%d)" % [f, div], f)
+	fps_limit_dropdown.add_item(tr("VISUALS_UNLIMITED"), 0)
+	fps_limit_dropdown.add_item(LocalizationManager.tr_ui("Q_CUSTOM"), CUSTOM_FPS_ID)
+	if _fps_custom_slider:
+		_fps_custom_slider.max_value = float(maxi(hz, 144))
+	if prev_id != -999:
+		for i in range(fps_limit_dropdown.item_count):
+			if fps_limit_dropdown.get_item_id(i) == prev_id:
+				fps_limit_dropdown.select(i)
+				break
+
+
 func _setup_custom_fps_slider() -> void :
 	if _fps_custom_row != null or fps_limit_dropdown == null:
 		return
@@ -1279,20 +1628,22 @@ func _setup_custom_fps_slider() -> void :
 	row.add_theme_constant_override("separation", 14)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+	var max_hz: float = float(maxi(_get_detected_screen_hz(), 144))
 	_fps_custom_slider = HSlider.new()
 	_fps_custom_slider.min_value = 20.0
-	_fps_custom_slider.max_value = 144.0
+	_fps_custom_slider.max_value = max_hz
 	_fps_custom_slider.step = 1.0
-	_fps_custom_slider.custom_minimum_size = Vector2(280, 42)
+	_fps_custom_slider.custom_minimum_size = Vector2(280, 54)
 	_fps_custom_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fps_custom_slider.value = clampf(float(PostProcessManager.fps_limit_choice if PostProcessManager and PostProcessManager.fps_limit_choice > 0 else 60), 20.0, 144.0)
+	_fps_custom_slider.value = clampf(float(PostProcessManager.fps_limit_choice if PostProcessManager and PostProcessManager.fps_limit_choice > 0 else 60), 20.0, max_hz)
 	_fps_custom_slider.value_changed.connect(_on_custom_fps_slider_changed)
+	_register_slider(_fps_custom_slider)
 	row.add_child(_fps_custom_slider)
 
 	_fps_custom_label = Label.new()
 	if pixel_font:
 		_fps_custom_label.add_theme_font_override("font", pixel_font)
-	_fps_custom_label.add_theme_font_size_override("font_size", 24)
+	_fps_custom_label.add_theme_font_size_override("font_size", UI_VAL_FONT_SIZE)
 	_fps_custom_label.add_theme_color_override("font_color", Color(0.97, 0.78, 0.18, 1.0))
 	_fps_custom_label.custom_minimum_size = Vector2(210, 0)
 	_fps_custom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1300,17 +1651,20 @@ func _setup_custom_fps_slider() -> void :
 
 	parent_box.add_child(row)
 	_fps_custom_row = row
-	_sync_custom_fps_ui(PostProcessManager.fps_limit_choice if PostProcessManager else 60)
+	_fps_custom_row.visible = false
+	_sync_custom_fps_ui(PostProcessManager.fps_limit_choice if PostProcessManager else 60, false)
 
 
-func _sync_custom_fps_ui(limit: int) -> void :
+func _sync_custom_fps_ui(limit: int, show_slider: bool = false) -> void :
+	if _fps_custom_row:
+		_fps_custom_row.visible = show_slider
 	if _fps_custom_slider == null or _fps_custom_label == null:
 		return
 	var mult: int = PostProcessManager.lsfg_multiplier if PostProcessManager else 0
 	if limit <= 0:
 		_fps_custom_label.text = tr("VISUALS_UNLIMITED")
 	else:
-		_fps_custom_slider.set_value_no_signal(clampf(float(limit), 20.0, 144.0))
+		_fps_custom_slider.set_value_no_signal(clampf(float(limit), 20.0, _fps_custom_slider.max_value))
 		if mult >= 2:
 			_fps_custom_label.text = "%d -> %d FPS" % [limit, limit * mult]
 		else:
@@ -1321,29 +1675,21 @@ func _on_custom_fps_slider_changed(value: float) -> void :
 	var fps_value := int(round(value))
 	PostProcessManager.fps_limit_choice = fps_value
 	PostProcessManager.apply_fps_limit()
-	# Select matching preset or Custom (-1)
-	var matched := false
-	for i in range(fps_limit_dropdown.item_count):
-		if fps_limit_dropdown.get_item_id(i) == fps_value:
-			fps_limit_dropdown.select(i)
-			matched = true
-			break
-	if not matched:
-		for i in range(fps_limit_dropdown.item_count):
-			if fps_limit_dropdown.get_item_id(i) == -1:
-				fps_limit_dropdown.select(i)
-				break
-	_sync_custom_fps_ui(fps_value)
+	_sync_custom_fps_ui(fps_value, true)
 	trigger_autosave()
 
 
 func _on_fps_limit_selected(index: int):
-	var fps_value = fps_limit_dropdown.get_item_id(index)
-	if fps_value == -1:
+	var sel_id: int = int(fps_limit_dropdown.get_item_id(index))
+	var is_custom: bool = (sel_id == CUSTOM_FPS_ID)
+	var fps_value: int = sel_id
+	if is_custom:
 		fps_value = int(round(_fps_custom_slider.value)) if _fps_custom_slider else 60
+		if fps_value < 20:
+			fps_value = 60
 	PostProcessManager.fps_limit_choice = fps_value
 	PostProcessManager.apply_fps_limit()
-	_sync_custom_fps_ui(fps_value)
+	_sync_custom_fps_ui(fps_value, is_custom)
 
 	_play_ui_sound(click_sound)
 	trigger_autosave()
@@ -1496,9 +1842,154 @@ func _on_touch_edit_pressed() -> void :
 		hud.call("open_layout_editor")
 
 
+func _on_touch_sens_changed(value: float) -> void :
+	if _touch_sens_val_lbl:
+		_touch_sens_val_lbl.text = "%d%%" % int(round(value))
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("set_touch_sensitivity"):
+		hud.call("set_touch_sensitivity", value / 100.0)
+
+
+func _on_touch_haptics_toggled(pressed: bool) -> void :
+	if _touch_haptics_toggle:
+		_touch_haptics_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("set_haptics_enabled"):
+		hud.call("set_haptics_enabled", pressed)
+	_play_ui_sound(click_sound)
+
+
+func _on_check_update_pressed() -> void :
+	_play_ui_sound(click_sound)
+	if _check_update_status_lbl:
+		_check_update_status_lbl.text = LocalizationManager.tr_ui("UPDATE_CHECKING")
+		_check_update_status_lbl.visible = true
+	var checker: Node = get_tree().root.find_child("UpdateCheckerBanner", true, false)
+	if checker == null:
+		var sc := load("res://scripts/update_checker.gd") as GDScript
+		if sc:
+			checker = sc.new()
+			get_tree().root.add_child(checker)
+	if checker and checker.has_method("check_now"):
+		checker.call("check_now", func(found: bool, ver: String):
+			if _check_update_status_lbl:
+				if found:
+					_check_update_status_lbl.text = LocalizationManager.tr_ui("UPDATE_AVAIL") % ver
+				else:
+					_check_update_status_lbl.text = LocalizationManager.tr_ui("UPDATE_UP_TO_DATE") % ver
+				_check_update_status_lbl.visible = true)
+
+
 func _on_export_bug_report_pressed() -> void :
 	_play_ui_sound(click_sound)
 	PostProcessManager.generate_bug_report()
 	if _bug_report_status_lbl:
 		_bug_report_status_lbl.text = LocalizationManager.tr_ui("BUG_REPORT_OK")
 		_bug_report_status_lbl.visible = true
+
+
+func _populate_lsfg_flow_dropdown() -> void :
+	if _lsfg_flow_dropdown == null:
+		return
+	_lsfg_flow_dropdown.clear()
+	_lsfg_flow_dropdown.add_item(LocalizationManager.tr_ui("LSFG_FLOW_50"), 50)
+	_lsfg_flow_dropdown.add_item(LocalizationManager.tr_ui("LSFG_FLOW_65"), 65)
+	_lsfg_flow_dropdown.add_item(LocalizationManager.tr_ui("LSFG_FLOW_75"), 75)
+	_lsfg_flow_dropdown.add_item(LocalizationManager.tr_ui("LSFG_FLOW_100"), 100)
+	var cur_pct: int = int(round((PostProcessManager.lsfg_flow_scale if PostProcessManager else 0.65) * 100.0))
+	var sel_idx := 1
+	for i in range(_lsfg_flow_dropdown.item_count):
+		if _lsfg_flow_dropdown.get_item_id(i) == cur_pct:
+			sel_idx = i
+			break
+	_lsfg_flow_dropdown.select(sel_idx)
+
+
+func _on_lsfg_flow_selected(index: int) -> void :
+	var pct: int = _lsfg_flow_dropdown.get_item_id(index)
+	PostProcessManager.lsfg_flow_scale = clampf(float(pct) / 100.0, 0.5, 1.0)
+	PostProcessManager.save_lsfg_bootstrap_config()
+	if _lsfg_restart_btn and OS.has_feature("android"):
+		_lsfg_restart_btn.visible = true
+	_play_ui_sound(click_sound)
+	trigger_autosave()
+
+
+func _on_reset_graphics_pressed() -> void :
+	_play_ui_sound(click_sound)
+	var lsfg_changed: bool = PostProcessManager.reset_graphics_defaults()
+	update_ui_from_settings()
+	if _quick_profile_dropdown:
+		_quick_profile_dropdown.select(0)
+	if lsfg_changed and _lsfg_restart_btn and OS.has_feature("android"):
+		_lsfg_restart_btn.visible = true
+
+
+func _on_touch_invert_y_toggled(pressed: bool) -> void :
+	if _touch_invert_y_toggle:
+		_touch_invert_y_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("set_touch_invert_y"):
+		hud.call("set_touch_invert_y", pressed)
+	_play_ui_sound(click_sound)
+
+
+func _on_touch_labels_toggled(pressed: bool) -> void :
+	if _touch_labels_toggle:
+		_touch_labels_toggle.text = tr("VISUALS_ON") if pressed else tr("VISUALS_OFF")
+	var hud := PostProcessManager.get_touch_hud()
+	if hud and hud.has_method("set_touch_show_labels"):
+		hud.call("set_touch_show_labels", pressed)
+	_play_ui_sound(click_sound)
+
+
+func _populate_perf_hud_pos_dropdown() -> void :
+	if _perf_hud_pos_dropdown == null:
+		return
+	_perf_hud_pos_dropdown.clear()
+	_perf_hud_pos_dropdown.add_item(LocalizationManager.tr_ui("POS_TL"), 0)
+	_perf_hud_pos_dropdown.add_item(LocalizationManager.tr_ui("POS_TC"), 1)
+	_perf_hud_pos_dropdown.add_item(LocalizationManager.tr_ui("POS_TR"), 2)
+	_perf_hud_pos_dropdown.add_item(LocalizationManager.tr_ui("POS_BL"), 3)
+	var phud := PostProcessManager.get_perf_hud() if PostProcessManager and PostProcessManager.has_method("get_perf_hud") else null
+	var cur_p: int = int(phud.get("hud_pos_preset")) if phud else 0
+	_perf_hud_pos_dropdown.select(clampi(cur_p, 0, 3))
+
+
+func _on_perf_hud_pos_selected(index: int) -> void :
+	var phud := PostProcessManager.get_perf_hud() if PostProcessManager and PostProcessManager.has_method("get_perf_hud") else null
+	if phud and phud.has_method("snap_to_preset"):
+		phud.call("snap_to_preset", clampi(index, 0, 3))
+	_play_ui_sound(click_sound)
+
+
+func _on_backup_save_pressed() -> void :
+	_play_ui_sound(click_sound)
+	var dt := Time.get_datetime_dict_from_system()
+	var stamp := "%04d%02d%02d_%02d%02d%02d" % [dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second]
+	var dst_root := "/storage/emulated/0/Download/PITT_NATIVE_Backups/backup_" + stamp if OS.has_feature("android") else ProjectSettings.globalize_path("user://backups/backup_" + stamp)
+	var mk_err := DirAccess.make_dir_recursive_absolute(dst_root)
+	if mk_err != OK:
+		dst_root = ProjectSettings.globalize_path("user://backups/backup_" + stamp)
+		DirAccess.make_dir_recursive_absolute(dst_root)
+	var copied := 0
+	var dir := DirAccess.open("user://")
+	if dir:
+		dir.list_dir_begin()
+		var fname := dir.get_next()
+		while fname != "":
+			if not dir.current_is_dir():
+				var low := fname.to_lower()
+				if low.ends_with(".save") or low.ends_with(".cfg") or low.ends_with(".json") or low.ends_with(".dat"):
+					var src_bytes := FileAccess.get_file_as_bytes("user://" + fname)
+					if src_bytes.size() > 0:
+						var out_f := FileAccess.open(dst_root + "/" + fname, FileAccess.WRITE)
+						if out_f:
+							out_f.store_buffer(src_bytes)
+							out_f.close()
+							copied += 1
+			fname = dir.get_next()
+		dir.list_dir_end()
+	if _backup_save_status_lbl:
+		_backup_save_status_lbl.text = LocalizationManager.tr_ui("BACKUP_SAVE_OK") % copied
+		_backup_save_status_lbl.visible = true

@@ -30,6 +30,11 @@ var _root_ctrl: Control = null
 var _joy_visual: FloatingJoystickVisual = null
 var _ripple_visual: TapRippleVisual = null
 var _hud_opacity: float = 1.0
+var touch_look_sens_mult: float = 1.0
+var haptics_enabled: bool = true
+var touch_invert_y: bool = false
+var touch_show_labels: bool = true
+var _hud_font: Font = null
 
 # Touch Layout Editor state
 var _edit_mode: bool = false
@@ -58,6 +63,7 @@ var _btn_rot: TacticalMedallion = null
 var _btn_reset: TacticalMedallion = null
 var _btn_dist: TacticalMedallion = null
 var _btn_pause: TacticalMedallion = null
+var _btn_sandbox: TacticalMedallion = null
 var _buttons: Array[TacticalMedallion] = []
 var _contextual_buttons: Array[TacticalMedallion] = []
 var _upgrade_back_layer: CanvasLayer = null
@@ -104,6 +110,8 @@ class TacticalMedallion extends Control:
 	var default_size: Vector2 = Vector2(96.0, 96.0)
 	var btn_scale: float = 1.0
 	var is_selected_edit: bool = false
+	var show_label: bool = true
+	var draw_font: Font = null
 
 	func _process(delta: float) -> void :
 		var target := 1.0 if is_down else 0.0
@@ -129,7 +137,7 @@ class TacticalMedallion extends Control:
 		var GRY_DEEP := Color(0.09, 0.095, 0.11, 0.95 * a) # deep recessed charcoal
 		var INK_DARK := Color(0.08, 0.085, 0.10, a)        # stamped industrial ink
 
-		var is_yellow_face := not is_contextual and icon_kind != "pause"
+		var is_yellow_face := not is_contextual and icon_kind != "pause" and icon_kind != "sandbox"
 
 		# 1. Chunky retro pixel drop shadow
 		var shadow_pts := _oct_poly(Rect2(rect.position + Vector2(3.0, 6.0), rect.size), ch)
@@ -206,7 +214,7 @@ class TacticalMedallion extends Control:
 			draw_rect(Rect2(rp - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), riv_col, true)
 
 		# 5. Detailed 16x16 Retro Pixel-Art Emblem stamped on keycap
-		var has_lbl := label_short != "" and minf(size.x, size.y) >= 58.0
+		var has_lbl := show_label and label_short != "" and minf(size.x, size.y) >= 58.0
 		var c := face_rect.get_center()
 		var ic := c + Vector2(0.0, -8.5 if has_lbl else 0.0)
 		var avail := minf(face_rect.size.x, face_rect.size.y) * (0.56 if has_lbl else 0.68)
@@ -216,18 +224,19 @@ class TacticalMedallion extends Control:
 		_draw_pixel_logo(ic, avail, main_col, hi_icon, sh_icon)
 
 		# 6. Crisp retro pixel label tucked cleanly in dark-grey footer strip or stamped at bottom
-		if has_lbl and PIXEL_FONT != null:
+		var fnt: Font = draw_font if draw_font != null else PIXEL_FONT
+		if has_lbl and fnt != null:
 			var fsz := 10 if size.x >= 96.0 else (9 if size.x >= 80.0 else 8)
-			var tw := PIXEL_FONT.get_string_size(label_short, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz).x
+			var tw := fnt.get_string_size(label_short, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz).x
 			var tpos := Vector2(c.x - tw * 0.5, face_rect.end.y - 5.0)
 			if is_yellow_face:
 				# Dark stamped plate behind label for ultra-high industrial contrast
 				var plate := Rect2(face_rect.position.x + 5.0, face_rect.end.y - fsz - 8.0, face_rect.size.x - 10.0, fsz + 6.0)
 				draw_rect(plate, GRY_DEEP, true)
-				draw_string(PIXEL_FONT, tpos, label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, YEL_MAIN)
+				draw_string(fnt, tpos, label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, YEL_MAIN)
 			else:
-				draw_string(PIXEL_FONT, tpos + Vector2(1.5, 1.5), label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0.0, 0.0, 0.0, 0.85 * a))
-				draw_string(PIXEL_FONT, tpos, label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, YEL_MAIN)
+				draw_string(fnt, tpos + Vector2(1.5, 1.5), label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0.0, 0.0, 0.0, 0.85 * a))
+				draw_string(fnt, tpos, label_short, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, YEL_MAIN)
 
 		# 7. Layout Editor selection highlight frame
 		if is_selected_edit:
@@ -448,6 +457,26 @@ class TacticalMedallion extends Control:
 					"..##..####..##..",
 					"......####......",
 				]
+			"sandbox":
+				# Retro industrial sandbox toolbox / spawn cube with + emblem
+				return [
+					".....######.....",
+					"....##HHHH##....",
+					"..############..",
+					".##..........##.",
+					".##....##....##.",
+					".##....##....##.",
+					".##..######..##.",
+					".##..#HHHH#..##.",
+					".##..######..##.",
+					".##....##....##.",
+					".##....##....##.",
+					".##..........##.",
+					"..############..",
+					"....########....",
+					"................",
+					"................",
+				]
 		return []
 
 
@@ -549,6 +578,7 @@ func _ready() -> void :
 	name = "TouchControlsHUD"
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_hud_font()
 	_touch_auto_active = OS.has_feature("android") and (not InputManager or not InputManager.using_gamepad)
 	_build_ui()
 	_load_touch_layout()
@@ -556,6 +586,50 @@ func _ready() -> void :
 		LocalizationManager.locale_changed.connect(_on_locale_changed)
 	_on_locale_changed("")
 	_update_visibility()
+
+
+func _setup_hud_font() -> void :
+	if PIXEL_FONT != null:
+		var fv := FontVariation.new()
+		fv.base_font = PIXEL_FONT
+		var sys_f := SystemFont.new()
+		sys_f.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans", "Noto Sans CJK SC", "Arial"])
+		fv.fallbacks = [sys_f]
+		_hud_font = fv
+	else:
+		_hud_font = SystemFont.new()
+
+
+func _notification(what: int) -> void :
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_android_back()
+
+
+func _handle_android_back() -> void :
+	if _edit_mode:
+		close_layout_editor(true)
+		return
+	if MenuManager:
+		if MenuManager.sandbox_panel_displayed:
+			var sp := get_tree().get_first_node_in_group("SandboxPanel")
+			if sp and sp.has_method("close"):
+				sp.close()
+			return
+		if MenuManager.upgrade_ui_displayed:
+			var up := get_tree().get_first_node_in_group("UpgradeUI")
+			if up and up.has_method("hide_menu"):
+				up.hide_menu()
+			return
+		if MenuManager.current_menu != null:
+			# Do not accidentally quit from Main Menu on a stray back swipe
+			if not MenuManager.current_menu.is_in_group("MainMenu") and MenuManager.current_menu.name != "MainMenu":
+				if MenuManager.has_method("go_back"):
+					MenuManager.go_back()
+				else:
+					_pulse_action("ui_cancel", 0.08)
+			return
+	if GameState and GameState.is_game_started:
+		_trigger_pause()
 
 
 func _on_locale_changed(_loc: String) -> void :
@@ -569,7 +643,7 @@ func _on_locale_changed(_loc: String) -> void :
 	if _btn_reset: _btn_reset.label_short = LocalizationManager.tr_ui("BTN_RESET"); _btn_reset.queue_redraw()
 	if _btn_dist: _btn_dist.label_short = LocalizationManager.tr_ui("BTN_DIST"); _btn_dist.queue_redraw()
 	if _upgrade_back_btn:
-		_upgrade_back_btn.text = "X RETOUR" if LocalizationManager.get_locale() == "fr" else "X BACK"
+		_upgrade_back_btn.text = LocalizationManager.tr_ui("BTN_BACK")
 
 
 func _build_ui() -> void :
@@ -610,8 +684,12 @@ func _build_ui() -> void :
 
 	# Discreet top-right Pause button (shifted cleanly BELOW the top-right $ dollar counter)
 	_btn_pause = _add_btn("esc", "pause", "", COL_STEEL, Vector2(62, 62), Vector2(-84, 134), Control.PRESET_TOP_RIGHT, false)
+	# Discreet Sandbox panel button (visible ONLY in Sandbox mode, right beside Pause!)
+	_btn_sandbox = _add_btn("__sandbox__", "sandbox", "", COL_CYAN, Vector2(62, 62), Vector2(-156, 134), Control.PRESET_TOP_RIGHT, false)
+	_btn_sandbox.visible = false
+	_btn_sandbox.fade_alpha = 0.0
 
-	# Dedicated Touch Back/ESC button shown ONLY inside the Upgrade Terminal (UpgradeUI)
+	# Dedicated Touch Back/ESC button shown whenever ANY overlay (Upgrade Terminal OR Sandbox Panel) is open
 	_upgrade_back_layer = CanvasLayer.new()
 	_upgrade_back_layer.name = "UpgradeBackLayer"
 	_upgrade_back_layer.layer = 115
@@ -621,11 +699,13 @@ func _build_ui() -> void :
 	_upgrade_back_btn = Button.new()
 	_upgrade_back_btn.name = "UpgradeBackButton"
 	_upgrade_back_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_upgrade_back_btn.offset_left = -215.0
+	_upgrade_back_btn.offset_left = -225.0
 	_upgrade_back_btn.offset_top = 18.0
 	_upgrade_back_btn.offset_right = -18.0
 	_upgrade_back_btn.offset_bottom = 76.0
-	if PIXEL_FONT:
+	if _hud_font:
+		_upgrade_back_btn.add_theme_font_override("font", _hud_font)
+	elif PIXEL_FONT:
 		_upgrade_back_btn.add_theme_font_override("font", PIXEL_FONT)
 	_upgrade_back_btn.add_theme_font_size_override("font_size", 18)
 	_upgrade_back_btn.add_theme_color_override("font_color", COL_AMBER)
@@ -646,11 +726,29 @@ func _build_ui() -> void :
 
 
 func _on_upgrade_back_pressed() -> void :
-	var up := get_tree().get_first_node_in_group("UpgradeUI")
-	if up and up.has_method("hide_menu"):
-		up.hide_menu()
-	else:
-		_pulse_action("ui_cancel", 0.08)
+	if MenuManager and MenuManager.sandbox_panel_displayed:
+		var sp := get_tree().get_first_node_in_group("SandboxPanel")
+		if sp and sp.has_method("close"):
+			sp.close()
+			return
+	if MenuManager and MenuManager.upgrade_ui_displayed:
+		var up := get_tree().get_first_node_in_group("UpgradeUI")
+		if up and up.has_method("hide_menu"):
+			up.hide_menu()
+			return
+	_pulse_action("ui_cancel", 0.08)
+
+
+func _trigger_sandbox() -> void :
+	var sp := get_tree().get_first_node_in_group("SandboxPanel")
+	if sp:
+		if sp.has_method("is_open") and sp.is_open():
+			if sp.has_method("close"):
+				sp.close()
+		elif sp.has_method("open"):
+			sp.open()
+		return
+	_pulse_action("sandbox_menu", 0.08)
 
 
 func _add_btn(action: String, kind: String, lbl: String, col: Color, sz: Vector2, offset: Vector2, preset: Control.LayoutPreset, contextual: bool) -> TacticalMedallion:
@@ -660,6 +758,8 @@ func _add_btn(action: String, kind: String, lbl: String, col: Color, sz: Vector2
 	b.label_short = lbl
 	b.accent_color = col
 	b.is_contextual = contextual
+	b.draw_font = _hud_font
+	b.show_label = touch_show_labels
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.set_anchors_preset(preset)
 	b.default_offset = offset
@@ -778,11 +878,11 @@ func _update_btn_fade(b: TacticalMedallion, want: bool, delta: float) -> void :
 
 
 func _update_visibility() -> void :
-	# Update dedicated Upgrade Terminal Back/ESC button visibility independently
+	# Update dedicated Overlay Back/ESC button visibility independently (UpgradeUI OR SandboxPanel)
 	if _upgrade_back_layer:
 		var show_up_back: bool = (
 			MenuManager != null
-			and MenuManager.upgrade_ui_displayed
+			and MenuManager.is_overlay_open()
 			and PostProcessManager != null
 			and PostProcessManager.touch_controls_mode != 2
 			and _touch_auto_active
@@ -886,10 +986,40 @@ func _emit_scroll(up: bool) -> void :
 	Input.parse_input_event(ev)
 
 
+func _haptic(ms: int = 12) -> void :
+	if haptics_enabled and OS.has_feature("android"):
+		Input.vibrate_handheld(ms)
+
+
+func set_touch_sensitivity(mult: float) -> void :
+	touch_look_sens_mult = clampf(mult, 0.5, 2.5)
+	_save_touch_layout()
+
+
+func set_haptics_enabled(en: bool) -> void :
+	haptics_enabled = en
+	_save_touch_layout()
+	if en:
+		_haptic(14)
+
+
+func set_touch_invert_y(en: bool) -> void :
+	touch_invert_y = en
+	_save_touch_layout()
+
+
+func set_touch_show_labels(en: bool) -> void :
+	touch_show_labels = en
+	for b in _buttons:
+		b.show_label = en
+		b.queue_redraw()
+	_save_touch_layout()
+
+
 func _send_camera_delta(rel: Vector2, is_object_rot: bool = false) -> void :
 	if rel.length_squared() <= 0.0:
 		return
-	var scaled := rel * TOUCH_LOOK_SENS
+	var scaled := rel * (TOUCH_LOOK_SENS * touch_look_sens_mult)
 	var cam := get_tree().get_first_node_in_group("main_camera")
 	if is_instance_valid(cam):
 		# Ensure main_camera uses mouse_motion_this_frame (not gamepad stick) when rotating objects via touch
@@ -911,8 +1041,8 @@ func _send_camera_delta(rel: Vector2, is_object_rot: bool = false) -> void :
 			var raw_sens: Variant = player.get("MOUSE_SENSITIVITY")
 			if raw_sens is float or raw_sens is int:
 				sens = float(raw_sens)
-			var x_mult := -1.0 if (MenuManager and MenuManager.settings.controls.invert_x) else 1.0
-			var y_mult := -1.0 if (MenuManager and MenuManager.settings.controls.invert_y) else 1.0
+			var x_mult := 1.0
+			var y_mult := -1.0 if touch_invert_y else 1.0
 			(player as Node3D).rotate_y(-scaled.x * sens * x_mult)
 			(cam as Node3D).rotate_x(-scaled.y * sens * y_mult)
 			(cam as Node3D).rotation.x = clampf((cam as Node3D).rotation.x, -PI * 0.5, PI * 0.5)
@@ -959,6 +1089,7 @@ func _process(delta: float) -> void :
 	_update_btn_fade(_btn_rot, _holding_object, delta)
 	_update_btn_fade(_btn_dist, _holding_object, delta)
 	_update_btn_fade(_btn_reset, _holding_object and _is_upgrade_unlocked("reset_rotation"), delta)
+	_update_btn_fade(_btn_sandbox, GameState != null and GameState.sandbox_mode, delta)
 
 
 func _input(event: InputEvent) -> void :
@@ -999,8 +1130,11 @@ func _input(event: InputEvent) -> void :
 				if b.get_global_rect().grow(8.0).has_point(pos) and b.touch_id == -1:
 					b.touch_id = ev.index
 					b.is_down = true
+					_haptic(12)
 					if b == _btn_pause:
 						_trigger_pause()
+					elif b == _btn_sandbox:
+						_trigger_sandbox()
 					elif b == _btn_reset:
 						# Pulse reset (G key) for 90ms so _physics_process Input.is_action_just_pressed("reset") never misses a fast tap!
 						_pulse_action("reset", 0.09)
@@ -1086,11 +1220,13 @@ func _input(event: InputEvent) -> void :
 						_last_tap_ms = -1000
 						_pulse_action("rMouse", 0.06)
 						_ripple_visual.spawn(pos, COL_CYAN)
+						_haptic(18)
 					else:
 						_last_tap_ms = now
 						_last_tap_pos = pos
 						_pulse_action("lMouse", 0.06)
 						_ripple_visual.spawn(pos, COL_AMBER)
+						_haptic(10)
 				get_viewport().set_input_as_handled()
 
 	elif event is InputEventScreenDrag:
@@ -1185,6 +1321,10 @@ func _apply_hud_opacity() -> void :
 func _save_touch_layout() -> void :
 	var cfg := ConfigFile.new()
 	cfg.set_value("global", "opacity", _hud_opacity)
+	cfg.set_value("global", "look_sens_mult", touch_look_sens_mult)
+	cfg.set_value("global", "haptics", haptics_enabled)
+	cfg.set_value("global", "invert_y", touch_invert_y)
+	cfg.set_value("global", "show_labels", touch_show_labels)
 	for b in _buttons:
 		cfg.set_value("buttons", b.icon_kind + "_ox", b.offset_left)
 		cfg.set_value("buttons", b.icon_kind + "_oy", b.offset_top)
@@ -1196,11 +1336,20 @@ func _load_touch_layout() -> void :
 	var cfg := ConfigFile.new()
 	if cfg.load(TOUCH_LAYOUT_PATH) != OK:
 		_hud_opacity = 1.0
+		touch_look_sens_mult = 1.0
+		haptics_enabled = true
+		touch_invert_y = false
+		touch_show_labels = true
 		_apply_hud_opacity()
 		return
 	_hud_opacity = clampf(float(cfg.get_value("global", "opacity", 1.0)), 0.30, 1.0)
+	touch_look_sens_mult = clampf(float(cfg.get_value("global", "look_sens_mult", 1.0)), 0.5, 2.5)
+	haptics_enabled = bool(cfg.get_value("global", "haptics", true))
+	touch_invert_y = bool(cfg.get_value("global", "invert_y", false))
+	touch_show_labels = bool(cfg.get_value("global", "show_labels", true))
 	_apply_hud_opacity()
 	for b in _buttons:
+		b.show_label = touch_show_labels
 		var sc: float = clampf(float(cfg.get_value("buttons", b.icon_kind + "_scale", 1.0)), 0.60, 1.60)
 		var ox: float = float(cfg.get_value("buttons", b.icon_kind + "_ox", b.default_offset.x))
 		var oy: float = float(cfg.get_value("buttons", b.icon_kind + "_oy", b.default_offset.y))
