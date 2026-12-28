@@ -1106,6 +1106,19 @@ func _update_version_label() -> void :
 
 	var prefix: String = "DEMO " if GameState.IS_DEMO else ""
 	version_label.text = "%sV%s" % [prefix, version_string]
+	if OS.has_feature("android"):
+		var win_sz := DisplayServer.window_get_size()
+		var safe := DisplayServer.get_display_safe_area()
+		var vp := get_viewport()
+		var vp_sz := vp.get_visible_rect().size if vp else Vector2(1706, 960)
+		var shift_x := 28.0
+		if win_sz.x > 0:
+			var sx := vp_sz.x / float(win_sz.x)
+			shift_x = maxf(28.0, float(safe.position.x) * sx + 12.0)
+		if version_label.offset_left < shift_x:
+			var delta_x := shift_x - version_label.offset_left
+			version_label.offset_left += delta_x
+			version_label.offset_right += delta_x
 
 
 func _compact_money(digits: String) -> String:
@@ -1220,6 +1233,7 @@ func _on_coop_back() -> void :
 		_render_lb_data(EOSManager.cached_leaderboard)
 	else:
 		_update_my_rank_footer(0, _get_best_local_score())
+	_update_coop_lobby_badge_async()
 
 	if InputManager.using_gamepad and coop_button:
 		coop_button.grab_focus.call_deferred()
@@ -1563,6 +1577,11 @@ func _on_lb_locale_changed(_loc: String) -> void :
 		_lb_title_lbl.text = String(LB_TITLE_I18N.get(_get_lb_locale(), "TOP 50 GLOBAL"))
 	if EOSManager and not EOSManager.cached_leaderboard.is_empty():
 		_render_lb_data(EOSManager.cached_leaderboard)
+	if coop_button and _coop_base_text != "":
+		if _coop_active_lobbies > 0:
+			coop_button.text = "%s (%d)" % [tr(_coop_base_text), _coop_active_lobbies]
+		else:
+			coop_button.text = _coop_base_text
 
 
 func _update_lb_visibility() -> void :
@@ -1650,7 +1669,7 @@ func _update_coop_lobby_badge_async() -> void :
 		return
 	_coop_active_lobbies = lobbies.size()
 	if _coop_active_lobbies > 0:
-		coop_button.text = "%s (%d)" % [_coop_base_text, _coop_active_lobbies]
+		coop_button.text = "%s (%d)" % [tr(_coop_base_text), _coop_active_lobbies]
 	else:
 		coop_button.text = _coop_base_text
 
