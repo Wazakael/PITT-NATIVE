@@ -59,9 +59,13 @@
 ---
 
 ## 🔒 APK Integrity & VirusTotal
-- **File**: `PITT_NATIVE_v1.3.0.apk` (`124,141,617` bytes)
-- **SHA-256**: `214844151f307ce8234376e7c36e0fe2cfb35d7aa6533174c5a4806fce44bf5b`
-- **VirusTotal**: https://www.virustotal.com/gui/file/214844151f307ce8234376e7c36e0fe2cfb35d7aa6533174c5a4806fce44bf5b
-- **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`
-- **Package ID**: `com.froke.projectpitt` (`versionCode: 12`, `versionName: 1.3.0`)
-- **Zero copyrighted assets** & **Zero `Lossless.dll`** included.
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.3.0.apk` | `124,141,617` bytes (`118.39 MB`) | `214844151f307ce8234376e7c36e0fe2cfb35d7aa6533174c5a4806fce44bf5b` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/214844151f307ce8234376e7c36e0fe2cfb35d7aa6533174c5a4806fce44bf5b
+
+<!-- OTA_METADATA
+[NATIVE_UPDATE_REQUIRED]
+-->

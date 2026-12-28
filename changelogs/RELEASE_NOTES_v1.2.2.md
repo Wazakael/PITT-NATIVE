@@ -54,8 +54,9 @@
 ---
 
 ## 🔒 APK Integrity & VirusTotal
-- **File**: `PITT_NATIVE_v1.2.2.apk` (`92,046,760` bytes)
-- **SHA-256**: `d7ce744b110270ccd29c52d5547c19c134cbf7383713dd2bfb0cae61c0e21db9`
-- **VirusTotal**: https://www.virustotal.com/gui/file/d7ce744b110270ccd29c52d5547c19c134cbf7383713dd2bfb0cae61c0e21db9
-- **Package ID**: `com.froke.projectpitt` (`versionCode: 11`, `versionName: 1.2.2`)
-- **Zero copyrighted assets** & **Zero `Lossless.dll`** included.
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.2.2.apk` | `92,046,760` bytes (`87.78 MB`) | `d7ce744b110270ccd29c52d5547c19c134cbf7383713dd2bfb0cae61c0e21db9` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/d7ce744b110270ccd29c52d5547c19c134cbf7383713dd2bfb0cae61c0e21db9

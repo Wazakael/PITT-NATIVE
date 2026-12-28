@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.1.2.apk`)**: `1A067EB0C925CA3B0BEFE5DB6C4F86431C99C994C3A92C5B96C9A7B0131DBF2D`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/1a067eb0c925ca3b0befe5db6c4f86431c99c994c3a92c5b96c9a7b0131dbf2d  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Seamless In-Place Update**: Install directly over `v1.0.0`, `v1.1.0`, or `v1.1.1` — keeps all Steam game data, saves, settings, touch layout, and `Lossless.dll` intact!
 
 ---
@@ -28,3 +25,13 @@
 
 - 🌐 **Actualización OTA directa dentro de la app**: pulsar **Descargar** en el aviso del menú principal ahora descarga el APK directamente en segundo plano con progreso en vivo (`%` y `MB`) y abre el instalador nativo de Android sin salir al navegador.
 - Incluye todas las correcciones de cooperativo Wi-Fi LAN de la **v1.1.1** y el editor táctil / perfiles rápidos de la **v1.1.0**.
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.1.2.apk` | — | `1a067eb0c925ca3b0befe5db6c4f86431c99c994c3a92c5b96c9a7b0131dbf2d` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/1a067eb0c925ca3b0befe5db6c4f86431c99c994c3a92c5b96c9a7b0131dbf2d

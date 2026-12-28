@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.1.4.apk`)**: `5592805AE72EB4823E7DE572FCC44B0DE35B6363E943B199E6B37D2ADB02FD7E`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/5592805ae72eb4823e7de572fcc44b0de35b6363e943b199e6b37d2adb02fd7e  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Seamless In-Place OTA Update**: Tap **Download** directly on the Main Menu banner in `v1.1.2+` to update in-app!
 
 ---
@@ -25,3 +22,13 @@
 
 - 🌐 **Transferencia de partida Wi-Fi LAN 8x más rápida** (`125 ms → 16 ms` por bloque).
 - 📊 **Pantalla de carga 6x más rápida en Solo y Cooperativo** (3 recursos por frame sin pausas artificiales).
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.1.4.apk` | — | `5592805ae72eb4823e7de572fcc44b0de35b6363e943b199e6b37d2adb02fd7e` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/5592805ae72eb4823e7de572fcc44b0de35b6363e943b199e6b37d2adb02fd7e

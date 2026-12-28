@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.1.0.apk`)**: `8C41B4A6132A83C40E8F342D334E2C7D15E0AFA9621C536F8A5A8D58B5AC4491`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/8c41b4a6132a83c40e8f342d334e2c7d15e0afa9621c536f8a5a8d58b5ac4491  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Seamless In-Place Update**: Install directly over `v1.0.0` — keeps all extracted Steam game data, saves, settings, and `Lossless.dll` intact!  
 > **Contains ZERO copyrighted game assets & ZERO `Lossless.dll`** — requires your own legal Steam files.
 
@@ -59,3 +56,13 @@
 - **⚡ Perfiles gráficos rápidos en 1 toque** (*Potato*, *Ahorro batería 60 FPS*, *Equilibrado SGSR v2*, *Ultra 120 FPS SGSR v2 + LSFG*) + botón **« Exportar informe de error »** (copia el diagnóstico Vulkan/LSFG al portapapeles).
 - **🔔 Comprobador automático de actualizaciones de GitHub**: aviso discreto en el menú principal cuando haya una nueva versión disponible.
 - **🌍 Traducción 100 % completa a los 10 idiomas** e indicador activo de escaneo Wi-Fi LAN.
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.1.0.apk` | — | `8c41b4a6132a83c40e8f342d334e2c7d15e0afa9621c536f8a5a8d58b5ac4491` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/8c41b4a6132a83c40e8f342d334e2c7d15e0afa9621c536f8a5a8d58b5ac4491

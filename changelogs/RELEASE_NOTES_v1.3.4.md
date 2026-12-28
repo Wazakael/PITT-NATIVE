@@ -24,11 +24,15 @@
 
 ---
 
-## 🔒 APK & Patch Integrity / VirusTotal
-- **OTA Patch**: `PITT_PATCH_v1.3.4.pck` (`10,673,952` bytes) — SHA-256: `bac1d8113d5d2499870ea2ca8275465ad726c6cb892e55541beb6e9446bd2402`
-- **Full APK**: `PITT_NATIVE_v1.3.4.apk` (`124,173,065` bytes)
-- **APK SHA-256**: `638504e167cf8aa8a213b2868a840884199e17adbb11faf02c6ebf2055e54cab`
-- **VirusTotal (APK)**: https://www.virustotal.com/gui/file/638504e167cf8aa8a213b2868a840884199e17adbb11faf02c6ebf2055e54cab
-- **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`
-- **Package ID**: `com.froke.projectpitt` (`versionCode: 16`, `versionName: 1.3.4`)
-- **Zero copyrighted assets**, **Zero EOS keys**, & **Zero `Lossless.dll`** included in the `.pck` patch or source repo.
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.3.4.apk` | `124,173,065` bytes (`118.42 MB`) | `638504e167cf8aa8a213b2868a840884199e17adbb11faf02c6ebf2055e54cab` |
+| `PITT_PATCH_v1.3.4.pck` | `10,673,952` bytes (`10.18 MB`) | `bac1d8113d5d2499870ea2ca8275465ad726c6cb892e55541beb6e9446bd2402` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/638504e167cf8aa8a213b2868a840884199e17adbb11faf02c6ebf2055e54cab
+
+<!-- OTA_METADATA
+PATCH_SHA256=bac1d8113d5d2499870ea2ca8275465ad726c6cb892e55541beb6e9446bd2402
+-->

@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.2.0.apk`)**: `560A9D5F2AA6578EE7B421573277D30C24A16168ECB92A38FE22F8C1A9AF7AF7`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/560a9d5f2aa6578ee7b421573277d30c24a16168ecb92a38fe22f8c1a9af7af7  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Seamless In-Place OTA Update**: If you are on `v1.1.2+`, tap **Download** directly on the Main Menu banner to download and install in-app without opening a browser!
 
 ---
@@ -50,3 +47,13 @@
 - 🎮 **Sensibilidad de cámara táctil (`50%–250%`)**, **vibración háptica (`ON/OFF`)** y **pantalla siempre encendida** para jugar con mando.
 - ⚙️ **Detección precisa de GPU** (separa Adreno 810 gama media de Adreno 830/840 gama alta) con compilación escalonada de shaders Vulkan anti-crash y **corrección del brillo rojo en el tubo central**.
 - 📊 **Ping LAN en vivo (`PING Xms`)** en el HUD de rendimiento, botón **«Copiar IP»** en 1 toque y **botón manual de búsqueda de actualizaciones** en los 10 idiomas.
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.2.0.apk` | — | `560a9d5f2aa6578ee7b421573277d30c24a16168ecb92a38fe22f8c1a9af7af7` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/560a9d5f2aa6578ee7b421573277d30c24a16168ecb92a38fe22f8c1a9af7af7

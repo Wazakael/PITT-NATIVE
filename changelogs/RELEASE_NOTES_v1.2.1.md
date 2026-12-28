@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.2.1.apk`)**: `C54CC95223256D352CBE4A42FACF8E96C5E890FC562F45470FFA8DE11D0ABBF3`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/c54cc95223256d352cbe4a42facf8e96c5e890fc562f45470ffa8de11d0abbf3  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Seamless In-Place OTA Update**: Tap **Download** on the Main Menu banner in `v1.1.2+` to update directly in-app!
 
 ---
@@ -46,3 +43,13 @@
 - 🌐 **Cooperativo Wi-Fi LAN Drop-In en partida** (el anfitrión puede empezar solo y los amigos se unen en 1 toque) + **apodo LAN personalizable** y menú Coop más espaciado.
 - 🎯 **Límites de FPS dinámicos según los Hz reales de la pantalla** (`60 / 90 / 120 / 144 / 165 Hz`) con deslizador personalizado condicional.
 - 🚀 **`LSFG Flow Scale` (`50% / 65% / 75% / 100%`)** para reducir temperatura GPU, **botón «Restablecer gráficos» en 1 toque**, **textos armonizados** y **bloqueo del scroll al mover sliders** (10 idiomas).
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.2.1.apk` | — | `c54cc95223256d352cbe4a42facf8e96c5e890fc562f45470ffa8de11d0abbf3` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/c54cc95223256d352cbe4a42facf8e96c5e890fc562f45470ffa8de11d0abbf3

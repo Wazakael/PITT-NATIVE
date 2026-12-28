@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.1.3.apk`)**: `CB4661BD9599C503E8B4462EA4EBC0FE3CE64056B941F6C1EFEC843C083CD0FD`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/cb4661bd9599c503e8b4462ea4ebc0fe3ce64056b941f6c1efec843c083cd0fd  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Seamless In-Place OTA Update**: If you are on `v1.1.2`, tap **Download** directly on the Main Menu banner to update in-app without opening a browser!
 
 ---
@@ -29,3 +26,13 @@
 
 - **~70% menos pico de RAM y carga 2–3x más rápida en Android**: preasignación inicial de pools optimizada para móviles (evita cierres OOM/ANR en HyperOS/MIUI).
 - 📊 **`android:largeHeap="true"` activado** y **timeout LAN ampliado de `15 s` a `30 s`** para teléfonos de gama media.
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.1.3.apk` | — | `cb4661bd9599c503e8b4462ea4ebc0fe3ce64056b941f6c1efec843c083cd0fd` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/cb4661bd9599c503e8b4462ea4ebc0fe3ce64056b941f6c1efec843c083cd0fd

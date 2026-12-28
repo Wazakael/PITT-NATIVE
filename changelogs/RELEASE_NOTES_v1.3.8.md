@@ -33,10 +33,14 @@
 
 ## 🔒 APK Integrity & VirusTotal
 
-- **Full APK (New Installs)**: `PITT_NATIVE_v1.3.8.apk` (`118.44 MB` / `124,188,469` bytes)
-  - **SHA-256**: `5bc04fad841ecdfdd61810ffe3be8df63543e8f98130d685256961e0c14c6200`
-  - **VirusTotal**: https://www.virustotal.com/gui/file/5bc04fad841ecdfdd61810ffe3be8df63543e8f98130d685256961e0c14c6200
-  - **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`
-- **Automatic Hot-Patch (Existing `v1.3.5`–`v1.3.7` Players)**: `PITT_PATCH_v1.3.8.pck` (`10.19 MB` / `10,688,464` bytes — zero-asset script/UI patch, zero EOS secrets)
-  - `PATCH_SHA256=4e08d891306de8a3934f022a950e1625f28ccdb3939068c0e8968ea7cc76d86b`
-  - `MIN_APK_VERSION=1.3.5`
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.3.8.apk` | `124,188,469` bytes (`118.44 MB`) | `5bc04fad841ecdfdd61810ffe3be8df63543e8f98130d685256961e0c14c6200` |
+| `PITT_PATCH_v1.3.8.pck` | `10,688,464` bytes (`10.19 MB`) | `4e08d891306de8a3934f022a950e1625f28ccdb3939068c0e8968ea7cc76d86b` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/5bc04fad841ecdfdd61810ffe3be8df63543e8f98130d685256961e0c14c6200
+
+<!-- OTA_METADATA
+MIN_APK_VERSION=1.3.5
+PATCH_SHA256=4e08d891306de8a3934f022a950e1625f28ccdb3939068c0e8968ea7cc76d86b
+-->

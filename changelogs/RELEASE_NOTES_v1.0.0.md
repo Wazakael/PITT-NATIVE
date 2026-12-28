@@ -1,6 +1,3 @@
-> **SHA-256 (`PITT_NATIVE_v1.0.0.apk`)**: `11EA8B6D29437CF49E3A00E4890466CF85C0CA3B975F364AD0AECB7F0CB33D05`  
-> **VirusTotal Security Scan**: https://www.virustotal.com/gui/file/11ea8b6d29437cf49e3a00e4890466cf85c0ca3b975f364ad0aecb7f0cb33d05  
-> **APK Signing Certificate (`CN=Wazakael`) SHA-256**: `3b9b4b8c33224204ebb6be5acab96a09c883d4d132f0af5839ae916f73b90ec1`  
 > **Contains ZERO copyrighted game assets & ZERO `Lossless.dll`** — requires your own legal Steam files.
 
 ---
@@ -66,3 +63,13 @@
 - 🎨 **Upscaling unificado**: **Qualcomm SGSR v1 & v2**, **FSR 1.0 & 2.2**, límite de FPS personalizado (`20–144 FPS`), **Modo Potato (CPU)**, filtro anisotrópico y resolución retro.
 - 🌐 **Lanzador sin recursos del juego**: soporta archivos `.zip` y `.rar` de Steam, música original, sin pérdida de datos al actualizar.
 - 🎮 **Pantalla completa 20:9**, **controles táctiles retro con cambio automático a mando**, **HUD de rendimiento arrastrable**, **multijugador local Wi-Fi (LAN)** y **10 idiomas**.
+
+---
+
+## 🔒 APK Integrity & VirusTotal
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `PITT_NATIVE_v1.0.0.apk` | — | `11ea8b6d29437cf49e3a00e4890466cf85c0ca3b975f364ad0aecb7f0cb33d05` |
+
+- **VirusTotal Scan**: https://www.virustotal.com/gui/file/11ea8b6d29437cf49e3a00e4890466cf85c0ca3b975f364ad0aecb7f0cb33d05
