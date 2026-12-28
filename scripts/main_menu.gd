@@ -1574,7 +1574,9 @@ func _update_lb_visibility() -> void :
 	_lb_panel.visible = on_root_main
 	if on_root_main:
 		var want_offset := 0.0
-		var upd := get_node_or_null("UpdateChecker")
+		var upd := get_node_or_null("UpdateCheckerBanner")
+		if upd == null:
+			upd = get_node_or_null("UpdateChecker")
 		if upd != null:
 			var up_panel: Variant = upd.get("_panel")
 			if up_panel != null and is_instance_valid(up_panel) and bool(up_panel.visible):
