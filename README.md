@@ -69,7 +69,7 @@
 - **Direct In-App OTA Auto-Updater, Save Backup & Smart Auto-Pause**:
   - Downloads signed APK updates directly in-app with live progress and launches Android's installer.
   - **1-Click Export Save Backup** to `Download/PITT_NATIVE_Backups/` (no root) + **Smart Solo Auto-Pause** on incoming calls or app switch + **Export Bug Report**.
-- **Full 100% 10-Language Support** (with universal multilingual font fallback): English, Français, Español, Deutsch, Português (BR), Polski, Русский, 中文, 日本語, 한국어.
+- **Full 100% 10-Language Support** (with universal multilingual font fallback): 🇬🇧 English, 🇫🇷 Français, 🇪🇸 Español, 🇩🇪 Deutsch, 🇧🇷 Português (BR), 🇵🇱 Polski, 🇷🇺 Русский, 🇨🇳 中文, 🇯🇵 日本語, 🇰🇷 한국어.
 
 ### 📱 Requirements
 - **Android 10+** (ARM64 / `arm64-v8a` only)
@@ -105,7 +105,7 @@
   - **Mode Sandbox 100 % tactile** (bouton `SANDBOX` + `X RETOUR` dans les 10 langues sur tous les overlays) et **geste / bouton Retour natif Android**.
 - **HUD Performances interactif** : FPS (natifs + générés LSFG), température CPU, batterie (`%` + `°C`), Ping LAN et **RAM + VRAM**. **Glisser** pour déplacer (ou positions rapides anti-poinçon), **1 clic** pour **Horizontal ↔ Compact**, **double-clic** pour afficher/masquer **RAM + VRAM**.
 - **Co-op Wi-Fi LAN Drop-In (sans Steamworks)** : lancez seul en hébergeant pendant que vos amis rejoignent en cours de partie, pseudo LAN personnalisé, copie IP en 1 clic et découverte UDP automatique.
-- **Mise à jour OTA directe dans l'appli, Export de sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** (appel / retour bureau) et **10 langues 100 % intégrales** (avec police de secours multilingue).
+- **Mise à jour OTA directe dans l'appli, Export de sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** (appel / retour bureau) et **10 langues 100 % intégrales** (avec police de secours multilingue) : 🇫🇷 Français, 🇬🇧 English, 🇪🇸 Español, 🇩🇪 Deutsch, 🇧🇷 Português (BR), 🇵🇱 Polski, 🇷🇺 Русский, 🇨🇳 中文, 🇯🇵 日本語, 🇰🇷 한국어.
 
 ### 🚀 Installation
 1. Téléchargez et installez **`PITT_NATIVE_v1.2.2.apk`** depuis l'onglet [Releases](../../releases/latest).
@@ -129,7 +129,7 @@
 - **Upscaling móvil unificado**: **Qualcomm SGSR v1 / v2**, **FSR 1.0 / 2.2**, **Perfiles gráficos rápidos** y **Límite de FPS dinámico según los Hz de pantalla** + deslizador personalizado.
 - **Controles táctiles retro + Modo Sandbox + Mando automático**: Editor de diseño táctil, sensibilidad e invertir eje Y táctil independientes del mando, botón táctil **`SANDBOX`**, botón **`X VOLVER`** en 10 idiomas y soporte nativo del **gesto Atrás de Android**.
 - **HUD de rendimiento interactivo**: arrastra libremente (o elige posición anti-notch), **1 toque** para **Horizontal ↔ Compacto**, **doble toque** para activar **RAM + VRAM**.
-- **Co-op Wi-Fi LAN Drop-In** (unirse en mitad de la partida), **Actualizador OTA integrado**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%**.
+- **Co-op Wi-Fi LAN Drop-In** (unirse en mitad de la partida), **Actualizador OTA integrado**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : 🇪🇸 Español, 🇬🇧 English, 🇫🇷 Français, 🇩🇪 Deutsch, 🇧🇷 Português (BR), 🇵🇱 Polski, 🇷🇺 Русский, 🇨🇳 中文, 🇯🇵 日本語, 🇰🇷 한국어.
 
 ### 🚀 Instalación
 1. Descarga e instala **`PITT_NATIVE_v1.2.2.apk`** desde [Releases](../../releases/latest).
