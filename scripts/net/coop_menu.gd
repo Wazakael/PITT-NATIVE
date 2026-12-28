@@ -86,6 +86,13 @@ var _browser_drag_id: int = -1
 var _browser_drag_accum: float = 0.0
 var _online_poll_accum: float = 0.0
 var _online_scan_label: Label = null
+var _quick_rejoin_btn: Button = null
+const LAST_COOP_PATH := "user://last_coop_session.cfg"
+const REJOIN_LAST_I18N := {
+	"en": "Rejoin Last Game: %s", "fr": "Rejoindre dernière partie : %s", "es": "Volver a última partida: %s",
+	"de": "Letztes Spiel beitreten: %s", "pt-br": "Voltar à última partida: %s", "pl": "Wróć do gry: %s",
+	"ru": "Вернуться в игру: %s", "cn": "重连上次游戏: %s", "jp": "前回の部屋に再参加: %s", "ko": "최근 게임 재접속: %s",
+}
 
 
 func _ready() -> void :
@@ -148,8 +155,13 @@ func _setup_lan_ui() -> void :
 		if _nick_err_label:
 			_nick_err_label.visible = not bool(res["ok"])
 		if bool(res["ok"]) and String(res["clean"]) != "":
+			var clean_n := String(res["clean"])
+			var cfg := ConfigFile.new()
+			cfg.load("user://lan_profile.cfg")
+			cfg.set_value("lan", "nickname", clean_n)
+			cfg.save("user://lan_profile.cfg")
 			if Net.transport and Net.transport.has_method("set_local_name"):
-				Net.transport.call("set_local_name", String(res["clean"])))
+				Net.transport.call("set_local_name", clean_n))
 	add_child(_lan_nick_input)
 	move_child(_lan_nick_input, _status.get_index() + 1)
 
@@ -209,11 +221,16 @@ func _setup_lan_ui() -> void :
 	add_child(_browser_layer)
 
 	var b_panel := PanelContainer.new()
-	b_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	b_panel.offset_left = -640.0
-	b_panel.offset_right = -24.0
-	b_panel.offset_top = 86.0
-	b_panel.offset_bottom = -28.0
+	b_panel.anchor_left = 0.56
+	b_panel.anchor_right = 0.985
+	b_panel.anchor_top = 0.08
+	b_panel.anchor_bottom = 0.965
+	b_panel.offset_left = 0.0
+	b_panel.offset_right = 0.0
+	b_panel.offset_top = 0.0
+	b_panel.offset_bottom = 0.0
+	b_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	b_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var b_sb := StyleBoxFlat.new()
 	b_sb.bg_color = Color(0.06, 0.07, 0.09, 0.90)
 	b_sb.border_color = Color(0.97, 0.73, 0.08, 0.92)
@@ -229,50 +246,51 @@ func _setup_lan_ui() -> void :
 
 	var b_title := Label.new()
 	_browser_title_lbl = b_title
-	b_title.text = LocalizationManager.tr_ui("EOS_BROWSER_TITLE") if LocalizationManager else "AVAILABLE GAMES (ONLINE & LAN)"
+	b_title.text = LocalizationManager.tr_ui("EOS_BROWSER_TITLE") if LocalizationManager else "AVAILABLE GAMES"
 	b_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		b_title.add_theme_font_override("font", pixel_font)
-	b_title.add_theme_font_size_override("font_size", 16)
+	b_title.add_theme_font_size_override("font_size", 22)
 	b_title.add_theme_color_override("font_color", Color(0.97, 0.73, 0.08, 1.0))
 	b_root.add_child(b_title)
 
 	# Code salle EOS + bouton Actualiser en haut du panneau droit
 	_online_join_box = HBoxContainer.new()
 	_online_join_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_online_join_box.add_theme_constant_override("separation", 8)
+	_online_join_box.add_theme_constant_override("separation", 10)
 
 	_online_code_input = LineEdit.new()
-	_online_code_input.placeholder_text = LocalizationManager.tr_ui("EOS_CODE_HINT") if LocalizationManager else "EOS Code (e.g. A7K9P2)"
-	_online_code_input.custom_minimum_size = Vector2(220, 46)
+	_online_code_input.placeholder_text = LocalizationManager.tr_ui("EOS_CODE_HINT") if LocalizationManager else "Code EOS..."
+	_online_code_input.custom_minimum_size = Vector2(200, 54)
 	_online_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_online_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_online_code_input.max_length = 12
 	if pixel_font:
 		_online_code_input.add_theme_font_override("font", pixel_font)
-	_online_code_input.add_theme_font_size_override("font_size", 15)
+	_online_code_input.add_theme_font_size_override("font_size", 18)
+	_online_code_input.text_submitted.connect(func(_t: String): _on_join_code_pressed())
 	_online_join_box.add_child(_online_code_input)
 
 	_online_code_btn = Button.new()
 	_online_code_btn.text = LocalizationManager.tr_ui("EOS_JOIN") if LocalizationManager else "Join"
-	_online_code_btn.custom_minimum_size = Vector2(145, 46)
+	_online_code_btn.custom_minimum_size = Vector2(140, 54)
 	if pixel_font:
 		_online_code_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme:
 		_online_code_btn.theme = btn_theme
-	_online_code_btn.add_theme_font_size_override("font_size", 15)
+	_online_code_btn.add_theme_font_size_override("font_size", 18)
 	_online_code_btn.pressed.connect(_on_join_code_pressed)
 	_online_code_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 	_online_join_box.add_child(_online_code_btn)
 
 	_online_refresh_btn = Button.new()
 	_online_refresh_btn.text = LocalizationManager.tr_ui("EOS_REFRESH") if LocalizationManager else "Refresh"
-	_online_refresh_btn.custom_minimum_size = Vector2(135, 46)
+	_online_refresh_btn.custom_minimum_size = Vector2(145, 54)
 	if pixel_font:
 		_online_refresh_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme:
 		_online_refresh_btn.theme = btn_theme
-	_online_refresh_btn.add_theme_font_size_override("font_size", 14)
+	_online_refresh_btn.add_theme_font_size_override("font_size", 17)
 	_online_refresh_btn.pressed.connect(func():
 		_play_sound(click_sound)
 		_online_refresh_btn.text = "..."
@@ -300,14 +318,14 @@ func _setup_lan_ui() -> void :
 	_online_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_online_scan_label.add_theme_font_override("font", pixel_font)
-	_online_scan_label.add_theme_font_size_override("font_size", 14)
+	_online_scan_label.add_theme_font_size_override("font_size", 17)
 	_online_scan_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 0.92))
-	_online_scan_label.text = LocalizationManager.tr_ui("EOS_SCANNING") if LocalizationManager else "Searching online lobbies (EOS)..."
+	_online_scan_label.text = LocalizationManager.tr_ui("EOS_SCANNING") if LocalizationManager else "Searching online lobbies..."
 	b_list.add_child(_online_scan_label)
 
 	_online_games_box = VBoxContainer.new()
 	_online_games_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_online_games_box.add_theme_constant_override("separation", 8)
+	_online_games_box.add_theme_constant_override("separation", 12)
 	b_list.add_child(_online_games_box)
 
 	var sep := HSeparator.new()
@@ -317,44 +335,35 @@ func _setup_lan_ui() -> void :
 	_lan_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font:
 		_lan_scan_label.add_theme_font_override("font", pixel_font)
-	_lan_scan_label.add_theme_font_size_override("font_size", 14)
-	_lan_scan_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 0.90))
-	_lan_scan_label.text = LocalizationManager.tr_ui("LAN_SCANNING") if LocalizationManager else "Scanning Wi-Fi for LAN games..."
+	_lan_scan_label.add_theme_font_size_override("font_size", 16)
+	_lan_scan_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.22, 0.88))
+	_lan_scan_label.text = LocalizationManager.tr_ui("LAN_SCANNING") if LocalizationManager else "LAN Wi-Fi..."
 	b_list.add_child(_lan_scan_label)
 
 	_lan_games_box = VBoxContainer.new()
 	_lan_games_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lan_games_box.add_theme_constant_override("separation", 8)
+	_lan_games_box.add_theme_constant_override("separation", 12)
 	b_list.add_child(_lan_games_box)
 
-	# Rejoindre par IP LAN en bas du panneau droit
-	_lan_manual_box = HBoxContainer.new()
-	_lan_manual_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_lan_manual_box.add_theme_constant_override("separation", 8)
-
-	_lan_ip_input = LineEdit.new()
-	_lan_ip_input.placeholder_text = LocalizationManager.tr_ui("LAN_IP_HINT") if LocalizationManager else "Wi-Fi IP (e.g. 192.168.1.42)"
-	_lan_ip_input.custom_minimum_size = Vector2(260, 46)
-	_lan_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lan_ip_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Barre inférieure du panneau droit : "Rejoindre dernière partie" aligné en bas à gauche (LAN auto-détecté, plus besoin de saisie IP !)
+	var bottom_row := HBoxContainer.new()
+	bottom_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	bottom_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quick_rejoin_btn = Button.new()
+	_quick_rejoin_btn.name = "QuickRejoinBtn"
+	_quick_rejoin_btn.custom_minimum_size = Vector2(280, 52)
+	_quick_rejoin_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	if pixel_font:
-		_lan_ip_input.add_theme_font_override("font", pixel_font)
-	_lan_ip_input.add_theme_font_size_override("font_size", 15)
-	_lan_ip_input.text_submitted.connect( func(_t: String): _on_manual_join_pressed())
-	_lan_manual_box.add_child(_lan_ip_input)
-
-	_lan_join_btn = Button.new()
-	_lan_join_btn.text = LocalizationManager.tr_ui("LAN_JOIN_IP") if LocalizationManager else "Join IP"
-	_lan_join_btn.custom_minimum_size = Vector2(150, 46)
-	if pixel_font:
-		_lan_join_btn.add_theme_font_override("font", pixel_font)
+		_quick_rejoin_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme:
-		_lan_join_btn.theme = btn_theme
-	_lan_join_btn.add_theme_font_size_override("font_size", 15)
-	_lan_join_btn.pressed.connect(_on_manual_join_pressed)
-	_lan_join_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
-	_lan_manual_box.add_child(_lan_join_btn)
-	b_root.add_child(_lan_manual_box)
+		_quick_rejoin_btn.theme = btn_theme
+	_quick_rejoin_btn.add_theme_font_size_override("font_size", 17)
+	_quick_rejoin_btn.add_theme_color_override("font_color", Color(0.28, 0.96, 0.55, 1.0))
+	_quick_rejoin_btn.visible = false
+	_quick_rejoin_btn.pressed.connect(_on_quick_rejoin_pressed)
+	_quick_rejoin_btn.mouse_entered.connect(_play_sound.bind(hover_sound))
+	bottom_row.add_child(_quick_rejoin_btn)
+	b_root.add_child(bottom_row)
 
 	# --- Bouton Joueurs Bloqués (Menu Coop) ---
 	_blocked_open_btn = Button.new()
@@ -389,6 +398,7 @@ func _on_manual_join_pressed() -> void :
 		if sp.size() > 1 and sp[1].is_valid_int():
 			port = sp[1].to_int()
 	_play_sound(click_sound)
+	_save_last_coop_session("lan", "", ip, port, ip)
 	Net.join_lan(ip, port)
 
 
@@ -426,8 +436,10 @@ func _on_lan_lobbies_updated(lobbies: Array) -> void :
 		btn.add_theme_font_size_override("font_size", 22)
 		var target_ip: String = String(info.get("ip", ""))
 		var target_port: int = int(info.get("port", 24680))
+		var target_name: String = String(info.get("name", target_ip))
 		btn.pressed.connect( func():
 			_play_sound(click_sound)
+			_save_last_coop_session("lan", "", target_ip, target_port, target_name)
 			Net.join_lan(target_ip, target_port))
 		btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 		_lan_games_box.add_child(btn)
@@ -557,6 +569,9 @@ func _refresh() -> void :
 			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
 	if _browser_layer:
 		_browser_layer.visible = visible and not active
+	if active and EOSManager and EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS and EOSManager.current_room_code != "":
+		_save_last_coop_session("eos", EOSManager.current_room_code, "", 0, EOSManager.current_room_name if EOSManager.current_room_name != "" else EOSManager.current_room_code)
+	_update_quick_rejoin_btn(active)
 	if _online_join_box:
 		_online_join_box.visible = not active
 	if _online_scan_label:
@@ -642,79 +657,88 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	vb.add_theme_constant_override("separation", 16)
 	panel.add_child(vb)
 
+	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	var host_title_i18n := {"en": "HOST GAME", "fr": "HÉBERGER", "es": "CREAR PARTIDA", "de": "SPIEL HOSTEN", "pt-br": "CRIAR SALA", "pl": "ZAŁÓŻ GRĘ", "ru": "СОЗДАТЬ ИГРУ", "cn": "创建房间", "jp": "部屋を作成", "ko": "방 만들기"}
+	var room_lbl_i18n := {"en": "Game Name", "fr": "Nom de la partie", "es": "Nombre de partida", "de": "Spielname", "pt-br": "Nome da sala", "pl": "Nazwa gry", "ru": "Название", "cn": "房间名", "jp": "部屋名", "ko": "방 이름"}
+	var pass_lbl_i18n := {"en": "Password (optional)", "fr": "Mot de passe (optionnel)", "es": "Contraseña (opcional)", "de": "Passwort (optional)", "pt-br": "Senha (opcional)", "pl": "Hasło (opcjonalne)", "ru": "Пароль (необяз.)", "cn": "密码（可选）", "jp": "パスワード（任意）", "ko": "비밀번호 (선택)"}
+	var open_hint_i18n := {"en": "Empty = Open", "fr": "Vide = Ouvert", "es": "Vacío = Abierta", "de": "Leer = Offen", "pt-br": "Vazio = Aberta", "pl": "Puste = Otwarta", "ru": "Пусто = Открыта", "cn": "留空=公开", "jp": "空欄=公開", "ko": "비움 = 공개"}
+	var online_i18n := {"en": "ONLINE", "fr": "EN LIGNE", "es": "EN LÍNEA", "de": "ONLINE", "pt-br": "ONLINE", "pl": "ONLINE", "ru": "ОНЛАЙН", "cn": "在线", "jp": "オンライン", "ko": "온라인"}
+
 	var title := Label.new()
-	title.text = LocalizationManager.tr_ui("EOS_HOST_TITLE") if LocalizationManager else "HOST A GAME (4 MAX)"
+	title.text = String(host_title_i18n.get(loc, "HOST GAME"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: title.add_theme_font_override("font", pixel_font)
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", Color(0.97, 0.73, 0.08, 1.0))
 	vb.add_child(title)
 
 	var mode_hb := HBoxContainer.new()
 	mode_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	mode_hb.add_theme_constant_override("separation", 16)
+	mode_hb.add_theme_constant_override("separation", 18)
 	vb.add_child(mode_hb)
 
 	_host_mode_eos_btn = Button.new()
-	_host_mode_eos_btn.text = LocalizationManager.tr_ui("EOS_MODE_ONLINE") if LocalizationManager else "Online (EOS + Voice)"
-	_host_mode_eos_btn.custom_minimum_size = Vector2(300, 56)
+	_host_mode_eos_btn.text = String(online_i18n.get(loc, "ONLINE"))
+	_host_mode_eos_btn.custom_minimum_size = Vector2(260, 58)
 	if pixel_font: _host_mode_eos_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: _host_mode_eos_btn.theme = btn_theme
-	_host_mode_eos_btn.add_theme_font_size_override("font_size", 16)
+	_host_mode_eos_btn.add_theme_font_size_override("font_size", 20)
 	_host_mode_eos_btn.pressed.connect(func():
 		_play_sound(click_sound)
 		_select_host_mode(EOSManager.NetMode.ONLINE_EOS))
 	mode_hb.add_child(_host_mode_eos_btn)
 
 	_host_mode_lan_btn = Button.new()
-	_host_mode_lan_btn.text = LocalizationManager.tr_ui("EOS_MODE_LAN") if LocalizationManager else "LAN (Local Wi-Fi)"
-	_host_mode_lan_btn.custom_minimum_size = Vector2(260, 56)
+	_host_mode_lan_btn.text = "LAN (Wi-Fi)"
+	_host_mode_lan_btn.custom_minimum_size = Vector2(260, 58)
 	if pixel_font: _host_mode_lan_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: _host_mode_lan_btn.theme = btn_theme
-	_host_mode_lan_btn.add_theme_font_size_override("font_size", 16)
+	_host_mode_lan_btn.add_theme_font_size_override("font_size", 20)
 	_host_mode_lan_btn.pressed.connect(func():
 		_play_sound(click_sound)
 		_select_host_mode(EOSManager.NetMode.LAN))
 	mode_hb.add_child(_host_mode_lan_btn)
 
 	var r_lbl := Label.new()
-	r_lbl.text = LocalizationManager.tr_ui("EOS_ROOM_NAME_LBL") if LocalizationManager else "Room name (3-24 chars, empty = auto):"
+	r_lbl.text = String(room_lbl_i18n.get(loc, "Game Name"))
 	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: r_lbl.add_theme_font_override("font", pixel_font)
-	r_lbl.add_theme_font_size_override("font_size", 14)
+	r_lbl.add_theme_font_size_override("font_size", 18)
 	vb.add_child(r_lbl)
 
 	_host_room_input = LineEdit.new()
-	_host_room_input.placeholder_text = "ex: Partie de Wazakael"
+	_host_room_input.placeholder_text = "Auto"
 	_host_room_input.max_length = TextSanitizer.MAX_LEN
-	_host_room_input.custom_minimum_size = Vector2(520, 54)
+	_host_room_input.custom_minimum_size = Vector2(540, 58)
 	_host_room_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: _host_room_input.add_theme_font_override("font", pixel_font)
-	_host_room_input.add_theme_font_size_override("font_size", 20)
+	_host_room_input.add_theme_font_size_override("font_size", 22)
+	_host_room_input.text_submitted.connect(func(_t: String): _on_confirm_host_pressed())
 	_host_room_input.text_changed.connect(func(_t: String):
 		if _host_err_label: _host_err_label.visible = false)
 	vb.add_child(_host_room_input)
 
 	# Mot de passe optionnel (En ligne EOS uniquement : affiche un cadenas dans la liste)
 	_host_eos_opts_box = VBoxContainer.new()
-	_host_eos_opts_box.add_theme_constant_override("separation", 8)
+	_host_eos_opts_box.add_theme_constant_override("separation", 10)
 	vb.add_child(_host_eos_opts_box)
 
 	var p_lbl := Label.new()
-	p_lbl.text = LocalizationManager.tr_ui("EOS_ROOM_PASS_LBL") if LocalizationManager else "Password (optional, 4-12 chars, empty = open):"
+	p_lbl.text = String(pass_lbl_i18n.get(loc, "Password (optional)"))
 	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: p_lbl.add_theme_font_override("font", pixel_font)
-	p_lbl.add_theme_font_size_override("font_size", 14)
+	p_lbl.add_theme_font_size_override("font_size", 18)
 	p_lbl.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 0.95))
 	_host_eos_opts_box.add_child(p_lbl)
 
 	_host_pass_input = LineEdit.new()
-	_host_pass_input.placeholder_text = LocalizationManager.tr_ui("EOS_ROOM_PASS_HINT") if LocalizationManager else "Empty = open | Otherwise padlock + password"
+	_host_pass_input.placeholder_text = String(open_hint_i18n.get(loc, "Empty = Open"))
 	_host_pass_input.max_length = 12
-	_host_pass_input.custom_minimum_size = Vector2(520, 50)
+	_host_pass_input.custom_minimum_size = Vector2(540, 56)
 	_host_pass_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: _host_pass_input.add_theme_font_override("font", pixel_font)
-	_host_pass_input.add_theme_font_size_override("font_size", 16)
+	_host_pass_input.add_theme_font_size_override("font_size", 20)
+	_host_pass_input.text_submitted.connect(func(_t: String): _on_confirm_host_pressed())
 	_host_pass_input.text_changed.connect(func(_t: String):
 		if _host_err_label: _host_err_label.visible = false)
 	_host_eos_opts_box.add_child(_host_pass_input)
@@ -725,32 +749,32 @@ func _build_host_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	_host_err_label.text = "Nom de partie invalide ou interdit."
 	_host_err_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: _host_err_label.add_theme_font_override("font", pixel_font)
-	_host_err_label.add_theme_font_size_override("font_size", 15)
+	_host_err_label.add_theme_font_size_override("font_size", 16)
 	_host_err_label.add_theme_color_override("font_color", Color(1.0, 0.28, 0.24, 1.0))
 	_host_err_label.visible = false
 	vb.add_child(_host_err_label)
 
 	var act_hb := HBoxContainer.new()
 	act_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	act_hb.add_theme_constant_override("separation", 20)
+	act_hb.add_theme_constant_override("separation", 22)
 	vb.add_child(act_hb)
 
 	var create_btn := Button.new()
-	create_btn.text = LocalizationManager.tr_ui("EOS_CREATE_BTN") if LocalizationManager else "CREATE GAME"
-	create_btn.custom_minimum_size = Vector2(260, 56)
+	create_btn.text = LocalizationManager.tr_ui("EOS_CREATE_BTN") if LocalizationManager else "CREATE"
+	create_btn.custom_minimum_size = Vector2(260, 60)
 	if pixel_font: create_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: create_btn.theme = btn_theme
-	create_btn.add_theme_font_size_override("font_size", 18)
+	create_btn.add_theme_font_size_override("font_size", 20)
 	create_btn.add_theme_color_override("font_color", Color(0.20, 0.96, 0.48, 1.0))
 	create_btn.pressed.connect(_on_confirm_host_pressed)
 	act_hb.add_child(create_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = LocalizationManager.tr_ui("EOS_CANCEL_BTN") if LocalizationManager else "CANCEL"
-	cancel_btn.custom_minimum_size = Vector2(180, 56)
+	cancel_btn.custom_minimum_size = Vector2(190, 60)
 	if pixel_font: cancel_btn.add_theme_font_override("font", pixel_font)
 	if btn_theme: cancel_btn.theme = btn_theme
-	cancel_btn.add_theme_font_size_override("font_size", 18)
+	cancel_btn.add_theme_font_size_override("font_size", 20)
 	cancel_btn.pressed.connect(func():
 		_play_sound(click_sound)
 		_host_modal_layer.visible = false)
@@ -826,7 +850,75 @@ func _on_join_code_pressed() -> void :
 	if _online_scan_label:
 		_online_scan_label.text = "Connexion au salon [%s]..." % code
 		_online_scan_label.visible = true
+	_save_last_coop_session("eos", code, "", 0, code)
 	Net.search_online_lobbies(code, true)
+
+
+func _save_last_coop_session(mode: String, code: String, ip: String, port: int, room_name: String) -> void :
+	var cfg := ConfigFile.new()
+	cfg.set_value("last", "mode", mode)
+	cfg.set_value("last", "code", code)
+	cfg.set_value("last", "ip", ip)
+	cfg.set_value("last", "port", port)
+	cfg.set_value("last", "name", room_name)
+	cfg.set_value("last", "ts", int(Time.get_unix_time_from_system()))
+	cfg.save(LAST_COOP_PATH)
+
+
+func _load_last_coop_session() -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load(LAST_COOP_PATH) != OK:
+		return {}
+	var ts := int(cfg.get_value("last", "ts", 0))
+	if int(Time.get_unix_time_from_system()) - ts > 21600:
+		return {}
+	var mode := String(cfg.get_value("last", "mode", ""))
+	if mode != "eos" and mode != "lan":
+		return {}
+	return {
+		"mode": mode,
+		"code": String(cfg.get_value("last", "code", "")),
+		"ip": String(cfg.get_value("last", "ip", "")),
+		"port": int(cfg.get_value("last", "port", 7777)),
+		"name": String(cfg.get_value("last", "name", "")),
+	}
+
+
+func _update_quick_rejoin_btn(active: bool) -> void :
+	if _quick_rejoin_btn == null:
+		return
+	if active:
+		_quick_rejoin_btn.visible = false
+		return
+	var info := _load_last_coop_session()
+	if info.is_empty():
+		_quick_rejoin_btn.visible = false
+		return
+	var label_name := String(info.get("name", ""))
+	if label_name == "":
+		label_name = String(info.get("code", "")) if String(info.get("mode", "")) == "eos" else String(info.get("ip", ""))
+	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	var fmt := String(REJOIN_LAST_I18N.get(loc, "Rejoin Last Game: %s"))
+	_quick_rejoin_btn.text = fmt % label_name
+	_quick_rejoin_btn.visible = true
+
+
+func _on_quick_rejoin_pressed() -> void :
+	_play_sound(click_sound)
+	var info := _load_last_coop_session()
+	if info.is_empty():
+		return
+	if String(info.get("mode", "")) == "eos":
+		var code := String(info.get("code", "")).strip_edges().to_upper()
+		if code != "":
+			if _online_scan_label:
+				_online_scan_label.text = "Connexion au salon [%s]..." % code
+				_online_scan_label.visible = true
+			Net.search_online_lobbies(code, true)
+	elif String(info.get("mode", "")) == "lan":
+		var ip := String(info.get("ip", "")).strip_edges()
+		if ip != "":
+			Net.join_lan(ip, int(info.get("port", 7777)))
 
 
 func _on_online_lobbies_updated(lobbies: Array) -> void :
@@ -861,20 +953,37 @@ func _on_online_lobbies_updated(lobbies: Array) -> void :
 		var is_locked: bool = bool(info.get("locked", false))
 		var in_game: bool = bool(info.get("in_game", false))
 		var st_tag := lbl_ingame if in_game else lbl_lobby
+		var r_name := String(info.get("name", "Co-op"))
+		var p_cnt := int(info.get("players", 1))
+		var p_max := int(info.get("max_players", 4))
 		var btn := Button.new()
-		btn.text = "%s (%d/%d) [%s]" % [
-			String(info.get("name", "Partie EOS")),
-			int(info.get("players", 1)),
-			int(info.get("max_players", 4)),
-			st_tag
-		]
+		btn.text = "%s   •   %d/%d   •   %s" % [r_name, p_cnt, p_max, st_tag]
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 66)
 		if is_locked and _lock_icon_tex != null:
 			btn.icon = _lock_icon_tex
 			btn.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28, 1.0))
-		btn.custom_minimum_size = Vector2(540, 52)
+		else:
+			btn.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98, 1.0))
 		if pixel_font: btn.add_theme_font_override("font", pixel_font)
-		if btn_theme: btn.theme = btn_theme
-		btn.add_theme_font_size_override("font_size", 17)
+		btn.add_theme_font_size_override("font_size", 20)
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color(0.11, 0.125, 0.16, 0.94)
+		card_sb.border_color = Color(1.0, 0.82, 0.18, 0.85) if is_locked else Color(0.32, 0.86, 1.0, 0.72)
+		card_sb.set_border_width_all(2)
+		card_sb.set_corner_radius_all(5)
+		card_sb.content_margin_left = 16.0
+		card_sb.content_margin_right = 16.0
+		card_sb.content_margin_top = 10.0
+		card_sb.content_margin_bottom = 10.0
+		var card_h := card_sb.duplicate() as StyleBoxFlat
+		card_h.bg_color = Color(0.17, 0.19, 0.25, 0.98)
+		card_h.border_color = Color(0.97, 0.73, 0.08, 1.0)
+		btn.add_theme_stylebox_override("normal", card_sb)
+		btn.add_theme_stylebox_override("hover", card_h)
+		btn.add_theme_stylebox_override("pressed", card_h)
+		btn.add_theme_stylebox_override("focus", card_h)
 		var info_copy: Dictionary = info.duplicate(true)
 		var lid := String(info.get("lobby_id", ""))
 		btn.pressed.connect(func():
@@ -882,7 +991,12 @@ func _on_online_lobbies_updated(lobbies: Array) -> void :
 			if is_locked:
 				_open_password_modal(info_copy)
 			else:
-				Net.join_online_lobby(lid))
+				btn.disabled = true
+				btn.text = "..."
+				Net.join_online_lobby(lid)
+				get_tree().create_timer(2.2).timeout.connect(func():
+					if is_instance_valid(btn):
+						btn.disabled = false))
 		btn.mouse_entered.connect(_play_sound.bind(hover_sound))
 		_online_games_box.add_child(btn)
 
@@ -964,7 +1078,7 @@ func _build_password_modal(pixel_font: FontFile, btn_theme: Theme) -> void :
 	_pass_modal_input.custom_minimum_size = Vector2(460, 52)
 	_pass_modal_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font: _pass_modal_input.add_theme_font_override("font", pixel_font)
-	_pass_modal_input.add_theme_font_size_override("font_size", 20)
+	_pass_modal_input.add_theme_font_size_override("font_size", 22)
 	_pass_modal_input.text_changed.connect(func(_t: String):
 		if _pass_modal_err: _pass_modal_err.visible = false)
 	_pass_modal_input.text_submitted.connect(func(_t: String): _on_confirm_password_pressed())

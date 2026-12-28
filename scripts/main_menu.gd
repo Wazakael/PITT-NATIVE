@@ -1358,6 +1358,19 @@ func _get_lb_locale() -> String:
 	return LocalizationManager.get_locale() if LocalizationManager else "en"
 
 
+func _get_my_display_name() -> String:
+	# 1. Always prefer the exact saved nickname from user://lan_profile.cfg first!
+	var cfg := ConfigFile.new()
+	if cfg.load("user://lan_profile.cfg") == OK:
+		var saved := String(cfg.get_value("lan", "nickname", "")).strip_edges()
+		if saved != "":
+			return saved
+	# 2. Fallback to EOSManager / Net.transport
+	if EOSManager and EOSManager.has_method("get_saved_player_name"):
+		return EOSManager.get_saved_player_name()
+	return "Worker"
+
+
 func _get_best_local_score() -> int:
 	var best: int = 0
 	if SaveManager and SaveManager.has_method("get_slot_info"):
@@ -1531,7 +1544,9 @@ func _update_lb_visibility() -> void :
 		if upd != null:
 			var up_panel: Variant = upd.get("_panel")
 			if up_panel != null and is_instance_valid(up_panel) and bool(up_panel.visible):
-				want_offset = 76.0
+				var p_ctrl := up_panel as Control
+				var banner_bottom := p_ctrl.get_rect().end.y if p_ctrl != null else 96.0
+				want_offset = maxf(104.0, banner_bottom + 14.0)
 		if not is_equal_approx(want_offset, _lb_update_banner_offset):
 			_lb_update_banner_offset = want_offset
 			_apply_lb_safe_area()
@@ -1564,7 +1579,7 @@ func _refresh_top50_leaderboard_async() -> void :
 		_update_my_rank_footer(0, _get_best_local_score())
 		return
 	_render_lb_status(String(LB_LOADING_I18N.get(_get_lb_locale(), "Loading Top 50...")))
-	var nick: String = EOSManager.get_saved_player_name()
+	var nick: String = _get_my_display_name()
 	var ok_login: bool = await EOSManager.ensure_eos_ready_async(nick)
 	if not is_instance_valid(self):
 		return
@@ -1612,8 +1627,8 @@ func _render_lb_data(data: Dictionary) -> void :
 		var rnk: int = int(r.get("rank", 0))
 		var is_me: bool = bool(r.get("is_me", false))
 		var nm: String = String(r.get("name", "Worker"))
-		if is_me and EOSManager and EOSManager.has_method("get_saved_player_name"):
-			nm = EOSManager.get_saved_player_name()
+		if is_me:
+			nm = _get_my_display_name()
 		if nm.length() > 12:
 			nm = nm.substr(0, 11) + "."
 		var sc: int = int(r.get("score", 0))
@@ -1663,7 +1678,7 @@ func _render_lb_data(data: Dictionary) -> void :
 func _update_my_rank_footer(my_rank: int, my_score: int) -> void :
 	if _lb_my_rank_lbl == null:
 		return
-	var my_name: String = EOSManager.get_saved_player_name() if EOSManager and EOSManager.has_method("get_saved_player_name") else String(LB_YOU_I18N.get(_get_lb_locale(), "YOU"))
+	var my_name: String = _get_my_display_name()
 	if my_name.length() > 11:
 		my_name = my_name.substr(0, 10) + "."
 	var score_txt: String = "$%s" % _compact_money(str(my_score))
