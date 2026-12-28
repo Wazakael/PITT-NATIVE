@@ -3,32 +3,28 @@ extends "res://scripts/net/net_transport.gd"
 const TextSanitizer := preload("res://scripts/net/text_sanitizer.gd")
 
 # ==============================================================================
-# EOSTransport.gd — Transport En Ligne P2P + Lobbies + Vocal RTC via EOSG
-# Respecte exactement l'interface NetTransport de Project P.I.T.T. :
+# EOSTransport.gd — Transport En Ligne réel sur HLobbies + EOSGMultiplayerPeer
 #   - 100% compatible avec Net / NetWorld (zéro modification du gameplay coop !)
-#   - Relais P2P automatique EOS (fonctionne en 4G/5G et derrière tout NAT)
-#   - Lobbies 4 joueurs max avec salon vocal RTC (enable_rtc_room = true)
-#   - Recherche de lobbies publics & connexion par code de salle court
+#   - Crée de vrais lobbies EOS (4 joueurs max, rtc_room_enabled = true)
+#   - Utilise EOSGMultiplayerPeer (relais P2P automatique EOS 4G/5G/NAT)
+#   - Recherche lobbies publics + connexion directe par code de salle 6 car.
 # ==============================================================================
 
 const SOCKET_NAME: String = "PITT_COOP"
 const BUCKET_ID: String = "PITT_NATIVE_V1"
 
-var _eos: Object = null
-var _lobby_id_str: String = ""
+var _peer: EOSGMultiplayerPeer = null
+var _lobby: HLobby = null
 var _lobby_id_int: int = 0
-var _host_puid: String = ""
 var _is_host: bool = false
 var _local_name: String = "Worker"
-var _puid_to_peer: Dictionary = {}   # String PUID -> int peer_id (1 = hôte, 2..N = clients)
-var _peer_to_puid: Dictionary = {}   # int peer_id -> String PUID
+var _members: Dictionary = {}        # int peer_id -> true
 var _peer_names: Dictionary = {}     # int peer_id -> String
-var _next_peer_id: int = 2
 var _incoming: Array = [[], [], []]  # 3 canaux compatibles NetTransport
+var _cached_search_lobbies: Dictionary = {} # lobby_id -> HLobby
 
 
 func _ready() -> void :
-	_eos = EOSManager._eos if EOSManager else null
 	_load_saved_name()
 
 
@@ -60,7 +56,7 @@ func supports_invite_ui() -> bool:
 
 
 func local_id() -> int:
-	return 1 if _is_host else int(_puid_to_peer.get(EOSManager.local_puid if EOSManager else "", 2))
+	return _peer.get_unique_id() if _peer != null else 0
 
 
 func local_name() -> String:
@@ -72,204 +68,231 @@ func peer_name(peer: int) -> String:
 
 
 func is_member(peer: int) -> bool:
-	return _peer_to_puid.has(peer)
+	return _members.has(peer)
 
 
-## Crée un lobby EOS public/privé limité à 4 joueurs avec salon vocal RTC activé.
+## Crée un vrai lobby EOS (4 joueurs max + salon vocal RTC) et démarre EOSGMultiplayerPeer serveur.
 func create_lobby(max_members: int) -> void :
+	_create_lobby_async(max_members)
+
+
+func _create_lobby_async(max_members: int) -> void :
 	leave_lobby()
-	if not EOSManager or not EOSManager.ensure_eos_ready(_local_name):
-		lobby_created.emit.call_deferred(0)
+	if not EOSManager:
+		lobby_created.emit(0)
 		return
-	_eos = EOSManager._eos
-	_is_host = true
-	_next_peer_id = 2
+	var ok_login: bool = await EOSManager.ensure_eos_ready_async(_local_name)
+	if not ok_login:
+		lobby_created.emit(0)
+		return
+
 	var cap := clampi(max_members, 2, EOSManager.MAX_PLAYERS)
 	var room_code := EOSManager.generate_room_code()
 	EOSManager.current_room_code = room_code
 	var room_name := EOSManager.current_room_name
 	if room_name == "":
 		room_name = "Partie de %s" % _local_name
+		EOSManager.current_room_name = room_name
 
-	if _eos != null and _eos.has_method("lobby_interface_create_lobby"):
-		if _eos.has_signal("lobby_interface_create_lobby_callback") and not _eos.is_connected("lobby_interface_create_lobby_callback", _on_eos_lobby_created):
-			_eos.connect("lobby_interface_create_lobby_callback", _on_eos_lobby_created)
-		_eos.call("lobby_interface_create_lobby", {
-			"local_user_id": EOSManager.local_puid,
-			"max_lobby_members": cap,
-			"permission_level": 0, # EOS_LPL_PUBLICADVERTISED
-			"bucket_id": BUCKET_ID,
-			"enable_rtc_room": true,
-			"allow_invites": true,
-			"presence_enabled": false,
-		})
-	else:
-		lobby_created.emit.call_deferred(0)
-
-
-func _on_eos_lobby_created(data: Dictionary) -> void :
-	if int(data.get("result_code", -1)) != 0:
+	var new_lobby: HLobby = await HLobbies.create_lobby_async({
+		max_players = cap,
+		bucket_id = BUCKET_ID,
+		permission_level = EOS.Lobby.LobbyPermissionLevel.PublicAdvertised,
+		rtc_room_enabled = true,
+		allow_invites = true,
+		presence_enabled = false,
+		allow_host_migration = false,
+		attributes = {
+			ROOM_NAME = room_name,
+			ROOM_CODE = room_code,
+			HOST_NAME = _local_name,
+			GAME_VER = String(ProjectSettings.get_setting("application/config/version", "1.3.0")),
+		},
+	})
+	if new_lobby == null:
+		push_warning("[EOSTransport] create_lobby_async failed: %s" % str(HLobbies.last_result))
 		lobby_created.emit(0)
 		return
-	_lobby_id_str = String(data.get("lobby_id", ""))
-	_lobby_id_int = absi(_lobby_id_str.hash())
+
+	var p := EOSGMultiplayerPeer.new()
+	var err: int = p.create_server(SOCKET_NAME)
+	if err != OK:
+		push_warning("[EOSTransport] EOSGMultiplayerPeer.create_server failed: %d" % err)
+		await new_lobby.destroy_async()
+		lobby_created.emit(0)
+		return
+
+	_lobby = new_lobby
+	_peer = p
+	_is_host = true
+	_lobby_id_int = absi(_lobby.lobby_id.hash())
 	if _lobby_id_int == 0:
 		_lobby_id_int = 1
-	_host_puid = EOSManager.local_puid
-	_puid_to_peer[_host_puid] = 1
-	_peer_to_puid[1] = _host_puid
-	_peer_names[1] = _local_name
-	EOSManager.register_peer(1, _host_puid, _local_name)
-	_publish_lobby_attributes()
-	EOSManager.start_voice_session(_lobby_id_str)
+	_connect_peer_signals()
+	EOSManager.register_peer(1, EOSManager.local_puid, _local_name)
+	EOSManager.start_voice_session(_lobby.lobby_id, _lobby.rtc_room_name)
 	lobby_created.emit(_lobby_id_int)
 
 
-func _publish_lobby_attributes() -> void :
-	if _eos == null or _lobby_id_str == "":
-		return
-	if _eos.has_method("lobby_interface_update_lobby_modification"):
-		_eos.call("lobby_interface_update_lobby_modification", {
-			"lobby_id": _lobby_id_str,
-			"local_user_id": EOSManager.local_puid,
-			"attributes": {
-				"ROOM_NAME": EOSManager.current_room_name,
-				"ROOM_CODE": EOSManager.current_room_code,
-				"HOST_NAME": _local_name,
-				"GAME_VER": String(ProjectSettings.get_setting("application/config/version", "1.2.2")),
-			},
-		})
+## Recherche les lobbies publics non pleins (ou un code de salle exact, avec auto-join optionnel).
+func search_lobbies(room_code_filter: String = "", auto_join_first: bool = false) -> void :
+	_search_lobbies_async(room_code_filter, auto_join_first)
 
 
-## Recherche les lobbies publics non pleins ou par code de salle exact.
-func search_lobbies(room_code_filter: String = "") -> void :
-	if not EOSManager or not EOSManager.ensure_eos_ready(_local_name):
-		if EOSManager:
-			EOSManager.online_lobbies_updated.emit([])
+func _search_lobbies_async(room_code_filter: String, auto_join_first: bool) -> void :
+	if not EOSManager:
 		return
-	_eos = EOSManager._eos
-	if _eos == null or not _eos.has_method("lobby_interface_create_lobby_search"):
+	var ok_login: bool = await EOSManager.ensure_eos_ready_async(_local_name)
+	if not ok_login:
 		EOSManager.online_lobbies_updated.emit([])
 		return
-	if _eos.has_signal("lobby_search_find_callback") and not _eos.is_connected("lobby_search_find_callback", _on_eos_search_results):
-		_eos.connect("lobby_search_find_callback", _on_eos_search_results)
-	var params := {
-		"bucket_id": BUCKET_ID,
-		"max_results": 25,
-	}
-	if room_code_filter.strip_edges() != "":
-		params["ROOM_CODE"] = room_code_filter.strip_edges().to_upper()
-	_eos.call("lobby_interface_create_lobby_search", params)
 
-
-func _on_eos_search_results(data: Dictionary) -> void :
-	var out: Array = []
-	var raw_list: Variant = data.get("lobbies", [])
-	if raw_list is Array:
-		for item in raw_list:
-			if item is Dictionary:
-				var cur: int = int(item.get("current_members", 1))
-				var cap: int = int(item.get("max_members", EOSManager.MAX_PLAYERS))
-				if cur < cap:
-					out.append({
-						"lobby_id": String(item.get("lobby_id", "")),
-						"name": TextSanitizer.sanitize_fallback(String(item.get("ROOM_NAME", "Partie EOS")), "Partie EOS"),
-						"host": TextSanitizer.sanitize_fallback(String(item.get("HOST_NAME", "Host")), "Host"),
-						"code": String(item.get("ROOM_CODE", "")),
-						"players": cur,
-						"max_players": cap,
-					})
-	if EOSManager:
-		EOSManager.online_lobbies_updated.emit(out)
-
-
-## Rejoint un lobby EOS existant par son identifiant EOS.
-func join_eos_lobby(eos_lobby_id: String, host_puid: String = "") -> void :
-	leave_lobby()
-	if not EOSManager or not EOSManager.ensure_eos_ready(_local_name):
-		lobby_joined.emit.call_deferred(0, 0)
-		return
-	_eos = EOSManager._eos
-	_is_host = false
-	_lobby_id_str = eos_lobby_id
-	_host_puid = host_puid
-	if _eos != null and _eos.has_method("lobby_interface_join_lobby"):
-		if _eos.has_signal("lobby_interface_join_lobby_callback") and not _eos.is_connected("lobby_interface_join_lobby_callback", _on_eos_lobby_joined):
-			_eos.connect("lobby_interface_join_lobby_callback", _on_eos_lobby_joined)
-		_eos.call("lobby_interface_join_lobby", {
-			"local_user_id": EOSManager.local_puid,
-			"lobby_id": eos_lobby_id,
-			"presence_enabled": false,
-		})
+	var found: Array[HLobby] = []
+	var code := room_code_filter.strip_edges().to_upper()
+	if code != "":
+		found = await HLobbies.search_by_attribute_async({ROOM_CODE = code})
 	else:
-		lobby_joined.emit.call_deferred(0, 0)
+		found = await HLobbies.search_by_bucket_id_async(BUCKET_ID)
+
+	_cached_search_lobbies.clear()
+	var out: Array = []
+	for lb in found:
+		if lb == null or not lb.is_valid():
+			continue
+		var cur: int = lb.members.size()
+		var cap: int = lb.max_members if lb.max_members > 0 else EOSManager.MAX_PLAYERS
+		if cur >= cap:
+			continue
+		_cached_search_lobbies[lb.lobby_id] = lb
+		out.append({
+			"lobby_id": lb.lobby_id,
+			"name": TextSanitizer.sanitize_fallback(String(lb.get_attribute_value("ROOM_NAME", "Partie EOS")), "Partie EOS"),
+			"host": TextSanitizer.sanitize_fallback(String(lb.get_attribute_value("HOST_NAME", "Host")), "Host"),
+			"code": String(lb.get_attribute_value("ROOM_CODE", "")),
+			"players": maxi(1, cur),
+			"max_players": cap,
+		})
+
+	EOSManager.online_lobbies_updated.emit(out)
+	if auto_join_first and not out.is_empty():
+		join_eos_lobby(String(out[0]["lobby_id"]))
 
 
-func _on_eos_lobby_joined(data: Dictionary) -> void :
-	if int(data.get("result_code", -1)) != 0:
+## Rejoint un lobby EOS existant (par son lobby_id) et démarre EOSGMultiplayerPeer client.
+func join_eos_lobby(eos_lobby_id: String, _host_puid: String = "") -> void :
+	_join_eos_lobby_async(eos_lobby_id)
+
+
+func _join_eos_lobby_async(eos_lobby_id: String) -> void :
+	leave_lobby()
+	if not EOSManager:
 		lobby_joined.emit(0, 0)
 		return
-	_lobby_id_str = String(data.get("lobby_id", _lobby_id_str))
-	_host_puid = String(data.get("owner_id", _host_puid))
-	_lobby_id_int = absi(_lobby_id_str.hash())
+	var ok_login: bool = await EOSManager.ensure_eos_ready_async(_local_name)
+	if not ok_login:
+		lobby_joined.emit(0, 0)
+		return
+
+	var joined: HLobby = null
+	if _cached_search_lobbies.has(eos_lobby_id):
+		joined = await HLobbies.join_async(_cached_search_lobbies[eos_lobby_id])
+	else:
+		joined = await HLobbies.join_by_id_async(eos_lobby_id)
+
+	if joined == null:
+		push_warning("[EOSTransport] join lobby failed: %s" % str(HLobbies.last_result))
+		lobby_joined.emit(0, 0)
+		return
+
+	var p := EOSGMultiplayerPeer.new()
+	var err: int = p.create_client(SOCKET_NAME, joined.owner_product_user_id)
+	if err != OK:
+		push_warning("[EOSTransport] EOSGMultiplayerPeer.create_client failed: %d" % err)
+		await joined.leave_async()
+		lobby_joined.emit(0, 0)
+		return
+
+	_lobby = joined
+	_peer = p
+	_is_host = false
+	_lobby_id_int = absi(_lobby.lobby_id.hash())
 	if _lobby_id_int == 0:
 		_lobby_id_int = 1
-	_puid_to_peer[_host_puid] = 1
-	_peer_to_puid[1] = _host_puid
-	EOSManager.register_peer(1, _host_puid, "Host")
-	EOSManager.start_voice_session(_lobby_id_str)
+	EOSManager.current_room_name = String(_lobby.get_attribute_value("ROOM_NAME", "Partie EOS"))
+	EOSManager.current_room_code = String(_lobby.get_attribute_value("ROOM_CODE", ""))
+	_members[1] = true
+	_connect_peer_signals()
+	EOSManager.register_peer(1, _lobby.owner_product_user_id, String(_lobby.get_attribute_value("HOST_NAME", "Host")))
+	EOSManager.start_voice_session(_lobby.lobby_id, _lobby.rtc_room_name)
 	lobby_joined.emit(_lobby_id_int, 1)
 
 
-## Expulse un membre du lobby EOS (coupe aussi immédiatement son salon vocal RTC !).
-func kick_peer(peer: int) -> void :
-	if not _is_host or not _peer_to_puid.has(peer):
+func _connect_peer_signals() -> void :
+	if _peer == null:
 		return
-	var target_puid: String = String(_peer_to_puid[peer])
-	if _eos != null and _lobby_id_str != "" and _eos.has_method("lobby_interface_kick_member"):
-		_eos.call("lobby_interface_kick_member", {
-			"lobby_id": _lobby_id_str,
-			"local_user_id": EOSManager.local_puid,
-			"target_user_id": target_puid,
-		})
-	if _eos != null and _eos.has_method("p2p_interface_close_connection"):
-		_eos.call("p2p_interface_close_connection", {
-			"local_user_id": EOSManager.local_puid,
-			"remote_user_id": target_puid,
-			"socket_name": SOCKET_NAME,
-		})
-	_remove_peer(peer)
+	if not _peer.peer_connected.is_connected(_on_peer_connected):
+		_peer.peer_connected.connect(_on_peer_connected)
+	if not _peer.peer_disconnected.is_connected(_on_peer_disconnected):
+		_peer.peer_disconnected.connect(_on_peer_disconnected)
 
 
-func _remove_peer(peer: int) -> void :
-	if _peer_to_puid.has(peer):
-		var puid: String = String(_peer_to_puid[peer])
-		_puid_to_peer.erase(puid)
-		_peer_to_puid.erase(peer)
-		_peer_names.erase(peer)
-		if EOSManager:
-			EOSManager.unregister_peer(peer)
-		member_left.emit(peer)
+func _on_peer_connected(id: int) -> void :
+	if _is_host and _peer != null:
+		var uid: String = _peer.get_peer_user_id(id)
+		if uid != "" and EOSManager and EOSManager.is_player_blocked(uid):
+			kick_peer(id)
+			return
+		if uid != "" and EOSManager:
+			EOSManager.register_peer(id, uid, "Player %d" % id)
+	_members[id] = true
+
+
+func _on_peer_disconnected(id: int) -> void :
+	_members.erase(id)
+	_peer_names.erase(id)
+	if EOSManager:
+		EOSManager.unregister_peer(id)
+	member_left.emit(id)
+
+
+## Expulse un membre du lobby EOS (coupe aussi immédiatement son vocal RTC) + ferme sa connexion P2P.
+func kick_peer(peer: int) -> void :
+	if not _is_host:
+		return
+	var target_puid := ""
+	if _peer != null:
+		target_puid = _peer.get_peer_user_id(peer)
+	if target_puid == "" and EOSManager:
+		target_puid = EOSManager.get_peer_uid(peer)
+	if _lobby != null and target_puid != "" and EOSManager and EOSManager.local_puid != "":
+		var k_opts := EOS.Lobby.KickMemberOptions.new()
+		k_opts.lobby_id = _lobby.lobby_id
+		k_opts.local_user_id = EOSManager.local_puid
+		k_opts.target_user_id = target_puid
+		EOS.Lobby.LobbyInterface.kick_member(k_opts)
+	if _peer != null:
+		_peer.disconnect_peer(peer, true)
+	_members.erase(peer)
+	_peer_names.erase(peer)
+	if EOSManager:
+		EOSManager.unregister_peer(peer)
+	member_left.emit(peer)
 
 
 func leave_lobby() -> void :
-	if _eos != null and _lobby_id_str != "":
-		if _is_host and _eos.has_method("lobby_interface_destroy_lobby"):
-			_eos.call("lobby_interface_destroy_lobby", {
-				"lobby_id": _lobby_id_str,
-				"local_user_id": EOSManager.local_puid,
-			})
-		elif _eos.has_method("lobby_interface_leave_lobby"):
-			_eos.call("lobby_interface_leave_lobby", {
-				"lobby_id": _lobby_id_str,
-				"local_user_id": EOSManager.local_puid,
-			})
-	_lobby_id_str = ""
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	if _lobby != null:
+		var lb := _lobby
+		_lobby = null
+		if _is_host:
+			lb.destroy_async()
+		else:
+			lb.leave_async()
 	_lobby_id_int = 0
-	_host_puid = ""
 	_is_host = false
-	_puid_to_peer.clear()
-	_peer_to_puid.clear()
+	_members.clear()
 	_peer_names.clear()
 	_incoming = [[], [], []]
 	if EOSManager:
@@ -277,19 +300,13 @@ func leave_lobby() -> void :
 
 
 func send(peer: int, channel: int, data: PackedByteArray, reliable: bool) -> void :
-	if _eos == null or not _peer_to_puid.has(peer):
+	if _peer == null or data.is_empty():
 		return
-	var target_puid: String = String(_peer_to_puid[peer])
-	if _eos.has_method("p2p_interface_send_packet"):
-		_eos.call("p2p_interface_send_packet", {
-			"local_user_id": EOSManager.local_puid,
-			"remote_user_id": target_puid,
-			"socket_name": SOCKET_NAME,
-			"channel": clampi(channel, 0, CHANNEL_COUNT - 1),
-			"data": data,
-			"allow_delayed_delivery": true,
-			"reliability": 2 if reliable else 0, # 2=ReliableOrdered, 0=UnreliableUnordered
-		})
+	var ch := clampi(channel, 0, CHANNEL_COUNT - 1)
+	_peer.set_target_peer(peer)
+	_peer.set_transfer_channel(ch)
+	_peer.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE)
+	_peer.put_packet(data)
 
 
 func receive(channel: int, max_count: int) -> Array:
@@ -304,49 +321,15 @@ func receive(channel: int, max_count: int) -> Array:
 
 
 func tick() -> void :
-	if _eos == null or _lobby_id_str == "":
+	if _peer == null:
 		return
-	if not _eos.has_method("p2p_interface_receive_packet"):
-		return
-	for ch in range(CHANNEL_COUNT):
-		var safety := 0
-		while safety < 64:
-			safety += 1
-			var pkt: Variant = _eos.call("p2p_interface_receive_packet", {
-				"local_user_id": EOSManager.local_puid,
-				"requested_channel": ch,
-			})
-			if not (pkt is Dictionary) or int(pkt.get("result_code", -1)) != 0:
-				break
-			var sender_puid: String = String(pkt.get("peer_id", ""))
-			var bytes: PackedByteArray = pkt.get("data", PackedByteArray())
-			if sender_puid == "" or bytes.is_empty():
-				break
-			var pid: int = _get_or_assign_peer_id(sender_puid)
-			if pid > 0:
-				_incoming[ch].append({"peer": pid, "data": bytes})
-
-
-func _get_or_assign_peer_id(puid: String) -> int:
-	if _puid_to_peer.has(puid):
-		return int(_puid_to_peer[puid])
-	if not _is_host:
-		return 0
-	# Vérification immédiate liste bloquée avant même d'assigner un slot !
-	if EOSManager and EOSManager.is_player_blocked(puid):
-		if _eos != null and _eos.has_method("lobby_interface_kick_member"):
-			_eos.call("lobby_interface_kick_member", {
-				"lobby_id": _lobby_id_str,
-				"local_user_id": EOSManager.local_puid,
-				"target_user_id": puid,
-			})
-		return 0
-	if _peer_to_puid.size() >= EOSManager.MAX_PLAYERS:
-		return 0
-	var pid := _next_peer_id
-	_next_peer_id += 1
-	_puid_to_peer[puid] = pid
-	_peer_to_puid[pid] = puid
-	if EOSManager:
-		EOSManager.register_peer(pid, puid, "Player %d" % pid)
-	return pid
+	_peer.poll()
+	var safety := 0
+	while _peer.get_available_packet_count() > 0 and safety < 128:
+		safety += 1
+		var sender := _peer.get_packet_peer()
+		var ch := clampi(_peer.get_packet_channel(), 0, CHANNEL_COUNT - 1)
+		var bytes := _peer.get_packet()
+		if sender > 0 and not bytes.is_empty():
+			_members[sender] = true
+			_incoming[ch].append({"peer": sender, "data": bytes})

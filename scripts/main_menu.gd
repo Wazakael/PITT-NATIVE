@@ -1,0 +1,1275 @@
+extends CanvasLayer
+
+@export var hover_sound: AudioStream
+@export var click_sound: AudioStream
+@export var main_music: AudioStream
+
+var ui_audio_player: = AudioStreamPlayer.new()
+var music_stream_player_3d: = AudioStreamPlayer.new()
+var ignore_input: bool = false
+
+
+var _pending_new_game: bool = false
+var _pending_preset: String = "standard"
+var _pending_overrides: Dictionary = {}
+const FEEDBACK_FORM_URL = "https://forms.gle/tPnGskHMFMFwpU718"
+
+const SaveSlotRow = preload("res://scenes/save_slot_row.tscn")
+const RenameDialog = preload("res://scripts/rename_dialog.gd")
+
+@onready var slot_container: Node = get_node_or_null("Background/MenuLoad/ScrollContainer/SlotContainer")
+@onready var rename_button: Button = get_node_or_null("Background/MenuLoad/Rename")
+
+
+@onready var mode_menu: Control = get_node_or_null("Background/MenuMode")
+@onready var monthly_menu: Control = get_node_or_null("Background/MenuMonthly")
+@onready var monthly_button: Button = get_node_or_null("Background/MenuButtons/Monthly")
+@onready var continue_button: Button = get_node_or_null("Background/MenuButtons/Continue")
+@onready var sandbox_button: Button = get_node_or_null("Background/MenuButtons/Sandbox")
+@onready var play_button: Button = get_node_or_null("Background/MenuButtons/Play")
+
+@onready var coop_menu: Control = get_node_or_null("Background/MenuCoop")
+@onready var coop_button: Button = get_node_or_null("Background/MenuButtons/Coop")
+@onready var slot_card = get_node_or_null("Background/SlotCard")
+@onready var prompt_bar = get_node_or_null("Background/PromptBar")
+var _continue_slot: int = 0
+var _mode_from_main: = false
+var _sandbox_from_coop: = false
+var _monthly_resume: Dictionary = {}
+var _new_game_target: int = -1
+var _dead_slots: Dictionary = {}
+var _was_guest: = false
+
+var _slot_rows: Array[Button] = []
+var _slot_group: = ButtonGroup.new()
+var _selected_slot: int = 0
+const SLOT_COLOR_NORMAL: = Color(0.62, 0.62, 0.62)
+const SLOT_COLOR_EMPTY: = Color(0.34, 0.34, 0.34)
+const SLOT_COLOR_SELECTED: = Color(1.0, 0.82, 0.2)
+const MONEY_SUFFIXES: = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"]
+
+
+func _ready():
+	add_child(ui_audio_player)
+	ui_audio_player.bus = "UI"
+	ui_audio_player.volume_db = -8
+	add_child(music_stream_player_3d)
+	music_stream_player_3d.bus = "Music"
+	music_stream_player_3d.stream = main_music
+
+	if main_music:
+		music_stream_player_3d.stream = main_music
+		music_stream_player_3d.finished.connect( func(): music_stream_player_3d.play())
+		music_stream_player_3d.play()
+
+	music_stream_player_3d.play()
+	add_to_group("MainMenu")
+	_selected_slot = SaveManager.get_last_used_slot()
+	SaveManager.set_active_slot(_selected_slot)
+	GameState.sandbox_mode = false
+	RunRules.reset()
+
+	if mode_menu:
+		mode_menu.start_requested.connect(_on_mode_start)
+		mode_menu.back_requested.connect(_on_mode_back)
+
+	if monthly_menu:
+		monthly_menu.start_requested.connect(_on_monthly_start)
+		monthly_menu.continue_requested.connect(_on_monthly_continue)
+		monthly_menu.back_requested.connect(_on_monthly_back)
+
+	if coop_menu:
+		coop_menu.play_requested.connect(_on_coop_play)
+		coop_menu.back_requested.connect(_on_coop_back)
+
+		if coop_menu.has_signal("sandbox_requested"):
+			coop_menu.sandbox_requested.connect(_on_coop_sandbox)
+
+	Net.run_start_received.connect(_on_coop_run_start)
+
+	if monthly_button:
+		monthly_button.disabled = not RunRules.is_preset_available(RunRules.PRESET_MONTHLY)
+
+	MenuManager.current_menu = get_tree().get_first_node_in_group("MainMenu")
+	MenuManager.apply_ui_mouse_mode()
+	MusicManager.no_filter = true
+
+
+	InputManager.input_device_changed.connect(_on_input_device_changed)
+	if InputManager.using_gamepad:
+		_focus_current_panel.call_deferred()
+
+	_update_version_label()
+	PostProcessManager.load_graphics_settings()
+	MenuManager.register_scaled_menu($Background)
+
+
+	if slot_container and slot_container.get_parent() is ScrollContainer:
+		slot_container.get_parent().follow_focus = true
+
+	_populate_slots()
+
+	_continue_slot = SaveManager.get_last_used_slot()
+
+	# Non-blocking GitHub Releases update checker (v1.1.0)
+	var updater_script := load("res://scripts/update_checker.gd") as GDScript
+	if updater_script:
+		add_child(updater_script.new())
+
+
+func _on_input_device_changed(is_gamepad: bool):
+	if is_gamepad:
+		_focus_current_panel()
+	else:
+		var vp = get_viewport()
+
+		if vp:
+			vp.gui_release_focus()
+
+	if slot_card:
+		slot_card.show_slot(_selected_slot)
+
+
+func _focus_current_panel():
+	"Focus the first enabled button in whichever panel is currently visible."
+	if mode_menu and mode_menu.visible:
+		mode_menu.grab_default_focus()
+	elif monthly_menu and monthly_menu.visible:
+		monthly_menu.grab_default_focus()
+	elif coop_menu and coop_menu.visible:
+		coop_menu.grab_default_focus()
+	elif $Background / MenuButtons.visible:
+		_grab_first_button($Background / MenuButtons)
+	elif $Background / MenuLoad.visible:
+		_refresh_action_buttons()
+		_grab_first_action_button()
+	elif $Background / MenuSandbox.visible:
+		_grab_first_button($Background / MenuSandbox)
+
+
+func _grab_first_button(container: Node):
+	for child in container.get_children():
+		if child is ScrollContainer:
+			continue
+
+		if child is BaseButton and child.visible and not child.disabled:
+			child.grab_focus()
+			return
+
+
+		if child is Control and child.visible:
+			_grab_first_button(child)
+			var vp = get_viewport()
+
+			if vp and vp.gui_get_focus_owner() != null:
+				return
+
+
+func _process(_delta: float) -> void :
+	_refresh_action_buttons()
+	_refresh_coop()
+	_update_menu_context()
+
+	if $Background / MenuSandbox.visible:
+		$Background / MenuSandbox / Continue.disabled = not SaveManager.slot_has_data(SaveManager.SANDBOX_SAVE_PATH)
+
+		$Background / MenuSandbox / NewCopy.disabled = not SaveManager.slot_occupied(_selected_slot)
+
+
+func _refresh_action_buttons() -> void :
+	var has_data: bool = SaveManager.slot_occupied(_selected_slot)
+	$Background / MenuLoad / Load.disabled = not has_data or _dead_slots.get(_selected_slot, false)
+	$Background / MenuLoad / Delete.disabled = not has_data
+
+	if rename_button:
+		rename_button.disabled = not has_data
+
+	if sandbox_button:
+		sandbox_button.disabled = not SaveManager.is_game_completed() or Net.is_guest()
+
+	if continue_button:
+		continue_button.visible = SaveManager.slot_occupied(_continue_slot)\
+		and not _dead_slots.get(_continue_slot, false)\
+		and not Net.is_guest()
+
+
+func _unhandled_input(event: InputEvent) -> void :
+
+	if $Background / MenuLoad.visible and not ignore_input\
+	and event is InputEventJoypadButton and event.pressed\
+	and SaveManager.slot_occupied(_selected_slot):
+
+		if event.button_index == JOY_BUTTON_X:
+			_on_delete_save_pressed()
+			get_viewport().set_input_as_handled()
+			return
+
+		if event.button_index == JOY_BUTTON_Y:
+			_on_rename_pressed()
+			get_viewport().set_input_as_handled()
+			return
+
+	if event.is_action_pressed("ui_cancel"):
+		if mode_menu and mode_menu.visible:
+
+			mode_menu.go_back()
+		elif monthly_menu and monthly_menu.visible:
+			monthly_menu.go_back()
+		elif coop_menu and coop_menu.visible:
+			coop_menu.go_back()
+		elif $Background / MenuSandbox.visible:
+
+			_on_return_sandbox()
+		elif $Background / MenuLoad.visible:
+
+			_on_return_save_load()
+		elif $Background / MenuButtons.visible:
+
+			_on_quit_pressed()
+
+		get_viewport().set_input_as_handled()
+
+
+func _on_play_pressed():
+	if ignore_input or Net.is_guest():
+		return
+
+
+	if mode_menu and not _any_slot_occupied():
+		$Background / MenuButtons.visible = false
+		_mode_from_main = true
+		_on_new_game()
+		return
+
+	_play_ui_sound(click_sound)
+	_refresh_action_buttons()
+	_populate_slots()
+	$Background / MenuLoad.visible = true
+	$Background / MenuButtons.visible = false
+	_temporarily_ignore_input()
+
+
+	if InputManager.using_gamepad:
+		_grab_first_action_button.call_deferred()
+
+
+func _on_options_pressed():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	MenuManager.open_options_menu()
+
+
+func _on_credits_pressed():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	MenuManager.open_credits_menu()
+
+
+func _on_quit_pressed():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	var dialog: = ConfirmDialog.new()
+	dialog.setup(
+		"MENU_CONFIRM_QUIT_TITLE", 
+		"MENU_QUIT_FAREWELL", 
+		func(): get_tree().quit(), 
+		"MENU_QUIT", 
+		"MENU_CANCEL", 
+		click_sound, 
+		hover_sound, 
+		get_node_or_null("Background/MenuButtons/Quit")
+
+	)
+	add_child(dialog)
+
+
+func _on_feedback_pressed():
+	_play_ui_sound(click_sound)
+
+
+
+
+
+
+
+
+
+
+
+	OS.shell_open(FEEDBACK_FORM_URL)
+	print("Opening feedback form: ", FEEDBACK_FORM_URL)
+
+
+func _play_ui_sound(stream: AudioStream, pitch_variation: float = 0.05):
+	MenuManager.play_ui_sound(stream, pitch_variation)
+
+
+func _on_mouse_entered() -> void :
+	_play_ui_sound(hover_sound)
+
+
+func _on_load_pressed():
+	if ignore_input:
+		return
+
+
+	if _dead_slots.get(_selected_slot, false):
+		return
+
+	_play_ui_sound(click_sound)
+	SaveManager.set_active_slot(_selected_slot)
+	if SaveManager.save_exists():
+
+
+		GameProgression.reset_run_state()
+		RunRules.apply_save_data(SaveManager.peek_run_rules())
+
+
+		if RunRules.is_monthly() and not SaveManager.consume_monthly_resume(RunRules.run_id, RunRules.resume_token):
+			SaveManager.mark_run_dead(RunRules.run_id)
+			RunRules.reset()
+			_populate_slots()
+			return
+
+		var saved_phase = SaveManager.peek_saved_phase()
+
+		if saved_phase > GameProgression.Phase.PHASE_0:
+			GameProgression.current_phase = saved_phase
+
+		SaveManager.should_load_on_ready = true
+		_pending_new_game = false
+		_launch_game("res://scenes/world.tscn")
+		print("Loading game...")
+	else:
+		print("No save file found!")
+
+
+func _on_delete_save_pressed():
+	_play_ui_sound(click_sound)
+	var target: = _selected_slot
+	var dialog: = ConfirmDialog.new()
+	dialog.setup(
+		"MENU_CONFIRM_DELETE_TITLE", 
+		"MENU_CONFIRM_DELETE_BODY", 
+		func():
+			SaveManager.delete_slot(target)
+			_populate_slots(), 
+
+		"MENU_DELETE", 
+		"MENU_CANCEL", 
+		click_sound, 
+		hover_sound, 
+		$Background / MenuLoad / Delete
+
+	)
+	add_child(dialog)
+
+
+func _on_new_game():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	var target: = _selected_slot
+
+	if SaveManager.slot_occupied(target):
+		target = SaveManager.first_free_slot()
+
+	if target < 0:
+		_show_slots_full_notice()
+		return
+
+	_new_game_target = target
+
+	if mode_menu == null:
+		_begin_new_game()
+		return
+
+
+
+	$Background / MenuLoad.visible = false
+	mode_menu.open()
+	_temporarily_ignore_input()
+
+
+
+func _begin_new_game() -> void :
+	var target: = _new_game_target
+	_new_game_target = -1
+
+	if target < 0:
+		return
+
+	_selected_slot = target
+	SaveManager.set_active_slot(target)
+	SaveManager.quarantine_if_corrupt()
+	SaveManager.pending_camera_data = {}
+	RunRules.begin_new_run(_pending_preset, _pending_overrides)
+	_pending_new_game = true
+	_launch_game("res://scenes/world.tscn")
+
+
+
+func start_new_game_with(preset_id: String, overrides: Dictionary = {}) -> void :
+	_pending_preset = preset_id
+	_pending_overrides = overrides
+	var target: = _selected_slot
+
+	if SaveManager.slot_occupied(target):
+		target = SaveManager.first_free_slot()
+
+	if target < 0:
+		_show_slots_full_notice()
+		return
+
+	_new_game_target = target
+	_begin_new_game()
+
+
+func _on_mode_start(preset_id: String, overrides: Dictionary) -> void :
+	if ignore_input:
+		return
+
+	_pending_preset = preset_id
+	_pending_overrides = overrides
+	mode_menu.close()
+	_begin_new_game()
+
+
+func _on_mode_back() -> void :
+	_new_game_target = -1
+	mode_menu.close()
+	_temporarily_ignore_input()
+
+	if _mode_from_main:
+		_mode_from_main = false
+		$Background / MenuButtons.visible = true
+
+		if InputManager.using_gamepad:
+			_grab_first_button.call_deferred($Background / MenuButtons)
+	else:
+		$Background / MenuLoad.visible = true
+
+		if InputManager.using_gamepad:
+			_grab_first_action_button.call_deferred()
+
+
+
+func _on_monthly_pressed() -> void :
+	if ignore_input or monthly_menu == null or Net.is_active():
+		return
+
+	_play_ui_sound(click_sound)
+	_monthly_resume = _read_monthly_resume()
+	$Background / MenuButtons.visible = false
+	monthly_menu.open(_monthly_resume)
+	_temporarily_ignore_input()
+
+
+
+func _read_monthly_resume() -> Dictionary:
+	var info: = {"resumable": false, "month": "", "run_id": ""}
+	SaveManager.set_active_save_path(SaveManager.MONTHLY_SAVE_PATH)
+
+	if SaveManager.save_exists():
+		var rr: = SaveManager.peek_run_rules()
+		var run_id: = String(rr.get("run_id", ""))
+		info["run_id"] = run_id
+		info["month"] = String(rr.get("rules", {}).get("monthly_id", ""))
+		info["resumable"] = SaveManager.can_resume_monthly(run_id, int(rr.get("resume_token", 0)))
+
+	SaveManager.set_active_slot(_selected_slot)
+	return info
+
+
+func _on_monthly_start() -> void :
+	if ignore_input:
+		return
+
+	if not _monthly_resume.get("resumable", false):
+		_start_monthly_fresh()
+		return
+
+	var dialog: = ConfirmDialog.new()
+	dialog.setup(
+		"MONTHLY_ABANDON_TITLE", 
+		"MONTHLY_ABANDON_BODY", 
+		_start_monthly_fresh, 
+		"MONTHLY_ABANDON_CONFIRM", 
+		"MENU_CANCEL", 
+		click_sound, 
+		hover_sound, 
+		null
+
+	)
+	add_child(dialog)
+
+
+func _start_monthly_fresh() -> void :
+	if String(_monthly_resume.get("run_id", "")) != "":
+		SaveManager.mark_run_dead(_monthly_resume["run_id"])
+
+	SaveManager.clear_monthly_slot()
+	SaveManager.set_active_save_path(SaveManager.MONTHLY_SAVE_PATH)
+	SaveManager.pending_camera_data = {}
+	GameProgression.reset_run_state()
+	monthly_menu.close()
+	RunRules.begin_new_run(RunRules.PRESET_MONTHLY)
+	_pending_new_game = true
+	_launch_game("res://scenes/world.tscn")
+
+
+func _on_monthly_continue() -> void :
+	if ignore_input:
+		return
+
+	SaveManager.set_active_save_path(SaveManager.MONTHLY_SAVE_PATH)
+	GameProgression.reset_run_state()
+	RunRules.apply_save_data(SaveManager.peek_run_rules())
+
+
+	if not SaveManager.consume_monthly_resume(RunRules.run_id, RunRules.resume_token):
+		SaveManager.mark_run_dead(RunRules.run_id)
+		RunRules.reset()
+		_monthly_resume = _read_monthly_resume()
+		monthly_menu.open(_monthly_resume)
+		return
+
+	var saved_phase = SaveManager.peek_saved_phase()
+
+	if saved_phase > GameProgression.Phase.PHASE_0:
+		GameProgression.current_phase = saved_phase
+
+	monthly_menu.close()
+	SaveManager.should_load_on_ready = true
+	_pending_new_game = false
+	_launch_game("res://scenes/world.tscn")
+
+
+func _on_monthly_back() -> void :
+	monthly_menu.close()
+	$Background / MenuButtons.visible = true
+	_temporarily_ignore_input()
+
+	if InputManager.using_gamepad and monthly_button:
+		monthly_button.grab_focus.call_deferred()
+
+
+func _on_return_save_load():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	$Background / MenuLoad.visible = false
+	$Background / MenuButtons.visible = true
+	_temporarily_ignore_input()
+
+
+	if InputManager.using_gamepad:
+		_grab_first_button.call_deferred($Background / MenuButtons)
+
+
+
+
+
+
+func _populate_slots() -> void :
+	if slot_container == null:
+		return
+
+	for child in slot_container.get_children():
+		child.queue_free()
+
+	_slot_rows.clear()
+
+	for info in SaveManager.get_all_slot_infos():
+		var row: Button = SaveSlotRow.instantiate()
+		slot_container.add_child(row)
+		row.toggle_mode = true
+		row.button_group = _slot_group
+		row.focus_mode = Control.FOCUS_ALL
+		_slot_rows.append(row)
+		_fill_row(row, info)
+		row.pressed.connect(_on_slot_row_pressed.bind(int(info["slot"])))
+		row.mouse_entered.connect(_on_mouse_entered)
+		row.focus_entered.connect(_on_slot_focus_changed)
+		row.focus_exited.connect(_on_slot_focus_changed)
+
+	_refresh_slot_ui()
+
+
+
+func _on_slot_focus_changed() -> void :
+	_refresh_slot_ui.call_deferred()
+
+
+func _refresh_slot_ui() -> void :
+	if _selected_slot >= 0 and _selected_slot < _slot_rows.size():
+		var selected_row: = _slot_rows[_selected_slot]
+
+		if is_instance_valid(selected_row):
+			selected_row.button_pressed = true
+
+	var focus_owner: Control = null
+	var vp: = get_viewport()
+
+	if vp:
+		focus_owner = vp.gui_get_focus_owner()
+
+	for i in _slot_rows.size():
+		var row: = _slot_rows[i]
+
+		if not is_instance_valid(row):
+			continue
+
+		var occupied: bool = bool(row.get_meta("occupied", false))
+
+		var color: Color = SLOT_COLOR_SELECTED if i == _selected_slot\
+		else (SLOT_COLOR_NORMAL if occupied else SLOT_COLOR_EMPTY)
+
+		_tint_row(row, color)
+
+
+		_set_row_label(row, "Number", ("> %02d" if row == focus_owner else "  %02d") % (i + 1))
+
+	_wire_slot_focus_neighbors()
+
+	if slot_card:
+		slot_card.show_slot(_selected_slot)
+
+
+func _tint_row(row: Node, color: Color) -> void :
+	_tint_row_label(row, "Number", color)
+	_tint_row_label(row, "Name", color)
+	_tint_row_label(row, "Info", color * 0.75)
+
+
+func _tint_row_label(row: Node, label_name: String, color: Color) -> void :
+	var node: = row.find_child(label_name, true, false)
+
+	if node is Label:
+		node.add_theme_color_override("font_color", color)
+
+
+func _wire_slot_focus_neighbors() -> void :
+	if _slot_rows.is_empty():
+		return
+
+	var actions: = _enabled_action_buttons()
+	var last_row: = _slot_rows.size() - 1
+
+
+	var entry_row: Button = _slot_rows[clampi(_selected_slot, 0, last_row)]
+
+	for i in _slot_rows.size():
+		var row: = _slot_rows[i]
+
+		var above: Control = _slot_rows[i - 1] if i > 0 else row
+		var below: Control = row
+
+		if i < last_row:
+			below = _slot_rows[i + 1]
+		elif not actions.is_empty():
+			below = actions[0]
+
+		row.focus_neighbor_top = row.get_path_to(above)
+		row.focus_neighbor_bottom = row.get_path_to(below)
+		row.focus_previous = row.get_path_to(above)
+		row.focus_next = row.get_path_to(below)
+
+		row.focus_neighbor_left = row.get_path_to(row)
+		row.focus_neighbor_right = row.get_path_to(row)
+
+	for i in actions.size():
+		var btn: = actions[i]
+
+		var prev: Control = actions[i - 1] if i > 0 else entry_row
+		var next: Control = actions[i + 1] if i < actions.size() - 1 else btn
+		btn.focus_neighbor_top = btn.get_path_to(prev)
+		btn.focus_neighbor_bottom = btn.get_path_to(next)
+		btn.focus_previous = btn.get_path_to(prev)
+		btn.focus_next = btn.get_path_to(next)
+
+
+func _enabled_action_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	_collect_action_buttons($Background / MenuLoad, out)
+	out.sort_custom( func(a: Button, b: Button): return a.global_position.y < b.global_position.y)
+	return out
+
+
+func _collect_action_buttons(node: Node, out: Array[Button]) -> void :
+	for child in node.get_children():
+		if child is ScrollContainer:
+			continue
+
+		if child is Button:
+			if child.visible and not child.disabled:
+				out.append(child)
+
+		elif child is Control and child.visible:
+			_collect_action_buttons(child, out)
+
+
+func _grab_first_action_button() -> void :
+	for b in _enabled_action_buttons():
+		b.grab_focus()
+		return
+
+
+func _fill_row(row: Button, info: Dictionary) -> void :
+	var slot: int = int(info["slot"])
+	row.set_meta("occupied", bool(info["occupied"]))
+	_dead_slots[slot] = bool(info.get("dead", false))
+	_set_row_label(row, "Number", "  %02d" % (slot + 1))
+
+	if not info["occupied"]:
+		_set_row_label(row, "Name", tr("MENU_SLOT_EMPTY"))
+		_set_row_label(row, "Info", "")
+		return
+
+	var display_name: String = str(info.get("name", ""))
+
+	if display_name == "":
+		display_name = tr("MENU_SLOT_DEFAULT_NAME") % (slot + 1)
+
+	_set_row_label(row, "Name", display_name)
+	_set_row_label(row, "Info", _slot_summary(info))
+
+
+
+
+func _set_row_label(row: Node, label_name: String, text: String) -> void :
+	var node: = row.find_child(label_name, true, false)
+
+	if node is Label:
+		node.text = text
+
+
+func _slot_summary(info: Dictionary) -> String:
+	var parts: = PackedStringArray()
+
+	if info.get("finished", false):
+		parts.append(tr("MENU_SLOT_FINISHED"))
+	elif info.get("dead", false):
+		parts.append(tr("MENU_SLOT_DEAD"))
+
+	var mode: = String(info.get("mode", RunRules.PRESET_STANDARD))
+
+	if mode != RunRules.PRESET_STANDARD:
+		parts.append(tr(RunRules.get_mode_label_key(mode)))
+
+	parts.append(tr("MENU_SLOT_PHASE") % int(info.get("phase", 0)))
+	parts.append("%s$" % _compact_money(str(info.get("money", "0"))))
+	parts.append(_format_play_time(float(info.get("play_time", 0.0))))
+	var ts: = int(info.get("timestamp", 0))
+
+	if ts > 0:
+		var d: = Time.get_datetime_dict_from_unix_time(ts)
+		parts.append("%04d-%02d-%02d" % [d.year, d.month, d.day])
+
+	return " | ".join(parts)
+
+
+func _format_play_time(seconds: float) -> String:
+	var total: = int(seconds)
+	return "%dh%02d" % [total / 3600, (total % 3600) / 60]
+
+
+func _on_slot_row_pressed(slot: int) -> void :
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	_selected_slot = slot
+	SaveManager.set_active_slot(slot)
+	_refresh_slot_ui()
+	_apply_slot_selection()
+
+
+func _apply_slot_selection() -> void :
+	if _selected_slot >= 0 and _selected_slot < _slot_rows.size():
+		var row: = _slot_rows[_selected_slot]
+
+		if is_instance_valid(row):
+			row.button_pressed = true
+
+
+func _on_rename_pressed() -> void :
+	if ignore_input or not SaveManager.slot_occupied(_selected_slot):
+		return
+
+	_play_ui_sound(click_sound)
+	var target: = _selected_slot
+	var info: = SaveManager.get_slot_info(target)
+	var current: String = str(info.get("name", ""))
+
+	if current == "":
+		current = tr("MENU_SLOT_DEFAULT_NAME") % (target + 1)
+
+	var dialog = RenameDialog.new()
+	dialog.setup(
+		current, 
+		func(new_name: String):
+			SaveManager.set_slot_name(target, new_name)
+			_populate_slots(), 
+
+		click_sound, 
+		hover_sound, 
+		rename_button
+
+	)
+	add_child(dialog)
+
+
+func _show_slots_full_notice() -> void :
+	var dialog: = ConfirmDialog.new()
+	dialog.setup(
+		"MENU_SLOTS_FULL_TITLE", 
+		"MENU_SLOTS_FULL_BODY", 
+		Callable(), 
+		"MENU_BACK", 
+		"MENU_CANCEL", 
+		click_sound, 
+		hover_sound, 
+		$Background / MenuLoad / Delete
+
+	)
+	add_child(dialog)
+
+
+
+
+
+
+func _on_sandbox_pressed():
+	if ignore_input or Net.is_guest():
+		return
+
+	_play_ui_sound(click_sound)
+	$Background / MenuButtons.visible = false
+	$Background / MenuSandbox.visible = true
+	_temporarily_ignore_input()
+
+	if InputManager.using_gamepad:
+		_grab_first_button.call_deferred($Background / MenuSandbox)
+
+
+func _on_return_sandbox():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	$Background / MenuSandbox.visible = false
+
+	if _sandbox_from_coop and coop_menu:
+		_sandbox_from_coop = false
+		coop_menu.open()
+		_temporarily_ignore_input()
+		return
+
+	$Background / MenuButtons.visible = true
+	_temporarily_ignore_input()
+
+	if InputManager.using_gamepad and sandbox_button:
+		sandbox_button.grab_focus.call_deferred()
+
+
+func _on_sandbox_continue():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+
+	if not SaveManager.slot_has_data(SaveManager.SANDBOX_SAVE_PATH):
+		return
+
+	_start_sandbox_load()
+
+
+func _on_sandbox_new_copy():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+
+	if not SaveManager.slot_has_data(SaveManager.SAVE_FILE_PATH):
+		return
+
+	_confirm_sandbox_overwrite($Background / MenuSandbox / NewCopy, func():
+		if SaveManager.copy_normal_save_to_sandbox():
+			_start_sandbox_load())
+
+
+func _on_sandbox_new_fresh():
+	if ignore_input:
+		return
+
+	_play_ui_sound(click_sound)
+	_confirm_sandbox_overwrite($Background / MenuSandbox / NewFresh, func(): _start_sandbox_fresh())
+
+
+
+func _confirm_sandbox_overwrite(focus_node: Control, on_confirm: Callable) -> void :
+	if not SaveManager.slot_has_data(SaveManager.SANDBOX_SAVE_PATH):
+		on_confirm.call()
+		return
+
+	var dialog: = ConfirmDialog.new()
+	dialog.setup(
+		"MENU_SANDBOX_OVERWRITE_TITLE", 
+		"MENU_SANDBOX_OVERWRITE_BODY", 
+		on_confirm, 
+		"MENU_OVERWRITE", 
+		"MENU_CANCEL", 
+		click_sound, 
+		hover_sound, 
+		focus_node
+
+	)
+	add_child(dialog)
+
+
+func _start_sandbox_load():
+	GameState.sandbox_mode = true
+	SaveManager.set_active_save_path(SaveManager.SANDBOX_SAVE_PATH)
+
+
+	GameProgression.reset_run_state()
+	RunRules.apply_save_data(SaveManager.peek_run_rules())
+	RunRules.to_sandbox()
+	var saved_phase = SaveManager.peek_saved_phase()
+
+	if saved_phase > GameProgression.Phase.PHASE_0:
+		GameProgression.current_phase = saved_phase
+
+	SaveManager.should_load_on_ready = true
+	_pending_new_game = false
+	_launch_game("res://scenes/world.tscn")
+
+
+func _start_sandbox_fresh():
+	GameState.sandbox_mode = true
+	SaveManager.clear_sandbox_slot()
+	SaveManager.set_active_save_path(SaveManager.SANDBOX_SAVE_PATH)
+	SaveManager.pending_camera_data = {}
+
+	GameProgression.reset_run_state()
+	GameProgression.current_phase = GameProgression.Phase.PHASE_1
+	RunRules.begin_new_run(RunRules.PRESET_SANDBOX)
+	_pending_new_game = true
+	_launch_game("res://scenes/world.tscn")
+
+
+func _temporarily_ignore_input():
+	ignore_input = true
+
+
+	var timer = get_tree().create_timer(0.15)
+	timer.timeout.connect( func(): ignore_input = false)
+
+
+
+
+
+
+func _launch_game(scene_path: String):
+	Net.host_start_run()
+	NetWorld.begin_run()
+	hide()
+	music_stream_player_3d.stop()
+	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	MenuManager.game_paused = false
+	MenuManager.current_menu = null
+	MusicManager.no_filter = false
+
+
+	var paths: Array[String] = []
+	paths.append_array(ObjectPoolManager.get_all_resource_paths())
+	paths.append_array(WorkbenchSpawning.get_all_resource_paths())
+	paths.append("res://scenes/beams.tscn")
+	paths.append("res://scenes/static_body_3d_parkour.tscn")
+	paths.append("res://scenes/static_body_3d_room.tscn")
+	paths.append("res://scenes/loop_puzzle.tscn")
+	paths.append("res://assets/TRACK 1 VERSION 2.mp3")
+	paths.append("res://assets/TRACK 2.mp3")
+	paths.append("res://assets/Phase3Music.mp3")
+	paths.append("res://assets/Phase4Music.mp3")
+
+	if "res://scenes/press.tscn" not in paths:
+		paths.append("res://scenes/press.tscn")
+
+	if "res://scenes/gambling_terminal.tscn" not in paths:
+		paths.append("res://scenes/gambling_terminal.tscn")
+
+
+	var unique_paths: Array[String] = []
+
+	for p in paths:
+		if p not in unique_paths:
+			unique_paths.append(p)
+
+
+	LoadingScreen.load_resources_then_scene(unique_paths, scene_path, _on_resources_loaded)
+
+
+func _on_resources_loaded(loaded: Dictionary):
+	LoadingScreen.diag_stage = "POOL_INIT"
+	await ObjectPoolManager.initialize(loaded)
+	LoadingScreen.diag_stage = "WORKBENCH_INIT"
+	WorkbenchSpawning.initialize(loaded)
+	LoadingScreen.diag_stage = "COMBO_INIT"
+	ComboSystem.initialize(loaded)
+	LoadingScreen.diag_stage = "PROGRESSION_INIT"
+	GameProgression.initialize(loaded)
+	GameState.loaded_resources = loaded
+
+	if _pending_new_game:
+		LoadingScreen.diag_stage = "SETUP_NEW_GAME"
+		_pending_new_game = false
+		GameProgression.setup_new_game()
+		_apply_starting_cash()
+
+		if GameState.sandbox_mode:
+			SaveManager.pending_sandbox_grant = true
+
+		if UnlockManager.DEBUG and UnlockManager.DEBUG_UNLOCK_ALL:
+			UnlockManager.debug_apply_all()
+
+	LoadingScreen.proceed_to_scene()
+
+
+
+
+func _apply_starting_cash() -> void :
+	var cash: = int(RunRules.get_rule("starting_cash"))
+
+	if cash <= 0:
+		return
+
+	GameState.money.add_int(cash)
+	GameState.money_updated.emit(GameState.money)
+
+
+func _update_version_label() -> void :
+	var version_label: Label = $Background / Version
+
+	if not version_label:
+		return
+
+	var version_string: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
+
+	var prefix: String = "DEMO " if GameState.IS_DEMO else ""
+	version_label.text = "%sV%s" % [prefix, version_string]
+
+
+func _compact_money(digits: String) -> String:
+	var s: = digits.lstrip("0")
+
+	if s == "":
+		return "0"
+
+	var tier: = (s.length() - 1) / 3
+
+	if tier <= 0:
+		return s
+
+	var lead: = s.length() - tier * 3
+	var mantissa: = s.substr(0, lead)
+	var frac: = s.substr(lead, 2)
+
+	if tier >= MONEY_SUFFIXES.size():
+		return "%s.%se%d" % [mantissa, frac, s.length() - 1]
+
+	return "%s.%s%s" % [mantissa, frac, MONEY_SUFFIXES[tier]]
+
+
+
+func _on_continue_pressed() -> void :
+	if ignore_input or Net.is_guest():
+		return
+
+	_selected_slot = _continue_slot
+	_on_load_pressed()
+
+
+func _any_slot_occupied() -> bool:
+	for slot in SaveManager.MAX_SAVE_SLOTS:
+		if SaveManager.slot_occupied(slot):
+			return true
+
+	return false
+
+
+
+
+func _update_menu_context() -> void :
+	var load_open: bool = $Background / MenuLoad.visible
+
+	if slot_card:
+		slot_card.visible = load_open
+
+	if prompt_bar == null:
+		return
+
+	if monthly_menu and monthly_menu.visible:
+		prompt_bar.set_prompts(["select", "back", "tabs", "months"])
+	elif mode_menu and mode_menu.visible:
+		prompt_bar.set_prompts(["change", "select", "back"] if %CustomPanel.visible else ["select", "back"])
+	elif coop_menu and coop_menu.visible:
+		prompt_bar.set_prompts(["select", "back"])
+	elif load_open:
+		prompt_bar.set_prompts(["select", "back", "delete", "rename"])
+	elif $Background / MenuSandbox.visible:
+		prompt_bar.set_prompts(["select", "back"])
+	else:
+		prompt_bar.set_prompts(["select"])
+
+
+
+
+
+
+func _on_coop_pressed() -> void :
+	if ignore_input or coop_menu == null:
+		return
+
+	_play_ui_sound(click_sound)
+	_show_coop_menu()
+
+
+func _show_coop_menu() -> void :
+	_close_side_panels()
+	$Background / MenuButtons.visible = false
+	coop_menu.open()
+	_temporarily_ignore_input()
+
+
+
+
+func _on_coop_play() -> void :
+	if ignore_input:
+		return
+
+	coop_menu.close()
+	$Background / MenuButtons.visible = true
+	_on_play_pressed()
+
+
+
+
+func _on_coop_sandbox() -> void :
+	if ignore_input:
+		return
+
+	coop_menu.close()
+	_sandbox_from_coop = true
+	_on_sandbox_pressed()
+
+
+func _on_coop_back() -> void :
+	coop_menu.close()
+	$Background / MenuButtons.visible = true
+	_temporarily_ignore_input()
+
+	if InputManager.using_gamepad and coop_button:
+		coop_button.grab_focus.call_deferred()
+
+
+
+
+
+func _refresh_coop() -> void :
+	var guest: = Net.is_guest()
+
+	if monthly_button:
+		monthly_button.disabled = not RunRules.is_preset_available(RunRules.PRESET_MONTHLY)\
+		or Net.is_active()
+
+	if coop_button:
+		coop_button.visible = Net.is_available()
+		if LocalizationManager:
+			coop_button.text = LocalizationManager.tr_ui("MENU_MULTI_COOP")
+
+	if play_button:
+		play_button.disabled = guest
+
+	if guest and not _was_guest and coop_menu and not coop_menu.visible:
+		_show_coop_menu()
+
+	_was_guest = guest
+
+	if Net.menu_popup_key != "" and not ignore_input:
+		_show_coop_popup()
+
+
+func _show_coop_popup() -> void :
+	var rejoin: = Net.can_rejoin()
+	var dialog: = ConfirmDialog.new()
+	dialog.setup(
+		"COOP_POPUP_TITLE", 
+		Net.take_menu_popup(), 
+		( func(): Net.rejoin()) if rejoin else Callable(), 
+		"COOP_REJOIN" if rejoin else "MENU_BACK", 
+		"MENU_CANCEL", 
+		click_sound, 
+		hover_sound, 
+		coop_button
+
+	)
+	add_child(dialog)
+
+
+
+func _close_side_panels() -> void :
+	if mode_menu and mode_menu.visible:
+		mode_menu.close()
+
+	if monthly_menu and monthly_menu.visible:
+		monthly_menu.close()
+
+	_new_game_target = -1
+	_mode_from_main = false
+	_sandbox_from_coop = false
+	$Background / MenuLoad.visible = false
+	$Background / MenuSandbox.visible = false
+
+
+
+
+
+
+func _on_coop_run_start(info: Dictionary) -> void :
+	_close_side_panels()
+
+	if coop_menu:
+		coop_menu.close()
+
+	var loaded: = String(info.get("save_path", "")) != ""
+	GameProgression.reset_run_state()
+	GameState.sandbox_mode = bool(info.get("sandbox", false))
+
+	var rules = info.get("rules", {})
+
+	RunRules.apply_save_data(rules if rules is Dictionary else {})
+
+	if loaded and GameState.sandbox_mode:
+		RunRules.to_sandbox()
+
+	var phase: = mini(int(info.get("phase", 0)), int(GameProgression.Phase.PHASE_4))
+
+	if phase > GameProgression.Phase.PHASE_0:
+		GameProgression.current_phase = phase
+
+	SaveManager.set_active_save_path(Net.GUEST_SAVE_PATH)
+	SaveManager.pending_camera_data = {}
+	SaveManager.should_load_on_ready = loaded
+	_pending_new_game = not loaded
+	_launch_game("res://scenes/world.tscn")

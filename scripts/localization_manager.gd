@@ -8,6 +8,7 @@ const SETTINGS_PATH: = "user://locale.cfg"
 
 const MULTILANG_STRINGS := {
 	"en": {
+		"MENU_MULTI_COOP": "MULTIPLAYER & CO-OP",
 		"TOUCH_INVERT_Y": "Touch Invert Y-Axis",
 		"TOUCH_LABELS": "Touch Button Labels",
 		"PERF_HUD_POS": "Perf HUD Position",
@@ -105,6 +106,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X BACK",
 	},
 	"fr": {
+		"MENU_MULTI_COOP": "MULTIJOUEUR & COOP",
 		"TOUCH_INVERT_Y": "Inverser l'axe Y (Tactile)",
 		"TOUCH_LABELS": "Texte des boutons tactiles",
 		"PERF_HUD_POS": "Position du HUD Perf",
@@ -202,6 +204,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X RETOUR",
 	},
 	"es": {
+		"MENU_MULTI_COOP": "MULTIJUGADOR Y COOP",
 		"TOUCH_INVERT_Y": "Invertir eje Y (Táctil)",
 		"TOUCH_LABELS": "Texto en botones táctiles",
 		"PERF_HUD_POS": "Posición del HUD Perf",
@@ -299,6 +302,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X VOLVER",
 	},
 	"de": {
+		"MENU_MULTI_COOP": "MEHRSPIELER & KOOP",
 		"TOUCH_INVERT_Y": "Y-Achse umkehren (Touch)",
 		"TOUCH_LABELS": "Touch-Button-Text",
 		"PERF_HUD_POS": "Perf-HUD-Position",
@@ -396,6 +400,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X ZURÜCK",
 	},
 	"pt-br": {
+		"MENU_MULTI_COOP": "MULTIJOGADOR & COOP",
 		"TOUCH_INVERT_Y": "Inverter Eixo Y (Toque)",
 		"TOUCH_LABELS": "Texto nos botões táteis",
 		"PERF_HUD_POS": "Posição do HUD Perf",
@@ -493,6 +498,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X VOLTAR",
 	},
 	"pl": {
+		"MENU_MULTI_COOP": "WIELOOSOBOWY I COOP",
 		"TOUCH_INVERT_Y": "Odwróć oś Y (Dotyk)",
 		"TOUCH_LABELS": "Napisy na przyciskach",
 		"PERF_HUD_POS": "Pozycja HUD Perf",
@@ -590,6 +596,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X WSTECZ",
 	},
 	"ru": {
+		"MENU_MULTI_COOP": "МУЛЬТИПЛЕЕР И КООП",
 		"TOUCH_INVERT_Y": "Инверсия оси Y (Сенсор)",
 		"TOUCH_LABELS": "Подписи сенсорных кнопок",
 		"PERF_HUD_POS": "Позиция HUD Perf",
@@ -687,6 +694,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X НАЗАД",
 	},
 	"cn": {
+		"MENU_MULTI_COOP": "多人联机与合作",
 		"TOUCH_INVERT_Y": "触控反转Y轴",
 		"TOUCH_LABELS": "触控按钮文字",
 		"PERF_HUD_POS": "性能HUD位置",
@@ -784,6 +792,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X 返回",
 	},
 	"jp": {
+		"MENU_MULTI_COOP": "マルチプレイ & COOP",
 		"TOUCH_INVERT_Y": "タッチY軸反転",
 		"TOUCH_LABELS": "タッチボタン文字表示",
 		"PERF_HUD_POS": "パフォーマンスHUD位置",
@@ -881,6 +890,7 @@ const MULTILANG_STRINGS := {
 		"BTN_BACK": "X 戻る",
 	},
 	"ko": {
+		"MENU_MULTI_COOP": "멀티플레이 & 협동",
 		"TOUCH_INVERT_Y": "터치 Y축 반전",
 		"TOUCH_LABELS": "터치 버튼 텍스트",
 		"PERF_HUD_POS": "성능 HUD 위치",

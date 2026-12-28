@@ -3,18 +3,14 @@ extends Node
 const TextSanitizer := preload("res://scripts/net/text_sanitizer.gd")
 
 # ==============================================================================
-# EOSManager.gd (Autoload)
-# Gère :
-#   1) Le double mode multijoueur : LAN (Wi-Fi ENet) vs En ligne (Epic Online Services / EOSG)
-#   2) L'authentification anonyme EOS Connect via Device ID (sans compte Epic)
-#   3) Les lobbies EOS (4 joueurs max, code de salle partageable, lobbies publics)
-#   4) Le chat vocal EOS RTC haute qualité (AEC, sélection intelligente du micro,
-#      mode Continu / Push-to-Talk avec grâce 250 ms, touche manette, mute/volume)
-#   5) La liste persistante des joueurs bloqués (user://blocked_players.json)
-#   6) Les déconnexions propres et demandes de permission micro Android
+# EOSManager.gd (Autoload) — Basé sur les vraies APIs async d'EOSG 3.1.0
+#   - HPlatform.setup_eos_async(HCredentials) + HAuth.login_anonymous_async()
+#   - Double mode LAN (Wi-Fi ENet) vs En ligne (EOSG P2P + HLobbies + RTC Voice)
+#   - Chat vocal RTC haute qualité (platform_aec = true, micro USB -> Intégré -> BT)
+#   - Mode Continu / Push-to-Talk (grâce 250 ms, touche Manette/Clavier + bouton tactile)
+#   - Liste persistante des joueurs bloqués (user://blocked_players.json)
 # ==============================================================================
 
-# --- IDENTIFIANTS EPIC DEV PORTAL (lus depuis eos_secrets.gd si présent, ignoré par Git !) ---
 const _SECRETS_PATH: String = "res://scripts/net/eos_secrets.gd"
 const PRODUCT_ID: String = "YOUR_EPIC_PRODUCT_ID"
 const SANDBOX_ID: String = "YOUR_EPIC_SANDBOX_ID"
@@ -22,13 +18,6 @@ const DEPLOYMENT_ID: String = "YOUR_EPIC_DEPLOYMENT_ID"
 const CLIENT_ID: String = "YOUR_EPIC_CLIENT_ID"
 const CLIENT_SECRET: String = "YOUR_EPIC_CLIENT_SECRET"
 const ENCRYPTION_KEY: String = "0000000000000000000000000000000000000000000000000000000000000000"
-
-var _cred_product_id: String = PRODUCT_ID
-var _cred_sandbox_id: String = SANDBOX_ID
-var _cred_deployment_id: String = DEPLOYMENT_ID
-var _cred_client_id: String = CLIENT_ID
-var _cred_client_secret: String = CLIENT_SECRET
-var _cred_encryption_key: String = ENCRYPTION_KEY
 
 const MAX_PLAYERS: int = 4
 const BLOCKED_PATH: String = "user://blocked_players.json"
@@ -39,7 +28,6 @@ const PTT_RELEASE_GRACE_S: float = 0.25
 enum NetMode { LAN = 0, ONLINE_EOS = 1 }
 enum VoiceMode { CONTINUOUS = 0, PUSH_TO_TALK = 1 }
 
-# Signaux exposés à l'UI (CoopMenu, PauseMenu, TouchControlsHUD)
 signal eos_login_changed(logged_in: bool, status_msg: String)
 signal online_lobbies_updated(lobbies: Array)
 signal voice_state_changed
@@ -48,43 +36,43 @@ signal blocked_list_changed
 signal kicked_or_blocked_notice(message: String)
 signal audio_devices_refreshed(devices: Array)
 
-# État mode & identité
+var _cred_product_id: String = PRODUCT_ID
+var _cred_sandbox_id: String = SANDBOX_ID
+var _cred_deployment_id: String = DEPLOYMENT_ID
+var _cred_client_id: String = CLIENT_ID
+var _cred_client_secret: String = CLIENT_SECRET
+var _cred_encryption_key: String = ENCRYPTION_KEY
+
 var current_mode: int = NetMode.LAN
 var current_room_name: String = ""
 var current_room_code: String = ""
 var current_eos_lobby_id: String = ""
+var current_rtc_room_name: String = ""
 var local_device_uid: String = ""
 var local_puid: String = ""
 var eos_initialized: bool = false
 var eos_logged_in: bool = false
+var _eos_login_in_flight: bool = false
 var last_kick_message: String = ""
 
-# Réglages vocaux (persistés dans user://voice_settings.cfg)
+# Réglages vocaux
 var voice_mode: int = VoiceMode.PUSH_TO_TALK
 var local_mic_muted: bool = false
 var voice_active_in_lobby: bool = false
 var mic_permission_granted: bool = false
 var selected_input_device_id: String = ""
-var available_input_devices: Array = [] # Array[{ "id": String, "name": String, "priority": int }]
+var available_input_devices: Array = []
 var ptt_action_name: String = "voice_ptt"
 
-# État Push-to-Talk temps réel (clavier/manette + bouton tactile multitouch)
 var _ptt_hw_held: bool = false
 var _ptt_touch_held: bool = false
 var _ptt_grace_timer: float = 0.0
 var _currently_transmitting: bool = false
 
-# Suivi par participant (uid -> { "muted": bool, "volume": float, "speaking": bool })
 var _participant_voice: Dictionary = {}
-# Correspondance peer_id Godot <-> uid unique (PUID EOS en ligne ou device_uid en LAN)
 var _peer_to_uid: Dictionary = {}
 var _peer_to_name: Dictionary = {}
-
-# Liste persistante des joueurs bloqués : Array[{ "uid": String, "name": String, "date": String }]
 var blocked_players: Array = []
-
-# Singleton natif EOSG (résolu dynamiquement pour compiler sans erreur même avant l'install du plugin)
-var _eos: Object = null
 
 
 func _ready() -> void :
@@ -94,17 +82,12 @@ func _ready() -> void :
 	_load_blocked_players()
 	_load_voice_settings()
 	_ensure_ptt_input_action()
-	_detect_eos_singleton()
+	_connect_rtc_signals()
 
 
 func _process(delta: float) -> void :
-	if _eos != null and _eos.has_method("tick"):
-		_eos.call("tick")
-
 	if not voice_active_in_lobby:
 		return
-
-	# Lecture état matériel Push-to-Talk (manette / clavier)
 	if voice_mode == VoiceMode.PUSH_TO_TALK:
 		_ptt_hw_held = InputMap.has_action(ptt_action_name) and Input.is_action_pressed(ptt_action_name)
 		var held := _ptt_hw_held or _ptt_touch_held
@@ -118,13 +101,25 @@ func _process(delta: float) -> void :
 		else:
 			_set_rtc_sending(false)
 	else:
-		# Mode continu : transmet tant que le micro local n'est pas muté
 		_set_rtc_sending(not local_mic_muted)
 
 
 # ==============================================================================
-# 1. IDENTITÉ LOCALE & INITIALISATION EOSG (DEVICE ID ANONYME)
+# 1. IDENTITÉ LOCALE & INITIALISATION EOSG 3.1.0 (HPlatform + HAuth Device ID)
 # ==============================================================================
+
+func _load_eos_secrets() -> void :
+	if ResourceLoader.exists(_SECRETS_PATH):
+		var sc := load(_SECRETS_PATH) as GDScript
+		if sc:
+			var cmap: Dictionary = sc.get_script_constant_map()
+			_cred_product_id = String(cmap.get("PRODUCT_ID", PRODUCT_ID))
+			_cred_sandbox_id = String(cmap.get("SANDBOX_ID", SANDBOX_ID))
+			_cred_deployment_id = String(cmap.get("DEPLOYMENT_ID", DEPLOYMENT_ID))
+			_cred_client_id = String(cmap.get("CLIENT_ID", CLIENT_ID))
+			_cred_client_secret = String(cmap.get("CLIENT_SECRET", CLIENT_SECRET))
+			_cred_encryption_key = String(cmap.get("ENCRYPTION_KEY", ENCRYPTION_KEY))
+
 
 func _ensure_local_device_uid() -> void :
 	if FileAccess.file_exists(DEVICE_UID_PATH):
@@ -152,21 +147,7 @@ func get_local_unique_id() -> String:
 
 
 func is_eos_plugin_installed() -> bool:
-	_detect_eos_singleton()
-	return _eos != null
-
-
-func _load_eos_secrets() -> void :
-	if ResourceLoader.exists(_SECRETS_PATH):
-		var sc := load(_SECRETS_PATH) as GDScript
-		if sc:
-			var cmap: Dictionary = sc.get_script_constant_map()
-			_cred_product_id = String(cmap.get("PRODUCT_ID", PRODUCT_ID))
-			_cred_sandbox_id = String(cmap.get("SANDBOX_ID", SANDBOX_ID))
-			_cred_deployment_id = String(cmap.get("DEPLOYMENT_ID", DEPLOYMENT_ID))
-			_cred_client_id = String(cmap.get("CLIENT_ID", CLIENT_ID))
-			_cred_client_secret = String(cmap.get("CLIENT_SECRET", CLIENT_SECRET))
-			_cred_encryption_key = String(cmap.get("ENCRYPTION_KEY", ENCRYPTION_KEY))
+	return Engine.has_singleton("IEOS")
 
 
 func is_eos_configured() -> bool:
@@ -181,91 +162,79 @@ func is_eos_configured() -> bool:
 	)
 
 
-func _detect_eos_singleton() -> void :
-	if _eos != null:
-		return
-	if Engine.has_singleton("EOS"):
-		_eos = Engine.get_singleton("EOS")
-	elif Engine.has_singleton("IEOS"):
-		_eos = Engine.get_singleton("IEOS")
-
-
-## Initialise EOS SDK + Connexion anonyme EOS Connect via Device ID (zéro compte Epic requis).
-func ensure_eos_ready(display_name: String) -> bool:
-	_detect_eos_singleton()
-	if _eos == null:
-		eos_login_changed.emit(false, "Plugin EOSG non installé dans addons/")
+## Initialise HPlatform + Connexion anonyme Device ID via HAuth.login_anonymous_async().
+## Attend réellement la fin de la connexion avant de retourner true !
+func ensure_eos_ready_async(display_name: String) -> bool:
+	if not is_eos_plugin_installed():
+		eos_login_changed.emit(false, "Plugin EOSG absent")
 		return false
 	if not is_eos_configured():
-		eos_login_changed.emit(false, "Clés Epic Dev Portal non configurées dans EOSManager.gd")
+		eos_login_changed.emit(false, "Clés Epic non configurées")
 		return false
 
-	if not eos_initialized:
-		var init_opts := {
-			"product_name": "P.I.T.T NATIVE",
-			"product_version": String(ProjectSettings.get_setting("application/config/version", "1.2.2")),
-		}
-		if _eos.has_method("platform_interface_initialize"):
-			_eos.call("platform_interface_initialize", init_opts)
-		var create_opts := {
-			"product_id": _cred_product_id,
-			"sandbox_id": _cred_sandbox_id,
-			"deployment_id": _cred_deployment_id,
-			"client_id": _cred_client_id,
-			"client_secret": _cred_client_secret,
-			"encryption_key": _cred_encryption_key,
-			"is_server": false,
-			"flags": 0,
-		}
-		if _eos.has_method("platform_interface_create"):
-			_eos.call("platform_interface_create", create_opts)
+	# Si une connexion est déjà en cours, attendre qu'elle finisse
+	while _eos_login_in_flight:
+		await get_tree().process_frame
+		if HAuth.is_logged_in():
+			local_puid = HAuth.product_user_id
+			eos_logged_in = true
+			return true
+
+	if HPlatform.is_ready() and HAuth.is_logged_in():
+		local_puid = HAuth.product_user_id
 		eos_initialized = true
-		_connect_eos_signals()
+		eos_logged_in = true
+		return true
 
-	if not eos_logged_in:
+	_eos_login_in_flight = true
+	if not HPlatform.is_ready():
+		var creds := HCredentials.new()
+		creds.product_name = "PITT NATIVE"
+		creds.product_version = String(ProjectSettings.get_setting("application/config/version", "1.3.0"))
+		creds.product_id = _cred_product_id
+		creds.sandbox_id = _cred_sandbox_id
+		creds.deployment_id = _cred_deployment_id
+		creds.client_id = _cred_client_id
+		creds.client_secret = _cred_client_secret
+		creds.encryption_key = _cred_encryption_key
+		var ok_plat: bool = await HPlatform.setup_eos_async(creds)
+		if not ok_plat and not HPlatform.is_ready():
+			_eos_login_in_flight = false
+			eos_login_changed.emit(false, "EOS Init err: %s" % str(HPlatform.last_result))
+			return false
+		eos_initialized = true
+		# Autoriser les relais P2P EOS (indispensable en 4G/5G et derrière NAT strict !)
+		HP2P.set_relay_control(EOS.P2P.RelayControl.AllowRelays)
+
+	if not HAuth.is_logged_in():
 		var clean_nick := TextSanitizer.sanitize_fallback(display_name, "Worker")
-		# Authentification anonyme par Device ID (aucun compte Epic demandé au joueur)
-		if _eos.has_method("connect_interface_create_device_id"):
-			_eos.call("connect_interface_create_device_id", {"device_model": OS.get_model_name()})
-		if _eos.has_method("connect_interface_login"):
-			_eos.call("connect_interface_login", {
-				"credentials_type": 7, # EOS_ECT_DEVICEID_ACCESS_TOKEN
-				"display_name": clean_nick,
-			})
-		# Fallback si le plugin expose HAuth (wrapper haut niveau EOSG)
-		elif has_node("/root/HAuth"):
-			var hauth := get_node("/root/HAuth")
-			if hauth.has_method("login_anonymous_async"):
-				hauth.call("login_anonymous_async", clean_nick)
+		var ok_login: bool = await HAuth.login_anonymous_async(clean_nick)
+		if not ok_login or not HAuth.is_logged_in():
+			_eos_login_in_flight = false
+			eos_logged_in = false
+			eos_login_changed.emit(false, "EOS Login err: %s" % str(HAuth.last_result))
+			return false
 
+	local_puid = HAuth.product_user_id
+	eos_logged_in = true
+	_eos_login_in_flight = false
+	eos_login_changed.emit(true, "Connecté EOS")
+	refresh_audio_input_devices()
 	return true
 
 
-func _connect_eos_signals() -> void :
-	if _eos == null:
+func _connect_rtc_signals() -> void :
+	if not Engine.has_singleton("IEOS"):
 		return
-	if _eos.has_signal("connect_interface_login_callback") and not _eos.is_connected("connect_interface_login_callback", _on_eos_connect_login):
-		_eos.connect("connect_interface_login_callback", _on_eos_connect_login)
-	if _eos.has_signal("rtc_audio_interface_audio_devices_changed_callback") and not _eos.is_connected("rtc_audio_interface_audio_devices_changed_callback", _on_audio_devices_changed):
-		_eos.connect("rtc_audio_interface_audio_devices_changed_callback", _on_audio_devices_changed)
-	if _eos.has_signal("rtc_audio_interface_participant_updated_callback") and not _eos.is_connected("rtc_audio_interface_participant_updated_callback", _on_rtc_participant_updated):
-		_eos.connect("rtc_audio_interface_participant_updated_callback", _on_rtc_participant_updated)
-
-
-func _on_eos_connect_login(data: Dictionary) -> void :
-	var rc: int = int(data.get("result_code", -1))
-	if rc == 0:
-		local_puid = String(data.get("local_user_id", local_device_uid))
-		eos_logged_in = true
-		eos_login_changed.emit(true, "Connecté EOS")
-		refresh_audio_input_devices()
-	else:
-		eos_logged_in = false
-		eos_login_changed.emit(false, "EOS Login err %d" % rc)
+	var ieos: Object = Engine.get_singleton("IEOS")
+	if ieos.has_signal("rtc_audio_interface_audio_devices_changed") and not ieos.is_connected("rtc_audio_interface_audio_devices_changed", _on_audio_devices_changed):
+		ieos.connect("rtc_audio_interface_audio_devices_changed", _on_audio_devices_changed)
+	if ieos.has_signal("rtc_audio_interface_participant_updated") and not ieos.is_connected("rtc_audio_interface_participant_updated", _on_rtc_participant_updated):
+		ieos.connect("rtc_audio_interface_participant_updated", _on_rtc_participant_updated)
 
 
 # ==============================================================================
-# 2. CODES DE SALLE, LOBBIES PUBLICS & REGISTRE JOUEURS
+# 2. CODES DE SALLE & REGISTRE JOUEURS
 # ==============================================================================
 
 func generate_room_code() -> String:
@@ -303,6 +272,7 @@ func clear_session_state() -> void :
 	_participant_voice.clear()
 	current_room_code = ""
 	current_eos_lobby_id = ""
+	current_rtc_room_name = ""
 	stop_voice_session()
 
 
@@ -374,21 +344,20 @@ func request_android_mic_permission() -> void :
 	if not OS.has_feature("android"):
 		mic_permission_granted = true
 		return
-	var perms := OS.get_granted_permissions()
-	for p in perms:
+	for p in OS.get_granted_permissions():
 		if String(p).ends_with("RECORD_AUDIO"):
 			mic_permission_granted = true
 			return
-	# Demande runtime non bloquante — si refusée, la coop continue proprement sans vocal
 	OS.request_permissions()
 	mic_permission_granted = false
 
 
-func start_voice_session(lobby_id: String) -> void :
+func start_voice_session(lobby_id: String, rtc_room: String = "") -> void :
 	if current_mode != NetMode.ONLINE_EOS:
 		voice_active_in_lobby = false
 		return
 	current_eos_lobby_id = lobby_id
+	current_rtc_room_name = rtc_room if rtc_room != "" else lobby_id
 	request_android_mic_permission()
 	voice_active_in_lobby = true
 	_ptt_hw_held = false
@@ -419,7 +388,6 @@ func is_transmitting_voice() -> bool:
 	return voice_active_in_lobby and _currently_transmitting
 
 
-## Appelé par le bouton tactile Micro (maintien en PTT, clic simple en Continu).
 func set_touch_ptt_pressed(pressed: bool) -> void :
 	if not voice_active_in_lobby:
 		return
@@ -455,43 +423,38 @@ func _set_rtc_sending(enabled: bool) -> void :
 	if _currently_transmitting == enabled:
 		return
 	_currently_transmitting = enabled
-	if _eos != null and current_eos_lobby_id != "" and _eos.has_method("rtc_audio_interface_update_sending"):
-		_eos.call("rtc_audio_interface_update_sending", {
-			"local_user_id": local_puid,
-			"room_name": current_eos_lobby_id,
-			"audio_status": 1 if enabled else 2, # 1=Enabled, 2=Disabled
-		})
+	if HPlatform.is_ready() and local_puid != "" and current_rtc_room_name != "":
+		var opts := EOS.RTCAudio.UpdateSendingOptions.new()
+		opts.local_user_id = local_puid
+		opts.room_name = current_rtc_room_name
+		opts.audio_status = EOS.RTCAudio.RTCAudioStatus.Enabled if enabled else EOS.RTCAudio.RTCAudioStatus.Disabled
+		EOS.RTCAudio.RTCAudioInterface.update_sending(opts)
 	voice_state_changed.emit()
 
 
-## Sélection intelligente du meilleur micro :
-## 1) Filaire / USB-C externe, 2) Intégré / Défaut système, 3) Bluetooth.
 func refresh_audio_input_devices() -> void :
 	available_input_devices.clear()
-	if _eos != null and _eos.has_method("rtc_audio_interface_query_input_devices_information"):
-		var raw: Variant = _eos.call("rtc_audio_interface_query_input_devices_information", {})
-		if raw is Array:
-			for dev in raw:
-				if dev is Dictionary:
-					var did := String(dev.get("device_id", ""))
-					var dname := String(dev.get("device_name", "Microphone"))
-					available_input_devices.append({
-						"id": did,
-						"name": dname,
-						"priority": _classify_mic_priority(dname),
-					})
+	if HPlatform.is_ready():
+		var cnt: int = EOS.RTCAudio.RTCAudioInterface.get_input_devices_count()
+		for i in range(cnt):
+			var c_opts := EOS.RTCAudio.CopyInputDeviceInformationByIndexOptions.new()
+			c_opts.device_index = i
+			var info: Dictionary = EOS.RTCAudio.RTCAudioInterface.copy_input_device_information_by_index(c_opts)
+			if EOS.is_success(info) and info.get("input_device_information") != null:
+				var dev: Dictionary = info["input_device_information"]
+				var did := String(dev.get("device_id", ""))
+				var dname := String(dev.get("device_name", "Microphone"))
+				available_input_devices.append({
+					"id": did,
+					"name": dname,
+					"priority": _classify_mic_priority(dname),
+				})
 	if available_input_devices.is_empty():
-		available_input_devices.append({
-			"id": "default",
-			"name": "Default Microphone",
-			"priority": 2,
-		})
+		available_input_devices.append({"id": "", "name": "Default Microphone", "priority": 2})
 
-	# Tri par priorité croissante (1 = USB/Filaire, 2 = Intégré, 3 = Bluetooth)
 	available_input_devices.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["priority"]) < int(b["priority"]))
 
-	# Si l'utilisateur n'a pas forcé un micro précis (ou s'il a été débranché), prendre le meilleur
 	var still_present := false
 	for d in available_input_devices:
 		if String(d["id"]) == selected_input_device_id:
@@ -506,13 +469,10 @@ func refresh_audio_input_devices() -> void :
 
 func _classify_mic_priority(dev_name: String) -> int:
 	var low := dev_name.to_lower()
-	# 3) Bluetooth en dernier pour éviter le profil HFP basse qualité
 	if low.contains("bluetooth") or low.contains("bt ") or low.contains("airpods") or low.contains("buds") or low.contains("hands-free") or low.contains("headset sco"):
 		return 3
-	# 1) USB-C / Filaire externe en priorité 1
 	if low.contains("usb") or low.contains("wired") or low.contains("headset") or low.contains("external") or low.contains("jack") or low.contains("aux") or low.contains("rode") or low.contains("hyperx"):
 		return 1
-	# 2) Micro intégré / défaut système
 	return 2
 
 
@@ -523,14 +483,13 @@ func select_input_device(device_id: String) -> void :
 
 
 func _apply_input_device_settings() -> void :
-	if _eos == null or local_puid == "":
+	if not HPlatform.is_ready() or local_puid == "":
 		return
-	if _eos.has_method("rtc_audio_interface_set_input_device_settings"):
-		_eos.call("rtc_audio_interface_set_input_device_settings", {
-			"local_user_id": local_puid,
-			"real_device_id": selected_input_device_id,
-			"platform_aec": true, # Annulation d'écho matérielle indispensable sur téléphone !
-		})
+	var opts := EOS.RTCAudio.SetInputDeviceSettingsOptions.new()
+	opts.local_user_id = local_puid
+	opts.real_device_id = selected_input_device_id
+	opts.platform_aec = true
+	EOS.RTCAudio.RTCAudioInterface.set_input_device_settings(opts)
 
 
 func _on_audio_devices_changed(_data: Variant = null) -> void :
@@ -564,13 +523,13 @@ func set_participant_muted(uid: String, muted: bool) -> void :
 	if not _participant_voice.has(uid):
 		_participant_voice[uid] = {"muted": false, "volume": 1.0, "speaking": false}
 	_participant_voice[uid]["muted"] = muted
-	if _eos != null and current_eos_lobby_id != "" and _eos.has_method("rtc_audio_interface_update_receiving"):
-		_eos.call("rtc_audio_interface_update_receiving", {
-			"local_user_id": local_puid,
-			"room_name": current_eos_lobby_id,
-			"participant_id": uid,
-			"audio_enabled": not muted,
-		})
+	if HPlatform.is_ready() and local_puid != "" and current_rtc_room_name != "":
+		var opts := EOS.RTCAudio.UpdateReceivingOptions.new()
+		opts.local_user_id = local_puid
+		opts.room_name = current_rtc_room_name
+		opts.participant_id = uid
+		opts.audio_enabled = not muted
+		EOS.RTCAudio.RTCAudioInterface.update_receiving(opts)
 	voice_state_changed.emit()
 
 
@@ -579,13 +538,13 @@ func set_participant_volume(uid: String, vol_0_to_1: float) -> void :
 	if not _participant_voice.has(uid):
 		_participant_voice[uid] = {"muted": false, "volume": 1.0, "speaking": false}
 	_participant_voice[uid]["volume"] = v
-	if _eos != null and current_eos_lobby_id != "" and _eos.has_method("rtc_audio_interface_update_participant_volume"):
-		_eos.call("rtc_audio_interface_update_participant_volume", {
-			"local_user_id": local_puid,
-			"room_name": current_eos_lobby_id,
-			"participant_id": uid,
-			"volume": v * 100.0, # EOS attend 0..100
-		})
+	if HPlatform.is_ready() and local_puid != "" and current_rtc_room_name != "":
+		var opts := EOS.RTCAudio.UpdateParticipantVolumeOptions.new()
+		opts.local_user_id = local_puid
+		opts.room_name = current_rtc_room_name
+		opts.participant_id = uid
+		opts.volume = v * 100.0
+		EOS.RTCAudio.RTCAudioInterface.update_participant_volume(opts)
 
 
 # ==============================================================================
@@ -596,7 +555,6 @@ func _ensure_ptt_input_action() -> void :
 	if not InputMap.has_action(ptt_action_name):
 		InputMap.add_action(ptt_action_name)
 	if InputMap.action_get_events(ptt_action_name).is_empty():
-		# Par défaut : touche V au clavier + LB (JOY_BUTTON_LEFT_SHOULDER) à la manette
 		var ev_k := InputEventKey.new()
 		ev_k.physical_keycode = KEY_V
 		InputMap.action_add_event(ptt_action_name, ev_k)
@@ -610,7 +568,6 @@ func rebind_ptt_event(event: InputEvent) -> void :
 		return
 	if not InputMap.has_action(ptt_action_name):
 		InputMap.add_action(ptt_action_name)
-	# Remplace uniquement les événements du même type (garde clavier + manette indépendants)
 	for existing in InputMap.action_get_events(ptt_action_name):
 		if (event is InputEventJoypadButton and existing is InputEventJoypadButton) or (event is InputEventKey and existing is InputEventKey):
 			InputMap.action_erase_event(ptt_action_name, existing)

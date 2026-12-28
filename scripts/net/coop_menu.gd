@@ -70,6 +70,8 @@ var _host_selected_mode: int = 0 # 0=LAN, 1=ONLINE_EOS
 
 var _blocked_modal_layer: CanvasLayer = null
 var _blocked_rows_box: VBoxContainer = null
+var _online_poll_accum: float = 0.0
+var _online_scan_label: Label = null
 
 
 func _ready() -> void :
@@ -268,10 +270,21 @@ func _setup_lan_ui() -> void :
 	add_child(_online_join_box)
 	move_child(_online_join_box, _lan_manual_box.get_index() + 1)
 
+	_online_scan_label = Label.new()
+	_online_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_online_scan_label.add_theme_font_override("font", pixel_font)
+	_online_scan_label.add_theme_font_size_override("font_size", 16)
+	_online_scan_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0, 0.92))
+	_online_scan_label.text = "Recherche des salons en ligne (EOS)..."
+	_online_scan_label.visible = false
+	add_child(_online_scan_label)
+	move_child(_online_scan_label, _online_join_box.get_index() + 1)
+
 	_online_games_box = VBoxContainer.new()
 	_online_games_box.add_theme_constant_override("separation", 10)
 	add_child(_online_games_box)
-	move_child(_online_games_box, _online_join_box.get_index() + 1)
+	move_child(_online_games_box, _online_scan_label.get_index() + 1)
 
 	# --- Bouton Joueurs Bloqués (Menu Coop) ---
 	_blocked_open_btn = Button.new()
@@ -356,10 +369,28 @@ func _on_lan_lobbies_updated(lobbies: Array) -> void :
 
 func open() -> void :
 	visible = true
+	_online_poll_accum = 0.0
 	_refresh()
+	# Lancer immédiatement la recherche des salons en ligne EOS dès l'ouverture du menu !
+	if not Net.is_active() and EOSManager and EOSManager.is_eos_plugin_installed() and EOSManager.is_eos_configured():
+		if _online_scan_label:
+			_online_scan_label.text = "Recherche des salons en ligne (EOS)..."
+			_online_scan_label.visible = true
+		Net.search_online_lobbies("", false)
 
 	if InputManager.using_gamepad:
 		grab_default_focus.call_deferred()
+
+
+func _process(delta: float) -> void :
+	if not visible or Net.is_active():
+		return
+	if not EOSManager or not EOSManager.is_eos_plugin_installed() or not EOSManager.is_eos_configured():
+		return
+	_online_poll_accum += delta
+	if _online_poll_accum >= 5.0:
+		_online_poll_accum = 0.0
+		Net.search_online_lobbies("", false)
 
 
 func close() -> void :
@@ -430,6 +461,8 @@ func _refresh() -> void :
 			_lan_copy_btn.text = LocalizationManager.tr_ui("LAN_COPY_IP")
 	if _online_join_box:
 		_online_join_box.visible = not active
+	if _online_scan_label:
+		_online_scan_label.visible = (not active) and visible and (_online_games_box == null or _online_games_box.get_child_count() == 0)
 	if _online_games_box:
 		_online_games_box.visible = not active
 	if _blocked_open_btn and EOSManager:
@@ -654,7 +687,10 @@ func _on_join_code_pressed() -> void :
 	var code := _online_code_input.text.strip_edges().to_upper() if _online_code_input else ""
 	if code.length() < 4:
 		return
-	Net.search_online_lobbies(code)
+	if _online_scan_label:
+		_online_scan_label.text = "Connexion au salon [%s]..." % code
+		_online_scan_label.visible = true
+	Net.search_online_lobbies(code, true)
 
 
 func _on_online_lobbies_updated(lobbies: Array) -> void :
@@ -663,7 +699,15 @@ func _on_online_lobbies_updated(lobbies: Array) -> void :
 	for c in _online_games_box.get_children():
 		c.queue_free()
 	if Net.is_active():
+		if _online_scan_label:
+			_online_scan_label.visible = false
 		return
+	if _online_scan_label:
+		if lobbies.is_empty():
+			_online_scan_label.text = "Aucun salon en ligne actif pour le moment."
+			_online_scan_label.visible = visible
+		else:
+			_online_scan_label.visible = false
 	var pixel_font: FontFile = load("res://assets/PublicPixel-rv0pA.ttf")
 	var btn_theme: Theme = load("res://assets/main_menu.tres")
 	for info in lobbies:

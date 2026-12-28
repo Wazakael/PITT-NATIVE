@@ -357,10 +357,10 @@ func host_online(room_name: String) -> bool:
 	return host_lobby(false)
 
 
-func search_online_lobbies(code_filter: String = "") -> void :
+func search_online_lobbies(code_filter: String = "", auto_join_first: bool = false) -> void :
 	switch_mode(EOSManager.NetMode.ONLINE_EOS)
 	if transport != null and transport.has_method("search_lobbies"):
-		transport.call("search_lobbies", code_filter)
+		transport.call("search_lobbies", code_filter, auto_join_first)
 
 
 func join_online_lobby(eos_lobby_id: String, host_puid: String = "") -> void :
