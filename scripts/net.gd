@@ -141,6 +141,7 @@ const MAX_JOIN_MAP_SENT: = 400 * 1024
 
 
 var transport: Node = null
+var _lan_broadcaster: LanDiscovery = null
 
 var role: int = Role.NONE
 var lobby_id: int = 0
@@ -231,6 +232,9 @@ func _ready() -> void :
 	transport = _make_transport()
 	transport.name = "Transport"
 	add_child(transport)
+	_lan_broadcaster = LanDiscovery.new()
+	_lan_broadcaster.name = "LanBroadcaster"
+	add_child(_lan_broadcaster)
 	transport.lobby_created.connect(_on_lobby_created)
 	transport.lobby_joined.connect(_on_lobby_joined)
 	transport.member_left.connect(_on_member_left)
@@ -556,6 +560,7 @@ func host_lobby(open_invite: bool = true) -> bool:
 	lobby_id = 0
 	_open_invite_on_create = open_invite
 	transport.create_lobby(MAX_MEMBERS)
+	_update_joinable()
 	lobby_state_changed.emit()
 	return true
 
@@ -611,6 +616,7 @@ func join_lobby(target: int) -> void :
 	role = Role.GUEST
 	lobby_id = 0
 	transport.join_lobby(target)
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -626,6 +632,7 @@ func leave(reason: String = "left") -> void :
 	transport.leave_lobby()
 	_reset_state()
 	session_ended.emit(reason)
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -821,6 +828,7 @@ func _on_lobby_created(new_lobby_id: int) -> void :
 		_open_invite_on_create = false
 		invite_friend()
 
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -839,6 +847,7 @@ func _on_lobby_joined(joined_id: int, host_id: int) -> void :
 	_last_heard_ms = Time.get_ticks_msec()
 	_hello_ms = _last_heard_ms
 	_send_hello()
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -1179,6 +1188,7 @@ func _on_hello(sender: int, p: PackedByteArray) -> void :
 	if not join.is_empty():
 		_start_join(sender, join)
 
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -1287,6 +1297,7 @@ func member_synced(peer: int) -> void :
 	_members[peer]["joining"] = false
 	_hud_notice("COOP_PEER_JOINED", member_name(peer))
 	_send_roster()
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -1355,14 +1366,23 @@ func _tick_roster(delta: float) -> void :
 
 	if _roster_signature() != _roster_sig:
 		_send_roster()
-		lobby_state_changed.emit()
+		_update_joinable()
+	lobby_state_changed.emit()
 
 
 
 
 func _update_joinable() -> void :
 	if is_host() and lobby_id != 0:
-		transport.set_joinable( not is_full() and not _launching and not _reloading)
+		var joinable: bool = not is_full() and not _launching and not _reloading
+		transport.set_joinable(joinable)
+		if _lan_broadcaster:
+			if joinable:
+				_lan_broadcaster.start_broadcast()
+			else:
+				_lan_broadcaster.stop_broadcast()
+	elif _lan_broadcaster:
+		_lan_broadcaster.stop_broadcast()
 
 
 func _on_welcome(p: PackedByteArray) -> void :
@@ -1377,6 +1397,7 @@ func _on_welcome(p: PackedByteArray) -> void :
 	_rejoin_lobby = 0
 	_rejoin_name = ""
 	session_started.emit()
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -1435,6 +1456,7 @@ func _on_roster(p: PackedByteArray) -> void :
 
 			_drop_member(id)
 
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -1524,6 +1546,7 @@ func _on_run_start(p: PackedByteArray) -> void :
 		return
 
 	_in_info = info
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -1993,6 +2016,7 @@ func _peer_lost(peer: int, why: String = "left") -> void :
 		_send_roster()
 
 	_update_joinable()
+	_update_joinable()
 	lobby_state_changed.emit()
 
 
@@ -2164,6 +2188,7 @@ func _now_u32() -> int:
 func _set_notice(key: String, who: String = "") -> void :
 	notice_key = key
 	notice_name = who
+	_update_joinable()
 	lobby_state_changed.emit()
 
 

@@ -75,6 +75,10 @@ func _process(delta: float) -> void :
 		if _broadcast_accum >= BROADCAST_INTERVAL:
 			_broadcast_accum = 0.0
 			var host_name := OS.get_model_name() if OS.has_feature("android") else "HOST"
+			if Net.transport and Net.transport.has_method("local_name"):
+				var ln := String(Net.transport.call("local_name")).strip_edges()
+				if ln != "":
+					host_name = ln.replace("|", "")
 			var port := 24680
 			if Net.transport and Net.transport.has_method("get_port"):
 				port = int(Net.transport.call("get_port"))

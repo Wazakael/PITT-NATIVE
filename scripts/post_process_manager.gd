@@ -45,6 +45,7 @@ var retro_target_height: float = 720.0 if OS.has_feature("android") else 360.0 #
 var show_perf_hud: bool = false
 var touch_controls_mode: int = 0 # 0=Auto (Android sans manette), 1=Activé, 2=Désactivé
 var lsfg_multiplier: int = 0 # 0=OFF, 2=x2, 3=x3, 4=x4 (applied at launch via lsfg-vk Vulkan layer)
+var lsfg_flow_scale: float = 0.65 # 0.50, 0.65, 0.75, 1.00 (lower = much cooler GPU!)
 
 const FrameGenCaptureScript = preload("res://shaders/frame_gen/frame_gen_effect.gd")
 
@@ -357,7 +358,7 @@ func save_lsfg_bootstrap_config() -> void :
 	var f := FileAccess.open("user://lsfg_settings.cfg", FileAccess.WRITE)
 	if f:
 		f.store_line("multiplier=%d" % lsfg_multiplier)
-		f.store_line("flow_scale=0.75")
+		f.store_line("flow_scale=%.2f" % clampf(lsfg_flow_scale, 0.5, 1.0))
 		f.store_line("performance_mode=1")
 		f.close()
 
@@ -721,6 +722,7 @@ func save_graphics_settings():
 	config.set_value("graphics", "show_perf_hud", show_perf_hud)
 	config.set_value("graphics", "touch_controls_mode", touch_controls_mode)
 	config.set_value("graphics", "lsfg_multiplier", lsfg_multiplier)
+	config.set_value("graphics", "lsfg_flow_scale", lsfg_flow_scale)
 	config.save("user://graphics_settings.cfg")
 	save_lsfg_bootstrap_config()
 	print("Graphics settings saved - Window: ", window_size, " Render scale: ", render_scale)
@@ -756,6 +758,7 @@ func load_graphics_settings():
 		show_perf_hud = config.get_value("graphics", "show_perf_hud", false)
 		touch_controls_mode = config.get_value("graphics", "touch_controls_mode", 0)
 		lsfg_multiplier = config.get_value("graphics", "lsfg_multiplier", 0)
+		lsfg_flow_scale = clampf(float(config.get_value("graphics", "lsfg_flow_scale", 0.65)), 0.5, 1.0)
 		apply_perf_hud()
 		apply_fill_screen()
 		apply_quality_extras()
@@ -949,6 +952,33 @@ func get_touch_hud() -> CanvasLayer:
 	if _touch_hud == null:
 		_setup_touch_hud()
 	return _touch_hud
+
+
+func reset_graphics_defaults() -> bool:
+	var old_lsfg := lsfg_multiplier
+	apply_graphics_preset("low")
+	retro_target_height = 720.0 if OS.has_feature("android") else 360.0
+	apply_psx_toggle(true)
+	upscaling_mode = 0
+	aa_mode = 0
+	anisotropic_level = 4
+	render_scale = 0.33 if OS.has_feature("android") else 1.0
+	quality_preset_index = 5 if OS.has_feature("android") else 0
+	fps_limit_choice = 60
+	fov_value = 70.0
+	brightness = 1.0
+	vsync_enabled = true
+	fill_screen = true
+	lsfg_flow_scale = 0.65
+	set_lsfg_multiplier(0)
+	apply_render_scale()
+	apply_quality_extras()
+	apply_fps_limit()
+	apply_brightness()
+	apply_vsync()
+	apply_fill_screen()
+	save_graphics_settings()
+	return lsfg_multiplier != old_lsfg
 
 
 func apply_quick_profile(profile_id: int, lsfg_dll_ready: bool = false) -> bool:
