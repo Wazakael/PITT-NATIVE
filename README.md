@@ -7,9 +7,9 @@
 <p align="center">
   <b>Unofficial 100% Native Android (ARM64 Vulkan) Port & Zero-Asset Launcher for <i>Project P.I.T.T.</i></b><br/>
   Featuring Standalone <b>Lossless Scaling LSFG 3.1</b> (Zero ADB / Zero Root), <b>Qualcomm SGSR v1 & v2</b>, <b>FSR 1.0 / 2.2</b>, Retro Touch Controls + Sandbox, Gamepad Auto-Switch, In-App OTA Updates & Drop-In Wi-Fi LAN Co-op.<br/><br/>
-  <a href="#-english">🇬🇧 English</a> •
-  <a href="#-français">🇫🇷 Français</a> •
-  <a href="#-español">🇪🇸 Español</a> •
+  <a href="#-english"><img src="https://flagcdn.com/20x15/gb.png" width="18" alt="EN" /> English</a> •
+  <a href="#-fran%C3%A7ais"><img src="https://flagcdn.com/20x15/fr.png" width="18" alt="FR" /> Français</a> •
+  <a href="#-espa%C3%B1ol"><img src="https://flagcdn.com/20x15/es.png" width="18" alt="ES" /> Español</a> •
   <a href="#-faq--quick-tips">❓ FAQ</a>
 </p>
 
@@ -37,7 +37,7 @@
 
 ---
 
-## 🇬🇧 English
+## <img src="https://flagcdn.com/24x18/gb.png" width="24" alt="EN" /> English
 
 ### ⚠️ Legal Notice / Disclaimer
 - **P.I.T.T NATIVE contains ZERO copyrighted game assets** (no 3D scenes, no textures, no audio, no translations from *Project P.I.T.T.*) and **ZERO `Lossless.dll`**.
@@ -69,7 +69,7 @@
 - **Direct In-App OTA Auto-Updater, Save Backup & Smart Auto-Pause**:
   - Downloads signed APK updates directly in-app with live progress and launches Android's installer.
   - **1-Click Export Save Backup** to `Download/PITT_NATIVE_Backups/` (no root) + **Smart Solo Auto-Pause** on incoming calls or app switch + **Export Bug Report**.
-- **Full 100% 10-Language Support** (with universal multilingual font fallback): 🇬🇧 English, 🇫🇷 Français, 🇪🇸 Español, 🇩🇪 Deutsch, 🇧🇷 Português (BR), 🇵🇱 Polski, 🇷🇺 Русский, 🇨🇳 中文, 🇯🇵 日本語, 🇰🇷 한국어.
+- **Full 100% 10-Language Support** (with universal multilingual font fallback): <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 📱 Requirements
 - **Android 10+** (ARM64 / `arm64-v8a` only)
@@ -86,7 +86,7 @@
 
 ---
 
-## 🇫🇷 Français
+## <img src="https://flagcdn.com/24x18/fr.png" width="24" alt="FR" /> Français
 
 ### ⚠️ Avertissement Légal
 - **P.I.T.T NATIVE ne contient AUCUNE ressource propriétaire du jeu** (aucune scène 3D, texture, musique/son ou traduction de *Project P.I.T.T.*) et **AUCUN `Lossless.dll`**.
@@ -105,7 +105,7 @@
   - **Mode Sandbox 100 % tactile** (bouton `SANDBOX` + `X RETOUR` dans les 10 langues sur tous les overlays) et **geste / bouton Retour natif Android**.
 - **HUD Performances interactif** : FPS (natifs + générés LSFG), température CPU, batterie (`%` + `°C`), Ping LAN et **RAM + VRAM**. **Glisser** pour déplacer (ou positions rapides anti-poinçon), **1 clic** pour **Horizontal ↔ Compact**, **double-clic** pour afficher/masquer **RAM + VRAM**.
 - **Co-op Wi-Fi LAN Drop-In (sans Steamworks)** : lancez seul en hébergeant pendant que vos amis rejoignent en cours de partie, pseudo LAN personnalisé, copie IP en 1 clic et découverte UDP automatique.
-- **Mise à jour OTA directe dans l'appli, Export de sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** (appel / retour bureau) et **10 langues 100 % intégrales** (avec police de secours multilingue) : 🇫🇷 Français, 🇬🇧 English, 🇪🇸 Español, 🇩🇪 Deutsch, 🇧🇷 Português (BR), 🇵🇱 Polski, 🇷🇺 Русский, 🇨🇳 中文, 🇯🇵 日本語, 🇰🇷 한국어.
+- **Mise à jour OTA directe dans l'appli, Export de sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** (appel / retour bureau) et **10 langues 100 % intégrales** (avec police de secours multilingue) : <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Installation
 1. Téléchargez et installez **`PITT_NATIVE_v1.2.2.apk`** depuis l'onglet [Releases](../../releases/latest).
@@ -116,7 +116,7 @@
 
 ---
 
-## 🇪🇸 Español
+## <img src="https://flagcdn.com/24x18/es.png" width="24" alt="ES" /> Español
 
 ### ⚠️ Aviso Legal
 - **P.I.T.T NATIVE NO incluye ningún recurso propietario del juego** ni **`Lossless.dll`**.
@@ -129,7 +129,7 @@
 - **Upscaling móvil unificado**: **Qualcomm SGSR v1 / v2**, **FSR 1.0 / 2.2**, **Perfiles gráficos rápidos** y **Límite de FPS dinámico según los Hz de pantalla** + deslizador personalizado.
 - **Controles táctiles retro + Modo Sandbox + Mando automático**: Editor de diseño táctil, sensibilidad e invertir eje Y táctil independientes del mando, botón táctil **`SANDBOX`**, botón **`X VOLVER`** en 10 idiomas y soporte nativo del **gesto Atrás de Android**.
 - **HUD de rendimiento interactivo**: arrastra libremente (o elige posición anti-notch), **1 toque** para **Horizontal ↔ Compacto**, **doble toque** para activar **RAM + VRAM**.
-- **Co-op Wi-Fi LAN Drop-In** (unirse en mitad de la partida), **Actualizador OTA integrado**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : 🇪🇸 Español, 🇬🇧 English, 🇫🇷 Français, 🇩🇪 Deutsch, 🇧🇷 Português (BR), 🇵🇱 Polski, 🇷🇺 Русский, 🇨🇳 中文, 🇯🇵 日本語, 🇰🇷 한국어.
+- **Co-op Wi-Fi LAN Drop-In** (unirse en mitad de la partida), **Actualizador OTA integrado**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Instalación
 1. Descarga e instala **`PITT_NATIVE_v1.2.2.apk`** desde [Releases](../../releases/latest).
