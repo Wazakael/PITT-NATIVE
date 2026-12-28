@@ -1347,11 +1347,15 @@ var _lb_body_vbox: VBoxContainer = null
 var _lb_scroll: ScrollContainer = null
 var _lb_rows_box: VBoxContainer = null
 var _lb_my_rank_lbl: Label = null
+var _lb_rename_btn: Button = null
+var _lb_rename_modal: Control = null
 var _lb_collapsed: bool = false
 var _lb_drag_id: int = -1
 var _lb_drag_accum: float = 0.0
 var _lb_font: Font = null
 var _lb_update_banner_offset: float = 0.0
+var _coop_base_text: String = ""
+var _coop_active_lobbies: int = 0
 
 
 func _get_lb_locale() -> String:
@@ -1472,14 +1476,26 @@ func _build_top50_leaderboard_widget() -> void :
 	var sep2 := HSeparator.new()
 	_lb_body_vbox.add_child(sep2)
 
-	# Sticky local player global rank row
+	# Sticky local player global rank row + quick rename button
+	var footer_hb := HBoxContainer.new()
+	footer_hb.add_theme_constant_override("separation", 6)
+	_lb_body_vbox.add_child(footer_hb)
+
 	_lb_my_rank_lbl = Label.new()
+	_lb_my_rank_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lb_my_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if _lb_font:
 		_lb_my_rank_lbl.add_theme_font_override("font", _lb_font)
 	_lb_my_rank_lbl.add_theme_font_size_override("font_size", 12)
 	_lb_my_rank_lbl.add_theme_color_override("font_color", Color(0.22, 0.96, 0.52, 1.0))
-	_lb_body_vbox.add_child(_lb_my_rank_lbl)
+	footer_hb.add_child(_lb_my_rank_lbl)
+
+	_lb_rename_btn = Button.new()
+	_lb_rename_btn.text = "✎"
+	_lb_rename_btn.custom_minimum_size = Vector2(30, 26)
+	_lb_rename_btn.add_theme_font_size_override("font_size", 14)
+	_lb_rename_btn.pressed.connect(_open_quick_rename_modal)
+	footer_hb.add_child(_lb_rename_btn)
 
 	if LocalizationManager and not LocalizationManager.locale_changed.is_connected(_on_lb_locale_changed):
 		LocalizationManager.locale_changed.connect(_on_lb_locale_changed)
@@ -1594,6 +1610,130 @@ func _refresh_top50_leaderboard_async() -> void :
 	if not is_instance_valid(self):
 		return
 	_render_lb_data(data)
+	_update_coop_lobby_badge_async()
+
+
+func _update_coop_lobby_badge_async() -> void :
+	if coop_button == null or EOSManager == null or not EOSManager.eos_logged_in:
+		return
+	if _coop_base_text == "":
+		_coop_base_text = coop_button.text
+	var lobbies: Array = await HLobbies.search_by_bucket_id_async("PITT_NATIVE_V1")
+	if not is_instance_valid(self) or coop_button == null:
+		return
+	_coop_active_lobbies = lobbies.size()
+	if _coop_active_lobbies > 0:
+		coop_button.text = "%s (%d)" % [_coop_base_text, _coop_active_lobbies]
+	else:
+		coop_button.text = _coop_base_text
+
+
+func _open_quick_rename_modal() -> void :
+	if _lb_rename_modal != null and is_instance_valid(_lb_rename_modal):
+		_lb_rename_modal.queue_free()
+	var overlay := ColorRect.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.0, 0.0, 0.0, 0.72)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_lb_rename_modal = overlay
+	add_child(overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(cc)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(460, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.095, 0.98)
+	sb.border_color = Color(0.98, 0.74, 0.12, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 20
+	sb.content_margin_bottom = 20
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = LocalizationManager.tr_ui("LAN_NICK_HINT") if LocalizationManager else "Player Nickname"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _lb_font:
+		title.add_theme_font_override("font", _lb_font)
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", Color(0.98, 0.74, 0.12, 1.0))
+	vb.add_child(title)
+
+	var le := LineEdit.new()
+	le.text = _get_my_display_name()
+	le.max_length = 20
+	le.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	le.custom_minimum_size = Vector2(0, 52)
+	if _lb_font:
+		le.add_theme_font_override("font", _lb_font)
+	le.add_theme_font_size_override("font_size", 18)
+	vb.add_child(le)
+
+	var err_lbl := Label.new()
+	err_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	err_lbl.add_theme_font_size_override("font_size", 13)
+	err_lbl.add_theme_color_override("font_color", Color(1.0, 0.35, 0.30, 1.0))
+	err_lbl.visible = false
+	vb.add_child(err_lbl)
+
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 16)
+	vb.add_child(btns)
+
+	var b_cancel := Button.new()
+	b_cancel.text = LocalizationManager.tr_ui("BTN_CANCEL") if LocalizationManager else "Cancel"
+	b_cancel.custom_minimum_size = Vector2(150, 48)
+	if _lb_font:
+		b_cancel.add_theme_font_override("font", _lb_font)
+	b_cancel.add_theme_font_size_override("font_size", 15)
+	b_cancel.pressed.connect( func(): overlay.queue_free())
+	btns.add_child(b_cancel)
+
+	var b_ok := Button.new()
+	b_ok.text = "OK"
+	b_ok.custom_minimum_size = Vector2(150, 48)
+	if _lb_font:
+		b_ok.add_theme_font_override("font", _lb_font)
+	b_ok.add_theme_font_size_override("font_size", 15)
+	b_ok.add_theme_color_override("font_color", Color(0.22, 0.96, 0.52, 1.0))
+	var apply_fn := func():
+		var ts_script := load("res://scripts/net/text_sanitizer.gd")
+		var res: Dictionary = ts_script.call("validate", le.text, false) if ts_script else {"ok": true, "clean": le.text.strip_edges()}
+		if not bool(res.get("ok", false)) or String(res.get("clean", "")) == "":
+			err_lbl.text = "Invalid nickname (3-20 chars)"
+			err_lbl.visible = true
+			return
+		var clean_n: String = String(res["clean"])
+		var cfg := ConfigFile.new()
+		cfg.load("user://lan_profile.cfg")
+		cfg.set_value("lan", "nickname", clean_n)
+		cfg.save("user://lan_profile.cfg")
+		if Net and Net.transport and Net.transport.has_method("set_local_name"):
+			Net.transport.call("set_local_name", clean_n)
+		if coop_menu != null:
+			var inp: Variant = coop_menu.get("_lan_nick_input")
+			if inp is LineEdit:
+				(inp as LineEdit).text = clean_n
+		overlay.queue_free()
+		if EOSManager and not EOSManager.cached_leaderboard.is_empty():
+			_render_lb_data(EOSManager.cached_leaderboard)
+		else:
+			_update_my_rank_footer(0, _get_best_local_score())
+	b_ok.pressed.connect(apply_fn)
+	le.text_submitted.connect( func(_t: String): apply_fn.call())
+	btns.add_child(b_ok)
+	le.grab_focus()
 
 
 func _render_lb_status(msg: String) -> void :

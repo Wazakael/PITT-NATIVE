@@ -47,6 +47,20 @@ var _show_ram: bool = false
 var _thermal_hot_ticks: int = 0
 var _thermal_cool_ticks: int = 0
 var _thermal_orig_scale: float = -1.0
+var _low_bat_saved: bool = false
+
+const LOW_BAT_MSG_I18N := {
+	"en": "Low battery (<10%) — Emergency auto-save complete!",
+	"fr": "Batterie faible (<10%) — Auto-sauvegarde d'urgence effectuée !",
+	"es": "¡Batería baja (<10%) — Autoguardado de emergencia listo!",
+	"de": "Akku schwach (<10%) — Notfall-Speicherung abgeschlossen!",
+	"pt-br": "Bateria fraca (<10%) — Salvamento de emergência concluído!",
+	"pl": "Niski poziom baterii (<10%) — Zapis awaryjny wykonany!",
+	"ru": "Низкий заряд (<10%) — Аварийное сохранение выполнено!",
+	"cn": "电量不足 (<10%) — 已完成紧急自动保存！",
+	"jp": "バッテリー残量低下 (<10%) — 緊急オートセーブ完了！",
+	"ko": "배터리 부족 (<10%) — 긴급 자동 저장 완료!",
+}
 var hud_pos_preset: int = 0
 var _accum: float = 0.0
 var _android_plugin: Object = null
@@ -214,10 +228,25 @@ func _clamp_to_viewport() -> void :
 	var vp_sz := vp.get_visible_rect().size
 	var min_sz := _panel.get_combined_minimum_size()
 	var sz := Vector2(maxf(_panel.size.x, min_sz.x), maxf(_panel.size.y, min_sz.y))
-	var max_x := maxf(EDGE_MARGIN, vp_sz.x - sz.x - EDGE_MARGIN)
-	var max_y := maxf(EDGE_MARGIN, vp_sz.y - sz.y - EDGE_MARGIN)
-	_panel.position.x = clampf(_panel.position.x, EDGE_MARGIN, max_x)
-	_panel.position.y = clampf(_panel.position.y, EDGE_MARGIN, max_y)
+	var base_x := 26.0 if OS.has_feature("android") else EDGE_MARGIN
+	var base_y := 18.0 if OS.has_feature("android") else EDGE_MARGIN
+	var pad_l := base_x
+	var pad_t := base_y
+	var pad_r := base_x
+	var pad_b := base_y
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	if win_sz.x > 0.0 and win_sz.y > 0.0 and safe.size.x > 0 and safe.size.y > 0:
+		var sx := vp_sz.x / win_sz.x
+		var sy := vp_sz.y / win_sz.y
+		pad_l = maxf(base_x, clampf(float(safe.position.x) * sx, 0.0, 110.0))
+		pad_t = maxf(base_y, clampf(float(safe.position.y) * sy, 0.0, 72.0))
+		pad_r = maxf(base_x, clampf((win_sz.x - float(safe.end.x)) * sx, 0.0, 110.0))
+		pad_b = maxf(base_y, clampf((win_sz.y - float(safe.end.y)) * sy, 0.0, 64.0))
+	var max_x := maxf(pad_l, vp_sz.x - sz.x - pad_r)
+	var max_y := maxf(pad_t, vp_sz.y - sz.y - pad_b)
+	_panel.position.x = clampf(_panel.position.x, pad_l, max_x)
+	_panel.position.y = clampf(_panel.position.y, pad_t, max_y)
 
 
 func snap_to_preset(preset: int) -> void :
@@ -518,6 +547,19 @@ func _refresh_text() -> void :
 		PostProcessManager.render_scale = _thermal_orig_scale
 		PostProcessManager.apply_render_scale()
 		_thermal_orig_scale = -1.0
+
+	# 4a. Emergency Low-Battery Auto-Save (<10% when not charging in Solo mode)
+	if bat_pct > 0 and bat_pct <= 10 and not bat_chg:
+		if not _low_bat_saved and GameState != null and bool(GameState.get("is_game_started")) and (Net == null or not Net.in_session()):
+			_low_bat_saved = true
+			if SaveManager != null and SaveManager.has_method("save_game"):
+				SaveManager.save_game()
+			var hud := get_tree().get_first_node_in_group("HUD")
+			if hud != null and hud.has_method("show_notification_message"):
+				var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+				hud.call("show_notification_message", String(LOW_BAT_MSG_I18N.get(loc, LOW_BAT_MSG_I18N["en"])))
+	elif bat_pct >= 15 or bat_chg:
+		_low_bat_saved = false
 
 	var bat_str := "BAT --"
 	var bat_col := Color(0.65, 0.70, 0.78, 1.0)
