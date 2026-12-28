@@ -10,7 +10,7 @@ const TextSanitizer := preload("res://scripts/net/text_sanitizer.gd")
 #   - Recherche lobbies publics + connexion directe par code de salle 6 car.
 # ==============================================================================
 
-const SOCKET_NAME: String = "PITT_COOP"
+const SOCKET_NAME: String = "PITTCOOP"
 const BUCKET_ID: String = "PITT_NATIVE_V1"
 
 var _peer: EOSGMultiplayerPeer = null
@@ -110,13 +110,17 @@ func _create_lobby_async(max_members: int) -> void :
 		},
 	})
 	if new_lobby == null:
-		push_warning("[EOSTransport] create_lobby_async failed: %s" % str(HLobbies.last_result))
+		EOSManager.last_eos_error = "EOS Lobby: %s" % EOS.result_str(HLobbies.last_result)
+		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
+		push_warning("[EOSTransport] create_lobby_async failed: %s" % EOSManager.last_eos_error)
 		lobby_created.emit(0)
 		return
 
 	var p := EOSGMultiplayerPeer.new()
 	var err: int = p.create_server(SOCKET_NAME)
 	if err != OK:
+		EOSManager.last_eos_error = "EOS P2P Server err %d" % err
+		EOSManager.eos_login_changed.emit(false, EOSManager.last_eos_error)
 		push_warning("[EOSTransport] EOSGMultiplayerPeer.create_server failed: %d" % err)
 		await new_lobby.destroy_async()
 		lobby_created.emit(0)

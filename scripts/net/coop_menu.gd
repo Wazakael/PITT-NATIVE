@@ -442,6 +442,8 @@ func _refresh() -> void :
 
 	if status == "":
 		status = tr("COOP_STATUS_IDLE") if Net.is_available() else tr("COOP_ERR_UNAVAILABLE")
+	if EOSManager and EOSManager.last_eos_error != "":
+		status += " (%s)" % EOSManager.last_eos_error
 
 	_status.text = status
 

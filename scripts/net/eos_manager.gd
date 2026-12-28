@@ -54,6 +54,7 @@ var eos_initialized: bool = false
 var eos_logged_in: bool = false
 var _eos_login_in_flight: bool = false
 var last_kick_message: String = ""
+var last_eos_error: String = ""
 
 # Réglages vocaux
 var voice_mode: int = VoiceMode.PUSH_TO_TALK
@@ -112,13 +113,22 @@ func _load_eos_secrets() -> void :
 	if ResourceLoader.exists(_SECRETS_PATH):
 		var sc := load(_SECRETS_PATH) as GDScript
 		if sc:
-			var cmap: Dictionary = sc.get_script_constant_map()
-			_cred_product_id = String(cmap.get("PRODUCT_ID", PRODUCT_ID))
-			_cred_sandbox_id = String(cmap.get("SANDBOX_ID", SANDBOX_ID))
-			_cred_deployment_id = String(cmap.get("DEPLOYMENT_ID", DEPLOYMENT_ID))
-			_cred_client_id = String(cmap.get("CLIENT_ID", CLIENT_ID))
-			_cred_client_secret = String(cmap.get("CLIENT_SECRET", CLIENT_SECRET))
-			_cred_encryption_key = String(cmap.get("ENCRYPTION_KEY", ENCRYPTION_KEY))
+			if sc.has_method("get_creds"):
+				var d: Dictionary = sc.call("get_creds")
+				_cred_product_id = String(d.get("product_id", PRODUCT_ID))
+				_cred_sandbox_id = String(d.get("sandbox_id", SANDBOX_ID))
+				_cred_deployment_id = String(d.get("deployment_id", DEPLOYMENT_ID))
+				_cred_client_id = String(d.get("client_id", CLIENT_ID))
+				_cred_client_secret = String(d.get("client_secret", CLIENT_SECRET))
+				_cred_encryption_key = String(d.get("encryption_key", ENCRYPTION_KEY))
+			else:
+				var cmap: Dictionary = sc.get_script_constant_map()
+				_cred_product_id = String(cmap.get("PRODUCT_ID", PRODUCT_ID))
+				_cred_sandbox_id = String(cmap.get("SANDBOX_ID", SANDBOX_ID))
+				_cred_deployment_id = String(cmap.get("DEPLOYMENT_ID", DEPLOYMENT_ID))
+				_cred_client_id = String(cmap.get("CLIENT_ID", CLIENT_ID))
+				_cred_client_secret = String(cmap.get("CLIENT_SECRET", CLIENT_SECRET))
+				_cred_encryption_key = String(cmap.get("ENCRYPTION_KEY", ENCRYPTION_KEY))
 
 
 func _ensure_local_device_uid() -> void :
@@ -187,7 +197,10 @@ func ensure_eos_ready_async(display_name: String) -> bool:
 		return true
 
 	_eos_login_in_flight = true
+	last_eos_error = ""
 	if not HPlatform.is_ready():
+		# Créer explicitement le dossier cache EOS (obligatoire sur Android !)
+		DirAccess.make_dir_recursive_absolute(HPlatform.cache_directory)
 		var creds := HCredentials.new()
 		creds.product_name = "PITT NATIVE"
 		creds.product_version = String(ProjectSettings.get_setting("application/config/version", "1.3.0"))
@@ -200,7 +213,8 @@ func ensure_eos_ready_async(display_name: String) -> bool:
 		var ok_plat: bool = await HPlatform.setup_eos_async(creds)
 		if not ok_plat and not HPlatform.is_ready():
 			_eos_login_in_flight = false
-			eos_login_changed.emit(false, "EOS Init err: %s" % str(HPlatform.last_result))
+			last_eos_error = "EOS Init: %s (plug=%s)" % [EOS.result_str(HPlatform.last_result), str(Engine.has_singleton("EOSG"))]
+			eos_login_changed.emit(false, last_eos_error)
 			return false
 		eos_initialized = true
 		# Autoriser les relais P2P EOS (indispensable en 4G/5G et derrière NAT strict !)
@@ -212,7 +226,8 @@ func ensure_eos_ready_async(display_name: String) -> bool:
 		if not ok_login or not HAuth.is_logged_in():
 			_eos_login_in_flight = false
 			eos_logged_in = false
-			eos_login_changed.emit(false, "EOS Login err: %s" % str(HAuth.last_result))
+			last_eos_error = "EOS Login: %s" % EOS.result_str(HAuth.last_result)
+			eos_login_changed.emit(false, last_eos_error)
 			return false
 
 	local_puid = HAuth.product_user_id
