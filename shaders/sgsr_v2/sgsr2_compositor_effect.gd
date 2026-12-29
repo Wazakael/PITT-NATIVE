@@ -38,6 +38,11 @@ func cleanup() -> void :
 	_free_all_resources()
 
 
+func release_textures() -> void :
+	_free_textures()
+	_reset_history = true
+
+
 func request_history_reset() -> void :
 	_reset_history = true
 

@@ -17,16 +17,16 @@ var _cold_cache: int = -1
 func is_flagship_gpu() -> bool:
 	if not OS.has_feature("android"):
 		return true
+	if PostProcessManager != null and PostProcessManager.has_method("detect_gpu_profile"):
+		return int(PostProcessManager.detect_gpu_profile().get("tier", 0)) >= 1
 	var gpu := RenderingServer.get_video_adapter_name().to_lower()
-	# Match true flagship GPUs only (Adreno 830/840/850, 740/750, Immortalis-G720/G925)
-	# Excludes mid-range Adreno 810 (Snapdragon 7s Gen 4, e.g. POCO M8 Pro 5G) & Adreno 710-735
 	for kw in [
 		"adreno (tm) 85", "adreno 85",
 		"adreno (tm) 84", "adreno 84",
 		"adreno (tm) 83", "adreno 83",
 		"adreno (tm) 75", "adreno 75",
 		"adreno (tm) 74", "adreno 74",
-		"immortalis-g9", "immortalis-g72",
+		"immortalis-g9", "immortalis-g72", "xclipse 94", "xclipse 95",
 	]:
 		if gpu.contains(kw):
 			return true

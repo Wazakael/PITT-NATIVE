@@ -1117,14 +1117,10 @@ func _update_version_label() -> void :
 	var prefix: String = "DEMO " if GameState.IS_DEMO else ""
 	version_label.text = "%sV%s" % [prefix, version_string]
 	if OS.has_feature("android"):
-		var win_sz := DisplayServer.window_get_size()
-		var safe := DisplayServer.get_display_safe_area()
 		var vp := get_viewport()
 		var vp_sz := vp.get_visible_rect().size if vp else Vector2(1706, 960)
-		var shift_x := 28.0
-		if win_sz.x > 0:
-			var sx := vp_sz.x / float(win_sz.x)
-			shift_x = maxf(28.0, float(safe.position.x) * sx + 12.0)
+		var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"left": 14.0}
+		var shift_x := maxf(14.0, float(ins.get("left", 6.0)) + 8.0)
 		if version_label.offset_left < shift_x:
 			var delta_x := shift_x - version_label.offset_left
 			version_label.offset_left += delta_x
@@ -1554,18 +1550,14 @@ func _build_top50_leaderboard_widget() -> void :
 func _apply_lb_safe_area() -> void :
 	if _lb_panel == null:
 		return
-	var right_pad := 24.0
-	var top_pad := 20.0
+	var right_pad := 18.0
+	var top_pad := 16.0
 	if OS.has_feature("android"):
-		var win_sz := DisplayServer.window_get_size()
-		var safe := DisplayServer.get_display_safe_area()
 		var vp := get_viewport()
 		var vp_sz := vp.get_visible_rect().size if vp else Vector2(1706, 960)
-		if win_sz.x > 0 and win_sz.y > 0:
-			var sx := vp_sz.x / float(win_sz.x)
-			var sy := vp_sz.y / float(win_sz.y)
-			right_pad = maxf(54.0, float(win_sz.x - safe.end.x) * sx + 22.0)
-			top_pad = maxf(20.0, float(safe.position.y) * sy + 10.0)
+		var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"right": 18.0, "top": 16.0}
+		right_pad = maxf(18.0, float(ins.get("right", 6.0)) + 12.0)
+		top_pad = maxf(16.0, float(ins.get("top", 6.0)) + 10.0)
 	_lb_panel.offset_right = -right_pad
 	_lb_panel.offset_left = -right_pad - 360.0
 	var final_top := top_pad + _lb_update_banner_offset

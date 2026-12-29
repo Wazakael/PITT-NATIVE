@@ -89,6 +89,8 @@ const NO_PSX_DITHER = 0.0
 const NO_PSX_COLOR_DEPTH = 2560
 const RETRO_TARGET_HEIGHT: = 360.0
 
+var _display_insets_cache: Dictionary = {}
+var _display_insets_mtime: int = -1
 var _shadowed_lights: Array = []
 
 
@@ -163,11 +165,11 @@ var graphics_presets = {
 
 
 		"directional_shadow_size": 2048, 
-		"directional_shadow_16_bits": false, 
+		"directional_shadow_16_bits": true, 
 		"directional_shadow_filter": "hard", 
 
 		"positional_shadow_size": 2048, 
-		"positional_shadow_16_bits": false, 
+		"positional_shadow_16_bits": true, 
 		"positional_shadow_filter": "hard", 
 
 		"positional_quadrant_subdiv": [
@@ -274,9 +276,13 @@ func _attach_sgsr2_to_world_envs(enable_sgsr2: bool) -> void :
 		return
 	var enable_fg: bool = lsfg_multiplier >= 2 and _fg_effect != null and not bool(_fg_effect.get("_failed"))
 	if _sgsr2_effect != null:
+		var was_enabled := _sgsr2_effect.enabled
 		_sgsr2_effect.enabled = enable_sgsr2
 		if enable_sgsr2:
 			_sgsr2_effect.request_history_reset()
+		elif was_enabled:
+			# Free 4x RGBA16F compute history/motion textures immediately when SGSR2 is turned OFF
+			RenderingServer.call_on_render_thread(_sgsr2_effect.release_textures)
 	if _fg_effect != null:
 		_fg_effect.enabled = enable_fg
 	if _sgsr2_jitter != null:
@@ -619,8 +625,8 @@ func apply_graphics_preset(preset_name: String):
 		_toggle_shadows(true)
 		_adjust_maw_red_glow(true)
 
-	# Finer volumetric fog froxels on flagship GPUs (reduces blocky red halos around ToolTube)
-	if ResourceWarmer != null and ResourceWarmer.has_method("is_flagship_gpu") and ResourceWarmer.is_flagship_gpu():
+	# Keep volumetric fog at 32x32 on Android to prevent 4x voxel thermal overhead on mobile GPUs
+	if not OS.has_feature("android") and ResourceWarmer != null and ResourceWarmer.has_method("is_flagship_gpu") and ResourceWarmer.is_flagship_gpu():
 		RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
 	else:
 		RenderingServer.environment_set_volumetric_fog_volume_size(32, 32)
@@ -809,25 +815,30 @@ func load_graphics_settings():
 		settings_loaded = true
 		print("Graphics settings loaded - Window: ", window_size, " Render scale: ", render_scale, " Preset: ", current_preset)
 	else:
-		current_preset = _detect_first_run_preset()
-		fps_limit_choice = default_fps
-		fill_screen = true
-		apply_fill_screen()
-		window_size = Vector2i(1920, 1080)
-		if not is_android:
+		if is_android:
+			apply_auto_gpu_profile(false)
+		else:
+			current_preset = _detect_first_run_preset()
+			fps_limit_choice = default_fps
+			fill_screen = true
+			apply_fill_screen()
+			window_size = Vector2i(1920, 1080)
 			DisplayServer.window_set_size(window_size)
 
 		await get_tree().process_frame
 
 		apply_graphics_preset(current_preset)
+		apply_render_scale()
 		apply_quality_extras()
 		_update_base_resolution()
 		update_post_processing()
 		apply_vsync()
 		apply_fps_limit()
 		apply_brightness()
+		if is_android:
+			save_graphics_settings()
 		settings_loaded = true
-		print("No saved settings, using defaults")
+		print("No saved settings, applied auto GPU profile: ", current_preset, " upscaler=", upscaling_mode, " scale=", render_scale)
 
 
 func on_resolution_changed(new_size: Vector2i):
@@ -843,8 +854,11 @@ func apply_fps_limit():
 	# Rescue guard: prevent accidental sub-20 FPS lock (e.g. from v1.2.1 OptionButton ID=5 bug)
 	if fps_limit_choice > 0 and fps_limit_choice < 20:
 		fps_limit_choice = 60
-	# Honor user's exact native base FPS limit directly in menus AND gameplay
-	# (avoids 144Hz/3 = 48 FPS snap when opening Pause or changing custom FPS limits for LSFG!)
+	# On Android with VSYNC_MAILBOX, uncapped max_fps=0 spins CPU/GPU at 100% discarding frames -> cap to panel Hz!
+	if OS.has_feature("android") and fps_limit_choice == 0 and vsync_enabled:
+		var hz := int(round(DisplayServer.screen_get_refresh_rate()))
+		Engine.max_fps = hz if (hz >= 40 and hz <= 240) else 60
+		return
 	Engine.max_fps = fps_limit_choice
 
 
@@ -948,13 +962,25 @@ func _toggle_shadows(state: bool) -> void :
 			if new_lights_found:
 				print("[Census] shadows OFF on %d lights (%d new found)" % [_shadowed_lights.size(), _shadowed_lights.size()])
 	else:
-
 		for l in _shadowed_lights:
 			if is_instance_valid(l):
 				l.shadow_enabled = true
-
-		print("[Census] shadows restored on %d lights" % _shadowed_lights.size())
 		_shadowed_lights.clear()
+		# Always enforce Android shadow distance-fade on ALL active Omni/Spot lights (even when booting directly in Medium/High!)
+		if OS.has_feature("android"):
+			var stack: Array[Node] = [get_tree().root]
+			var faded_cnt := 0
+			while not stack.is_empty():
+				var node: Node = stack.pop_back()
+				stack.append_array(node.get_children())
+				if (node is OmniLight3D or node is SpotLight3D) and (node as Light3D).shadow_enabled:
+					var dl := node as Light3D
+					dl.distance_fade_enabled = true
+					dl.distance_fade_begin = 28.0
+					dl.distance_fade_shadow = 22.0
+					dl.distance_fade_length = 10.0
+					faded_cnt += 1
+			print("[Census] Android distance-fade shadows enforced on %d lights" % faded_cnt)
 
 
 func _detect_first_run_preset() -> String:
@@ -985,31 +1011,164 @@ func get_touch_hud() -> CanvasLayer:
 	return _touch_hud
 
 
-func reset_graphics_defaults() -> bool:
+func get_real_safe_insets(vp_sz: Vector2) -> Dictionary:
+	# Returns exact per-device viewport insets {left, top, right, bottom, has_rounded_corners, max_corner_px}
+	# Square-screen UDC phones (e.g. Nubia Z80 Ultra: corner=0, cutout=0) get crisp flush margins (6px)!
+	# Rounded / punch-hole phones get exact hardware corner radius + display cutout clearance.
+	var res := {
+		"left": 6.0, "top": 6.0, "right": 6.0, "bottom": 6.0,
+		"has_rounded_corners": false, "max_corner_px": 0.0,
+	}
+	if not OS.has_feature("android") or vp_sz.x <= 10.0 or vp_sz.y <= 10.0:
+		return res
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var sx := vp_sz.x / win_sz.x if win_sz.x > 0.0 else 1.0
+	var sy := vp_sz.y / win_sz.y if win_sz.y > 0.0 else 1.0
+
+	var p := "user://pitt_display_insets.txt"
+	if FileAccess.file_exists(p):
+		var mt := int(FileAccess.get_modified_time(p))
+		if mt != _display_insets_mtime or _display_insets_cache.is_empty():
+			_display_insets_mtime = mt
+			_display_insets_cache.clear()
+			for line in FileAccess.get_file_as_string(p).split("\n"):
+				var eq := line.find("=")
+				if eq > 0:
+					_display_insets_cache[line.substr(0, eq).strip_edges()] = int(line.substr(eq + 1).strip_edges())
+		var dw := float(_display_insets_cache.get("win_w", 0))
+		var dh := float(_display_insets_cache.get("win_h", 0))
+		if dw > 0.0 and dh > 0.0:
+			sx = vp_sz.x / dw
+			sy = vp_sz.y / dh
+		var cut_l := float(_display_insets_cache.get("cut_l", 0)) * sx
+		var cut_t := float(_display_insets_cache.get("cut_t", 0)) * sy
+		var cut_r := float(_display_insets_cache.get("cut_r", 0)) * sx
+		var cut_b := float(_display_insets_cache.get("cut_b", 0)) * sy
+		var c_tl := float(_display_insets_cache.get("c_tl", 0))
+		var c_tr := float(_display_insets_cache.get("c_tr", 0))
+		var c_bl := float(_display_insets_cache.get("c_bl", 0))
+		var c_br := float(_display_insets_cache.get("c_br", 0))
+		var max_c := maxf(maxf(c_tl, c_tr), maxf(c_bl, c_br))
+		var rounded := max_c > 8.0
+		var rc_l := maxf(c_tl, c_bl) * 0.40 * sx if rounded else 0.0
+		var rc_r := maxf(c_tr, c_br) * 0.40 * sx if rounded else 0.0
+		var rc_t := maxf(c_tl, c_tr) * 0.24 * sy if rounded else 0.0
+		var rc_b := maxf(c_bl, c_br) * 0.24 * sy if rounded else 0.0
+		var base_pad := 6.0
+		res["left"] = clampf(maxf(base_pad, maxf(cut_l, rc_l)), base_pad, 110.0)
+		res["top"] = clampf(maxf(base_pad, maxf(cut_t, rc_t)), base_pad, 72.0)
+		res["right"] = clampf(maxf(base_pad, maxf(cut_r, rc_r)), base_pad, 110.0)
+		res["bottom"] = clampf(maxf(base_pad, maxf(cut_b, rc_b)), base_pad, 64.0)
+		res["has_rounded_corners"] = rounded
+		res["max_corner_px"] = max_c
+		return res
+
+	# Fallback when native display insets file isn't available yet: trust DisplayServer.get_display_safe_area() only
+	var safe := DisplayServer.get_display_safe_area()
+	if win_sz.x > 0.0 and win_sz.y > 0.0 and safe.size.x > 0 and safe.size.y > 0:
+		var sl := clampf(float(safe.position.x) * sx, 0.0, 110.0)
+		var st := clampf(float(safe.position.y) * sy, 0.0, 72.0)
+		var sr := clampf((win_sz.x - float(safe.end.x)) * sx, 0.0, 110.0)
+		var sb := clampf((win_sz.y - float(safe.end.y)) * sy, 0.0, 64.0)
+		res["left"] = maxf(6.0, sl)
+		res["top"] = maxf(6.0, st)
+		res["right"] = maxf(6.0, sr)
+		res["bottom"] = maxf(6.0, sb)
+		res["has_rounded_corners"] = (sl > 10.0 or sr > 10.0)
+	return res
+
+
+func detect_gpu_profile() -> Dictionary:
+	# Automatic GPU tier detection:
+	# - Tier 0 (<= POCO M8 Pro 5G / Adreno 810 & mid/low GPUs): Base config (Low + Retro PSX 720p)
+	# - Tier 1 (High-End > POCO M8 Pro 5G): Medium + 50% (Qualcomm -> SGSR v2, Others -> FSR 2.2)
+	# - Tier 2 (Ultra Flagship): Medium + 55% (Qualcomm -> SGSR v2, Others -> FSR 2.2)
+	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	var vendor := RenderingServer.get_video_adapter_vendor().to_lower()
+	var model := OS.get_model_name().to_lower()
+	var is_qualcomm := vendor.contains("qualcomm") or gpu.contains("adreno")
+	var tier := 0
+
+	if not OS.has_feature("android"):
+		tier = 2 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else 0
+	elif is_qualcomm:
+		# Extract Adreno model number (e.g. "Adreno (TM) 830" -> 830, "Adreno 810" -> 810)
+		var rx := RegEx.new()
+		rx.compile("adreno[^0-9]*([0-9]{3,4})")
+		var m := rx.search(gpu)
+		var num := int(m.get_string(1)) if m else 0
+		# POCO M8 Pro 5G = Adreno 810 (Snapdragon 7s Gen 4) -> Tier 0 (base config)
+		# Above POCO M8 Pro 5G: Adreno 740/750/825 -> Tier 1; Adreno 830/840/850+ -> Tier 2
+		if num >= 830:
+			tier = 2
+		elif num >= 820 or (num >= 740 and num < 800):
+			tier = 1
+		else:
+			tier = 0
+	else:
+		# Non-Qualcomm GPUs: MediaTek (Immortalis/Mali), Samsung Exynos (Xclipse), Google Pixel (Tensor), Huawei (Maleoon)
+		if gpu.contains("immortalis-g9") or gpu.contains("immortalis g9") \
+			or gpu.contains("immortalis-g72") or gpu.contains("immortalis g72") \
+			or gpu.contains("xclipse 95") or gpu.contains("xclipse 96") \
+			or gpu.contains("dxt-48") or gpu.contains("dxt48"):
+			tier = 2
+		elif gpu.contains("immortalis-g715") or gpu.contains("immortalis g715") \
+			or gpu.contains("mali-g720") or gpu.contains("mali-g925") \
+			or gpu.contains("xclipse 94") or gpu.contains("maleoon 92") \
+			or (gpu.contains("mali-g715") and (model.contains("pixel 8") or model.contains("pixel 9") or gpu.contains("mc11") or gpu.contains("mc12"))):
+			tier = 1
+		else:
+			tier = 0
+
+	if tier == 0:
+		return {
+			"tier": 0, "is_qualcomm": is_qualcomm, "preset": "low", "psx": true,
+			"upscaling_mode": 0, "render_scale": 0.33, "aniso": 4, "fps": 60,
+			"label": "Base (Low + Retro)"
+		}
+	var up_mode := 4 if is_qualcomm else 2 # Qualcomm -> SGSR v2 (4), Non-Qualcomm -> FSR 2.2 (2)
+	var scale := 0.55 if tier >= 2 else 0.50
+	return {
+		"tier": tier, "is_qualcomm": is_qualcomm, "preset": "medium", "psx": false,
+		"upscaling_mode": up_mode, "render_scale": scale, "aniso": 4, "fps": 60,
+		"label": ("SGSR v2 %d%% (Medium)" if is_qualcomm else "FSR 2.2 %d%% (Medium)") % int(round(scale * 100.0))
+	}
+
+
+func apply_auto_gpu_profile(save_now: bool = true) -> bool:
 	var old_lsfg := lsfg_multiplier
-	apply_graphics_preset("low")
+	var prof := detect_gpu_profile()
+	current_preset = String(prof["preset"])
+	psx_enabled = bool(prof["psx"])
 	retro_target_height = 720.0 if OS.has_feature("android") else 360.0
-	apply_psx_toggle(true)
-	upscaling_mode = 0
+	upscaling_mode = int(prof["upscaling_mode"])
+	render_scale = float(prof["render_scale"])
+	quality_preset_index = 5
 	aa_mode = 0
-	anisotropic_level = 4
-	render_scale = 0.33 if OS.has_feature("android") else 1.0
-	quality_preset_index = 5 if OS.has_feature("android") else 0
-	fps_limit_choice = 60
+	anisotropic_level = int(prof["aniso"])
+	fps_limit_choice = int(prof["fps"])
 	fov_value = 70.0
 	brightness = 1.0
 	vsync_enabled = true
 	fill_screen = true
 	lsfg_flow_scale = 0.65
 	set_lsfg_multiplier(0)
+	apply_graphics_preset(current_preset)
+	apply_psx_toggle(psx_enabled)
 	apply_render_scale()
 	apply_quality_extras()
 	apply_fps_limit()
 	apply_brightness()
 	apply_vsync()
 	apply_fill_screen()
-	save_graphics_settings()
+	if save_now:
+		save_graphics_settings()
+	print("[Graphics] Auto GPU profile applied: ", prof["label"], " (GPU=", RenderingServer.get_video_adapter_name(), ")")
 	return lsfg_multiplier != old_lsfg
+
+
+func reset_graphics_defaults() -> bool:
+	return apply_auto_gpu_profile(true)
 
 
 func apply_quick_profile(profile_id: int, lsfg_dll_ready: bool = false) -> bool:

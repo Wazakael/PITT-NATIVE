@@ -983,20 +983,18 @@ func _trigger_sandbox() -> void :
 func _apply_safe_area_insets() -> void :
 	if _root_ctrl == null:
 		return
-	var win_sz := Vector2(DisplayServer.window_get_size())
-	var safe := DisplayServer.get_display_safe_area()
 	var vp := get_viewport()
-	if vp == null or win_sz.x <= 0.0 or win_sz.y <= 0.0 or safe.size.x <= 0 or safe.size.y <= 0:
+	if vp == null:
 		return
 	var vp_sz := vp.get_visible_rect().size
-	var sx := vp_sz.x / win_sz.x
-	var sy := vp_sz.y / win_sz.y
-	var min_x := 18.0 if OS.has_feature("android") else 0.0
-	var min_y := 12.0 if OS.has_feature("android") else 0.0
-	var pad_l := maxf(min_x, clampf(float(safe.position.x) * sx, 0.0, 110.0))
-	var pad_t := maxf(min_y, clampf(float(safe.position.y) * sy, 0.0, 72.0))
-	var pad_r := maxf(min_x, clampf((win_sz.x - float(safe.end.x)) * sx, 0.0, 110.0))
-	var pad_b := maxf(min_y, clampf((win_sz.y - float(safe.end.y)) * sy, 0.0, 64.0))
+	if vp_sz.x <= 10.0 or vp_sz.y <= 10.0:
+		return
+	var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	var has_round: bool = bool(ins.get("has_rounded_corners", false))
+	var pad_l := float(ins.get("left", 0.0)) if (has_round or float(ins.get("left", 0.0)) > 8.0) else 0.0
+	var pad_t := float(ins.get("top", 0.0)) if (has_round or float(ins.get("top", 0.0)) > 8.0) else 0.0
+	var pad_r := float(ins.get("right", 0.0)) if (has_round or float(ins.get("right", 0.0)) > 8.0) else 0.0
+	var pad_b := float(ins.get("bottom", 0.0)) if (has_round or float(ins.get("bottom", 0.0)) > 8.0) else 0.0
 	_root_ctrl.offset_left = pad_l
 	_root_ctrl.offset_top = pad_t
 	_root_ctrl.offset_right = -pad_r

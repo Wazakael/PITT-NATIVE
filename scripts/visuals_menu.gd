@@ -86,6 +86,8 @@ var _touch_labels_label: Label = null
 var _touch_labels_toggle: CheckBox = null
 var _backup_save_btn: Button = null
 var _restore_save_btn: Button = null
+var _diag_report_btn: Button = null
+var _last_backup_lbl: Label = null
 var _backup_save_status_lbl: Label = null
 var _thermal_guard_toggle: CheckBox = null
 var _flip_screen_toggle: CheckBox = null
@@ -382,6 +384,9 @@ func _setup_perf_hud_control():
 	var gen_tab: VBoxContainer = $Background / MenuContainer / TabContainer / General
 	if not gen_tab:
 		return
+	var acc_tab: VBoxContainer = get_node_or_null("Background/MenuContainer/TabContainer/Accessibility") as VBoxContainer
+	var touch_parent: VBoxContainer = acc_tab if acc_tab else gen_tab
+	var touch_return_btn = touch_parent.get_node_or_null("Return")
 
 	var row := VBoxContainer.new()
 	row.name = "HBoxContainerPerfHUD"
@@ -416,8 +421,8 @@ func _setup_perf_hud_control():
 	if return_btn:
 		gen_tab.move_child(row, return_btn.get_index())
 
-	# Touch Controls Mode (Auto / ON / OFF)
-	touch_mode_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("TOUCH_CONTROLS"), UI_ROW_TITLE_SIZE)
+	# Touch Controls Mode (Auto / ON / OFF) — regroupé dans Accessibilité (v1.4.0)
+	touch_mode_dropdown = _make_option_row(touch_parent, LocalizationManager.tr_ui("TOUCH_CONTROLS"), UI_ROW_TITLE_SIZE)
 	_populate_touch_dropdown()
 	touch_mode_dropdown.item_selected.connect(_on_touch_mode_selected)
 
@@ -433,9 +438,9 @@ func _setup_perf_hud_control():
 	_touch_edit_btn.add_theme_color_override("font_color", Color(0.98, 0.78, 0.16, 1.0))
 	_touch_edit_btn.pressed.connect(_on_touch_edit_pressed)
 	_touch_edit_btn.mouse_entered.connect(_on_mouse_entered)
-	gen_tab.add_child(_touch_edit_btn)
-	if return_btn:
-		gen_tab.move_child(_touch_edit_btn, return_btn.get_index())
+	touch_parent.add_child(_touch_edit_btn)
+	if touch_return_btn:
+		touch_parent.move_child(_touch_edit_btn, touch_return_btn.get_index())
 
 	# Touch Camera Sensitivity Slider (50% -> 250%) (v1.2.0)
 	var sens_row := VBoxContainer.new()
@@ -473,9 +478,9 @@ func _setup_perf_hud_control():
 	_touch_sens_val_lbl.text = "%d%%" % int(round(_touch_sens_slider.value))
 	sens_hb.add_child(_touch_sens_val_lbl)
 	sens_row.add_child(sens_hb)
-	gen_tab.add_child(sens_row)
-	if return_btn:
-		gen_tab.move_child(sens_row, return_btn.get_index())
+	touch_parent.add_child(sens_row)
+	if touch_return_btn:
+		touch_parent.move_child(sens_row, touch_return_btn.get_index())
 
 	# Touch Invert Y-Axis Toggle (directly paired with Touch Camera Sensitivity!) (v1.2.2)
 	var inv_row := VBoxContainer.new()
@@ -501,9 +506,9 @@ func _setup_perf_hud_control():
 	_touch_invert_y_toggle.toggled.connect(_on_touch_invert_y_toggled)
 	_touch_invert_y_toggle.mouse_entered.connect(_on_mouse_entered)
 	inv_row.add_child(_touch_invert_y_toggle)
-	gen_tab.add_child(inv_row)
-	if return_btn:
-		gen_tab.move_child(inv_row, return_btn.get_index())
+	touch_parent.add_child(inv_row)
+	if touch_return_btn:
+		touch_parent.move_child(inv_row, touch_return_btn.get_index())
 
 	# Touch Haptics Toggle (v1.2.0)
 	var hap_row := VBoxContainer.new()
@@ -529,9 +534,9 @@ func _setup_perf_hud_control():
 	_touch_haptics_toggle.toggled.connect(_on_touch_haptics_toggled)
 	_touch_haptics_toggle.mouse_entered.connect(_on_mouse_entered)
 	hap_row.add_child(_touch_haptics_toggle)
-	gen_tab.add_child(hap_row)
-	if return_btn:
-		gen_tab.move_child(hap_row, return_btn.get_index())
+	touch_parent.add_child(hap_row)
+	if touch_return_btn:
+		touch_parent.move_child(hap_row, touch_return_btn.get_index())
 
 	# Touch Button Text Labels Toggle (v1.2.2)
 	var lbl_row := VBoxContainer.new()
@@ -557,9 +562,9 @@ func _setup_perf_hud_control():
 	_touch_labels_toggle.toggled.connect(_on_touch_labels_toggled)
 	_touch_labels_toggle.mouse_entered.connect(_on_mouse_entered)
 	lbl_row.add_child(_touch_labels_toggle)
-	gen_tab.add_child(lbl_row)
-	if return_btn:
-		gen_tab.move_child(lbl_row, return_btn.get_index())
+	touch_parent.add_child(lbl_row)
+	if touch_return_btn:
+		touch_parent.move_child(lbl_row, touch_return_btn.get_index())
 
 	# Perf HUD Quick Position Preset (anti-notch / punch-hole) (v1.2.2)
 	_perf_hud_pos_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("PERF_HUD_POS"), UI_ROW_TITLE_SIZE)
@@ -597,6 +602,26 @@ func _setup_perf_hud_control():
 	_restore_save_btn.pressed.connect(_on_restore_save_pressed)
 	_restore_save_btn.mouse_entered.connect(_on_mouse_entered)
 	bak_box.add_child(_restore_save_btn)
+
+	# 1-Tap Copy Diagnostic Report (GitHub Issues helper)
+	_diag_report_btn = Button.new()
+	_diag_report_btn.name = "DiagReportButton"
+	var _diag_i18n := {
+		"en": "Copy Diagnostic Report", "fr": "Copier rapport diagnostic", "es": "Copiar informe diagnóstico",
+		"de": "Diagnosebericht kopieren", "pt-br": "Copiar relatório diagnóstico", "pl": "Kopiuj raport diagnostyczny",
+		"ru": "Копировать отчёт", "cn": "复制诊断报告", "jp": "診断レポートをコピー", "ko": "진단 보고서 복사",
+	}
+	var _dloc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	_diag_report_btn.text = String(_diag_i18n.get(_dloc, "Copy Diagnostic Report"))
+	_diag_report_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_diag_report_btn.custom_minimum_size = Vector2(440, 58)
+	if pixel_font:
+		_diag_report_btn.add_theme_font_override("font", pixel_font)
+	_diag_report_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
+	_diag_report_btn.add_theme_color_override("font_color", Color(0.55, 0.96, 0.45, 1.0))
+	_diag_report_btn.pressed.connect(_on_copy_diag_report_pressed)
+	_diag_report_btn.mouse_entered.connect(_on_mouse_entered)
+	bak_box.add_child(_diag_report_btn)
 
 	# Thermal Guard (Auto Cool — OFF par défaut !)
 	var tg_row := VBoxContainer.new()
@@ -655,9 +680,18 @@ func _setup_perf_hud_control():
 			PostProcessManager.save_graphics_settings()
 		_flip_screen_toggle.text = tr("VISUALS_ON") if p else tr("VISUALS_OFF"))
 	fl_row.add_child(_flip_screen_toggle)
-	gen_tab.add_child(fl_row)
-	if return_btn:
-		gen_tab.move_child(fl_row, return_btn.get_index())
+	touch_parent.add_child(fl_row)
+	if touch_return_btn:
+		touch_parent.move_child(fl_row, touch_return_btn.get_index())
+
+	_last_backup_lbl = Label.new()
+	_last_backup_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font:
+		_last_backup_lbl.add_theme_font_override("font", pixel_font)
+	_last_backup_lbl.add_theme_font_size_override("font_size", UI_NOTE_FONT_SIZE)
+	_last_backup_lbl.add_theme_color_override("font_color", Color(0.74, 0.78, 0.84, 0.92))
+	bak_box.add_child(_last_backup_lbl)
+	_refresh_last_backup_label()
 
 	_backup_save_status_lbl = Label.new()
 	_backup_save_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -678,7 +712,7 @@ func _setup_perf_hud_control():
 	upd_box.add_theme_constant_override("separation", 8)
 	_check_update_btn = Button.new()
 	_check_update_btn.name = "CheckUpdateButton"
-	var cur_v: String = String(ProjectSettings.get_setting("application/config/version", "1.2.1"))
+	var cur_v: String = UpdateChecker.get_effective_version()
 	_check_update_btn.text = "%s (v%s)" % [LocalizationManager.tr_ui("CHECK_UPDATE_BTN"), cur_v]
 	_check_update_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_check_update_btn.custom_minimum_size = Vector2(440, 58)
@@ -702,16 +736,7 @@ func _setup_perf_hud_control():
 	if return_btn:
 		gen_tab.move_child(upd_box, return_btn.get_index())
 
-	# Language selector (accessible directly in General settings too!)
-	_language_dropdown = _make_option_row(gen_tab, LocalizationManager.tr_ui("LANGUAGE"), UI_ROW_TITLE_SIZE)
-	for i in range(LocalizationManager.SUPPORTED_LOCALES.size()):
-		_language_dropdown.add_item(LocalizationManager.LOCALE_DISPLAY_NAMES[i], i)
-	var _cur_loc := LocalizationManager.get_locale().to_lower()
-	var cur_loc_idx := LocalizationManager.SUPPORTED_LOCALES.find(_cur_loc)
-	if cur_loc_idx < 0:
-		cur_loc_idx = LocalizationManager.SUPPORTED_LOCALES.find(_cur_loc.split("_")[0])
-	_language_dropdown.select(cur_loc_idx if cur_loc_idx >= 0 else 0)
-	_language_dropdown.item_selected.connect(_on_visuals_language_selected)
+	# Language selector retiré de Général en v1.4.0 (déjà accessible directement dans le menu Options !)
 
 	# Export Bug Report button + confirmation toast (v1.1.0)
 	var bug_box := VBoxContainer.new()
@@ -1676,6 +1701,8 @@ func _on_graphics_preset_selected(index: int):
 		3: preset_name = "high"
 
 	PostProcessManager.apply_graphics_preset(preset_name)
+	PostProcessManager.apply_render_scale()
+	PostProcessManager.apply_fps_limit()
 
 	_play_ui_sound(click_sound)
 	trigger_autosave()
@@ -1910,19 +1937,28 @@ func _populate_quick_profiles_dropdown() -> void :
 	var prev_sel := _quick_profile_dropdown.selected
 	_quick_profile_dropdown.clear()
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_CUSTOM"), 0)
+	var auto_lbl := "Auto (GPU)"
+	if PostProcessManager and PostProcessManager.has_method("detect_gpu_profile"):
+		var p: Dictionary = PostProcessManager.detect_gpu_profile()
+		auto_lbl = "Auto: %s" % String(p.get("label", "GPU"))
+	_quick_profile_dropdown.add_item(auto_lbl, 5)
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_POTATO"), 1)
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BATTERY"), 2)
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BALANCED"), 3)
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_ULTRA"), 4)
-	_quick_profile_dropdown.select(clampi(prev_sel, 0, 4) if prev_sel >= 0 else 0)
+	_quick_profile_dropdown.select(clampi(prev_sel, 0, 5) if prev_sel >= 0 else 0)
 
 
 func _on_quick_profile_selected(index: int) -> void :
 	var pid := _quick_profile_dropdown.get_item_id(index)
 	if pid <= 0:
 		return
-	var dll_ok := _has_lsfg_dll()
-	var lsfg_changed := PostProcessManager.apply_quick_profile(pid, dll_ok)
+	var lsfg_changed := false
+	if pid == 5 and PostProcessManager.has_method("apply_auto_gpu_profile"):
+		lsfg_changed = PostProcessManager.apply_auto_gpu_profile(true)
+	else:
+		var dll_ok := _has_lsfg_dll()
+		lsfg_changed = PostProcessManager.apply_quick_profile(pid, dll_ok)
 	update_ui_from_settings()
 	if lsfg_changed and _lsfg_restart_btn and OS.has_feature("android"):
 		_lsfg_restart_btn.visible = true
@@ -2141,4 +2177,90 @@ func _on_backup_save_pressed() -> void :
 		dir.list_dir_end()
 	if _backup_save_status_lbl:
 		_backup_save_status_lbl.text = LocalizationManager.tr_ui("BACKUP_SAVE_OK") % copied
+		_backup_save_status_lbl.visible = true
+	_refresh_last_backup_label()
+
+
+func _refresh_last_backup_label() -> void :
+	if _last_backup_lbl == null:
+		return
+	var roots: Array[String] = []
+	if OS.has_feature("android"):
+		roots.append("/storage/emulated/0/Download/PITT_NATIVE_Backups")
+	roots.append(ProjectSettings.globalize_path("user://backups"))
+	var latest_name := ""
+	for r in roots:
+		var d := DirAccess.open(r)
+		if d == null:
+			continue
+		d.list_dir_begin()
+		var sub := d.get_next()
+		while sub != "":
+			if d.current_is_dir() and sub.begins_with("backup_") and sub > latest_name:
+				latest_name = sub
+			sub = d.get_next()
+		d.list_dir_end()
+	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	if latest_name == "":
+		var none_i18n := {
+			"en": "Last backup: None", "fr": "Dernier backup : Aucun", "es": "Última copia: Ninguna",
+			"de": "Letztes Backup: Keins", "pt-br": "Último backup: Nenhum", "pl": "Ostatnia kopia: Brak",
+			"ru": "Последний бэкап: Нет", "cn": "上次备份: 无", "jp": "最終バックアップ: なし", "ko": "최근 백업: 없음",
+		}
+		_last_backup_lbl.text = String(none_i18n.get(loc, "Last backup: None"))
+		return
+	# Format backup_YYYYMMDD_HHMMSS -> DD/MM HH:MM
+	var raw := latest_name.trim_prefix("backup_")
+	var pretty := raw
+	if raw.length() >= 15:
+		pretty = "%s/%s/%s %s:%s" % [raw.substr(6, 2), raw.substr(4, 2), raw.substr(0, 4), raw.substr(9, 2), raw.substr(11, 2)]
+	var fmt_i18n := {
+		"en": "Last backup: %s", "fr": "Dernier backup : %s", "es": "Última copia: %s",
+		"de": "Letztes Backup: %s", "pt-br": "Último backup: %s", "pl": "Ostatnia kopia: %s",
+		"ru": "Последний бэкап: %s", "cn": "上次备份: %s", "jp": "最終バックアップ: %s", "ko": "최근 백업: %s",
+	}
+	_last_backup_lbl.text = String(fmt_i18n.get(loc, "Last backup: %s")) % pretty
+
+
+func _on_copy_diag_report_pressed() -> void :
+	_play_ui_sound(click_sound)
+	var base_ver := String(ProjectSettings.get_setting("application/config/version", "unknown"))
+	var eff_ver := UpdateChecker.get_effective_version() if ResourceLoader.exists("res://scripts/update_checker.gd") else base_ver
+	var vp_sz := get_viewport().get_visible_rect().size if get_viewport() else Vector2.ZERO
+	var gpu := RenderingServer.get_video_adapter_name()
+	var vendor := RenderingServer.get_video_adapter_vendor()
+	var mem_mb := int(round(float(OS.get_static_memory_usage()) / 1048576.0))
+	var fps := int(round(Engine.get_frames_per_second()))
+	var eos_st := "n/a"
+	var mic_st := "n/a"
+	if EOSManager:
+		eos_st = "logged_in=%s mode=%s" % [str(EOSManager.is_logged_in), "EOS" if EOSManager.current_mode == EOSManager.NetMode.ONLINE_EOS else "LAN"]
+		mic_st = "voice_mode=%d muted=%s devices=%d" % [EOSManager.voice_mode, str(EOSManager.local_mic_muted), EOSManager.available_input_devices.size()]
+	var pp_st := "n/a"
+	if PostProcessManager:
+		pp_st = "upscaler=%d scale=%.2f fg=x%d thermal=%s flip180=%s" % [
+			int(PostProcessManager.upscaling_mode), float(PostProcessManager.render_scale),
+			int(PostProcessManager.lsfg_multiplier), str(PostProcessManager.thermal_guard_enabled),
+			str(PostProcessManager.flip_screen_180),
+		]
+	var lines := PackedStringArray([
+		"=== P.I.T.T NATIVE Diagnostic Report ===",
+		"Version: v%s (Base APK: v%s)" % [eff_ver, base_ver],
+		"OS: %s %s | Model: %s" % [OS.get_name(), OS.get_version(), OS.get_model_name()],
+		"GPU: %s (%s) | Viewport: %dx%d" % [gpu, vendor, int(vp_sz.x), int(vp_sz.y)],
+		"Perf: %d FPS | RAM(static): %d MB" % [fps, mem_mb],
+		"Graphics: %s" % pp_st,
+		"Locale: %s | Coop: %s | Voice: %s" % [LocalizationManager.get_locale() if LocalizationManager else "en", eos_st, mic_st],
+	])
+	DisplayServer.clipboard_set("\n".join(lines))
+	if _backup_save_status_lbl:
+		var ok_i18n := {
+			"en": "Diagnostic report copied to clipboard!", "fr": "Rapport diagnostic copié dans le presse-papier !",
+			"es": "¡Informe diagnóstico copiado al portapapeles!", "de": "Diagnosebericht kopiert!",
+			"pt-br": "Relatório copiado!", "pl": "Raport skopiowany!", "ru": "Отчёт скопирован!",
+			"cn": "诊断报告已复制！", "jp": "診断レポートをコピーしました！", "ko": "진단 보고서가 복사되었습니다!",
+		}
+		var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+		_backup_save_status_lbl.text = String(ok_i18n.get(loc, "Diagnostic report copied to clipboard!"))
+		_backup_save_status_lbl.add_theme_color_override("font_color", Color(0.55, 0.96, 0.45, 1.0))
 		_backup_save_status_lbl.visible = true

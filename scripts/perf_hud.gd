@@ -228,21 +228,11 @@ func _clamp_to_viewport() -> void :
 	var vp_sz := vp.get_visible_rect().size
 	var min_sz := _panel.get_combined_minimum_size()
 	var sz := Vector2(maxf(_panel.size.x, min_sz.x), maxf(_panel.size.y, min_sz.y))
-	var base_x := 26.0 if OS.has_feature("android") else EDGE_MARGIN
-	var base_y := 18.0 if OS.has_feature("android") else EDGE_MARGIN
-	var pad_l := base_x
-	var pad_t := base_y
-	var pad_r := base_x
-	var pad_b := base_y
-	var win_sz := Vector2(DisplayServer.window_get_size())
-	var safe := DisplayServer.get_display_safe_area()
-	if win_sz.x > 0.0 and win_sz.y > 0.0 and safe.size.x > 0 and safe.size.y > 0:
-		var sx := vp_sz.x / win_sz.x
-		var sy := vp_sz.y / win_sz.y
-		pad_l = maxf(base_x, clampf(float(safe.position.x) * sx, 0.0, 110.0))
-		pad_t = maxf(base_y, clampf(float(safe.position.y) * sy, 0.0, 72.0))
-		pad_r = maxf(base_x, clampf((win_sz.x - float(safe.end.x)) * sx, 0.0, 110.0))
-		pad_b = maxf(base_y, clampf((win_sz.y - float(safe.end.y)) * sy, 0.0, 64.0))
+	var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"left": EDGE_MARGIN, "top": EDGE_MARGIN, "right": EDGE_MARGIN, "bottom": EDGE_MARGIN}
+	var pad_l := maxf(EDGE_MARGIN, float(ins.get("left", EDGE_MARGIN)))
+	var pad_t := maxf(EDGE_MARGIN, float(ins.get("top", EDGE_MARGIN)))
+	var pad_r := maxf(EDGE_MARGIN, float(ins.get("right", EDGE_MARGIN)))
+	var pad_b := maxf(EDGE_MARGIN, float(ins.get("bottom", EDGE_MARGIN)))
 	var max_x := maxf(pad_l, vp_sz.x - sz.x - pad_r)
 	var max_y := maxf(pad_t, vp_sz.y - sz.y - pad_b)
 	_panel.position.x = clampf(_panel.position.x, pad_l, max_x)
