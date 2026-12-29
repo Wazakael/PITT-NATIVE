@@ -1430,12 +1430,18 @@ func _get_best_local_score() -> int:
 	if SaveManager and SaveManager.has_method("get_slot_info"):
 		for slot_idx in range(SaveManager.MAX_SLOTS if "MAX_SLOTS" in SaveManager else 5):
 			var info: Variant = SaveManager.get_slot_info(slot_idx)
-			if info is Dictionary and not info.is_empty():
+			if info is Dictionary and bool(info.get("occupied", false)):
 				var m_str: String = str(info.get("money", "0"))
-				var m_val: int = EOSManager.encode_bigint_score(m_str) if EOSManager else (mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0)
+				var m_val: int = EOSManager.encode_bigint_score(m_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else (mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0)
 				if m_val > best:
 					best = m_val
 	return best
+
+
+func _format_score_safe(sc: int) -> String:
+	if EOSManager and EOSManager.has_method("format_encoded_score"):
+		return "$%s" % EOSManager.format_encoded_score(sc)
+	return "$%s" % _compact_money(str(sc))
 
 
 func _build_top50_leaderboard_widget() -> void :
@@ -1631,6 +1637,26 @@ func _update_lb_visibility() -> void :
 
 
 func _input(event: InputEvent) -> void :
+	# Touch vertical drag scrolling inside the Statistics / Achievements modal
+	if _stats_modal != null and is_instance_valid(_stats_modal) and _stats_modal.visible:
+		if event is InputEventScreenTouch:
+			var ev_s := event as InputEventScreenTouch
+			if ev_s.pressed:
+				var tabs_n := _stats_modal.find_child("StatsTabs", true, false) as TabContainer
+				if tabs_n:
+					var cur_sc := tabs_n.get_current_tab_control() as ScrollContainer
+					if cur_sc and cur_sc.get_global_rect().has_point(ev_s.position):
+						_stats_drag_id = ev_s.index
+						_stats_drag_scroll = cur_sc
+			elif ev_s.index == _stats_drag_id:
+				_stats_drag_id = -1
+				_stats_drag_scroll = null
+		elif event is InputEventScreenDrag:
+			var ev_sd := event as InputEventScreenDrag
+			if ev_sd.index == _stats_drag_id and is_instance_valid(_stats_drag_scroll):
+				_stats_drag_scroll.scroll_vertical = maxi(0, _stats_drag_scroll.scroll_vertical - int(round(ev_sd.relative.y)))
+				get_viewport().set_input_as_handled()
+		return
 	if _lb_panel == null or not _lb_panel.visible or _lb_collapsed or _lb_scroll == null:
 		return
 	if event is InputEventScreenTouch:
@@ -1933,7 +1959,7 @@ func _render_lb_data(data: Dictionary) -> void :
 		row.add_child(l_nm)
 
 		var l_sc := Label.new()
-		l_sc.text = "$%s" % (EOSManager.format_encoded_score(sc) if EOSManager else _compact_money(str(sc)))
+		l_sc.text = _format_score_safe(sc)
 		l_sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if _lb_font:
 			l_sc.add_theme_font_override("font", _lb_font)
@@ -1953,7 +1979,7 @@ func _update_my_rank_footer(my_rank: int, my_score: int) -> void :
 	if my_name.length() > 11:
 		my_name = my_name.substr(0, 10) + "."
 	var prefix: String = "[DEV] " if am_dev else ""
-	var score_txt: String = "$%s" % (EOSManager.format_encoded_score(my_score) if EOSManager else _compact_money(str(my_score)))
+	var score_txt: String = _format_score_safe(my_score)
 	if my_rank > 0:
 		_lb_my_rank_lbl.text = "%s%s: #%d  •  %s" % [prefix, my_name, my_rank, score_txt]
 	elif my_score > 0:
@@ -2077,6 +2103,7 @@ func _open_stats_modal() -> void :
 
 	# 2-Tab Bar: Statistics | Achievements
 	var tabs := TabContainer.new()
+	tabs.name = "StatsTabs"
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if _lb_font:
@@ -2086,9 +2113,10 @@ func _open_stats_modal() -> void :
 
 	# --- TAB 1: STATISTICS ---
 	var stats_scroll := ScrollContainer.new()
-	stats_scroll.name = "📊 %s" % String(STATS_TAB_I18N.get(loc, "Statistics"))
+	stats_scroll.name = "StatsTab"
 	stats_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(stats_scroll)
+	tabs.set_tab_title(0, "📊 %s" % String(STATS_TAB_I18N.get(loc, "Statistics")))
 
 	var stats_vb := VBoxContainer.new()
 	stats_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2096,20 +2124,28 @@ func _open_stats_modal() -> void :
 	stats_scroll.add_child(stats_vb)
 
 	var best_score_enc: int = _get_best_local_score()
-	var best_money_txt: String = "$%s" % (EOSManager.format_encoded_score(best_score_enc) if EOSManager else _compact_money(str(best_score_enc)))
+	var best_money_txt: String = _format_score_safe(best_score_enc)
 	var my_rank: int = int(EOSManager.cached_leaderboard.get("my_rank", 0)) if (EOSManager and not EOSManager.cached_leaderboard.is_empty()) else 0
 	var rank_txt := ("#%d" % my_rank) if my_rank > 0 else ("#50+" if best_score_enc > 0 else "—")
 	var ach_u: int = Steamworks.get_unlocked_count() if (Steamworks and Steamworks.has_method("get_unlocked_count")) else 0
 	var ach_t: int = Steamworks.get_total_count() if (Steamworks and Steamworks.has_method("get_total_count")) else 23
 	var total_fed: int = int(GameState.total_products_consumed) if GameState else 0
-	var max_combo: int = int(GameState.max_combo) if GameState else 0
-	var peak_rate: int = int(round(float(GameState.peak_production_rate))) if GameState else 0
+	var total_play_s: float = 0.0
+	var best_phase: int = 0
 	var active_saves := 0
 	if SaveManager and SaveManager.has_method("get_slot_info"):
+		var slot_fed := 0
 		for si in range(5):
 			var sinfo: Variant = SaveManager.get_slot_info(si)
-			if sinfo is Dictionary and not sinfo.is_empty():
+			if sinfo is Dictionary and bool(sinfo.get("occupied", false)):
 				active_saves += 1
+				slot_fed += int(sinfo.get("products", 0))
+				total_play_s += float(sinfo.get("play_time", 0.0))
+				best_phase = maxi(best_phase, int(sinfo.get("phase", 0)))
+		total_fed = maxi(total_fed, slot_fed)
+	var play_h := int(total_play_s) / 3600
+	var play_m := (int(total_play_s) % 3600) / 60
+	var play_txt := ("%dh %02dm" % [play_h, play_m]) if play_h > 0 else ("%d min" % play_m)
 
 	var is_fr := loc.begins_with("fr")
 	var is_es := loc.begins_with("es")
@@ -2117,9 +2153,9 @@ func _open_stats_modal() -> void :
 		["💰 " + ("Meilleur Solde" if is_fr else ("Mejor Saldo" if is_es else "Best Balance")), best_money_txt],
 		["🌍 " + ("Rang Top 50 Global" if is_fr else ("Rango Top 50 Global" if is_es else "Global Top 50 Rank")), rank_txt],
 		["🏆 " + ("Succès Débloqués" if is_fr else ("Logros Desbloqueados" if is_es else "Achievements Unlocked")), "%d / %d (%d%%)" % [ach_u, ach_t, int(round(float(ach_u) * 100.0 / float(maxi(1, ach_t))))]],
-		["📦 " + ("Objets Avalés (session)" if is_fr else ("Objetos Consumidos" if is_es else "Products Consumed")), str(total_fed)],
-		["🔥 " + ("Meilleur Combo" if is_fr else ("Mejor Combo" if is_es else "Best Combo")), "x%d" % max_combo],
-		["🏎️ " + ("Cadence Max" if is_fr else ("Ritmo Máximo" if is_es else "Peak Rate")), "%d / min" % peak_rate],
+		["📦 " + ("Objets Avalés (total)" if is_fr else ("Objetos Consumidos" if is_es else "Total Products Fed")), str(total_fed)],
+		["⏱️ " + ("Temps de Jeu Total" if is_fr else ("Tiempo de Juego Total" if is_es else "Total Play Time")), play_txt],
+		["🏭 " + ("Phase Max Atteinte" if is_fr else ("Fase Máxima" if is_es else "Highest Phase")), ("Phase %d" % best_phase) if best_phase > 0 else "—"],
 		["💾 " + ("Sauvegardes Actives" if is_fr else ("Partidas Guardadas" if is_es else "Active Save Slots")), "%d / 5" % active_saves],
 	]
 	for sr in stat_rows:
@@ -2154,9 +2190,10 @@ func _open_stats_modal() -> void :
 
 	# --- TAB 2: ACHIEVEMENTS ---
 	var ach_scroll := ScrollContainer.new()
-	ach_scroll.name = "🏆 %s (%d/%d)" % [String(ACH_TAB_I18N.get(loc, "Achievements")), ach_u, ach_t]
+	ach_scroll.name = "AchTab"
 	ach_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(ach_scroll)
+	tabs.set_tab_title(1, "🏆 %s (%d/%d)" % [String(ACH_TAB_I18N.get(loc, "Achievements")), ach_u, ach_t])
 
 	var ach_vb := VBoxContainer.new()
 	ach_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -912,7 +912,7 @@ func fetch_nicknames_from_directory_async(puids: Array) -> Dictionary:
 
 const SCORE_SUFFIXES := ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid"]
 
-static func encode_bigint_score(raw_digits: String) -> int:
+func encode_bigint_score(raw_digits: String) -> int:
 	# Monotonic hybrid encoding inside EOS signed int32:
 	# - < 1,000,000 -> stored verbatim (100% backwards-compatible with existing EOS scores!)
 	# - >= 1,000,000 -> 1_000_000 + (digits - 7) * 10_000 + top_4_digits (exact monotonic sort up to 10^200,000!)
@@ -939,7 +939,7 @@ static func encode_bigint_score(raw_digits: String) -> int:
 	return clampi(1000000 + exp * 10000 + top4, 1001000, 2147483647)
 
 
-static func format_encoded_score(encoded: int) -> String:
+func format_encoded_score(encoded: int) -> String:
 	if encoded <= 0:
 		return "0"
 	if encoded < 1000000:
