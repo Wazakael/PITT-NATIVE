@@ -25,6 +25,8 @@ const TAP_MAX_DIST_PX := 22.0
 const DOUBLE_TAP_WINDOW_MS := 320
 const SCROLL_STEP_PX := 26.0
 const TOUCH_LAYOUT_PATH := "user://touch_layout.cfg"
+const TOUCH_LAYOUT_VERSION := 2
+const CTX_POLL_INTERVAL := 0.065
 const THROW_LBL_I18N := {
 	"en": "THROW", "fr": "JETER", "es": "LANZAR", "de": "WERFEN",
 	"pt-br": "JOGAR", "pl": "RZUĆ", "ru": "БРОС", "cn": "投掷", "jp": "投げる", "ko": "던지기",
@@ -99,6 +101,20 @@ var _touch_auto_active: bool = false
 var _preview_force_visible: bool = false
 var _holding_object: bool = false
 var _context_alpha: float = 0.0
+var _cached_cam: Node = null
+var _ctx_poll_accum: float = 0.0
+var _want_jump: bool = false
+var _want_sprint: bool = false
+var _want_crouch: bool = false
+var _want_interact: bool = false
+var _want_reset: bool = false
+var _want_throw: bool = false
+var _want_equip: bool = false
+var _want_snap: bool = false
+var _want_snap_tier: bool = false
+var _want_torch: bool = false
+var _want_sandbox: bool = false
+var _want_mic: bool = false
 
 # Multi-touch tracking
 var _joy_touch_id: int = -1
@@ -861,36 +877,36 @@ func _build_ui() -> void :
 	_ripple_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root_ctrl.add_child(_ripple_visual)
 
-	# --- 4 PERMANENT ACTION MEDALLIONS (Right thumb zone, ergonomic thumb-arc sizing) ---
-	# 1. SAUT (primary thumb home, large 114x114)
-	_btn_jump = _add_btn("jump", "jump", "SAUT", COL_AMBER, Vector2(114, 114), Vector2(-176, -158), Control.PRESET_BOTTOM_RIGHT, false)
+	# --- 4 PERMANENT ACTION MEDALLIONS (Right thumb zone, right edge aligned with top-right Pause button at -22) ---
+	# 1. SAUT (primary thumb home, large 114x114 — right edge = -22, aligned with Pause!)
+	_btn_jump = _add_btn("jump", "jump", "SAUT", COL_AMBER, Vector2(114, 114), Vector2(-136, -158), Control.PRESET_BOTTOM_RIGHT, false)
 	# 2. INTERAGIR (large 104x104, CRT green, left of SAUT)
-	_btn_interact = _add_btn("interact", "interact", "USE", COL_CRT_GREEN, Vector2(104, 104), Vector2(-304, -154), Control.PRESET_BOTTOM_RIGHT, false)
-	# 3. SPRINT (comfortable 98x98, above SAUT — supports HOLD + DRAG CAMERA!)
-	_btn_sprint = _add_btn("sprint", "sprint", "SPRINT", COL_ORANGE, Vector2(98, 98), Vector2(-168, -280), Control.PRESET_BOTTOM_RIGHT, false)
-	# 4. ACCROUPIR (intentionally small 68x68, least used, bottom-left of arc)
-	_btn_crouch = _add_btn("crouch", "crouch", "BAS", COL_STEEL, Vector2(68, 68), Vector2(-396, -118), Control.PRESET_BOTTOM_RIGHT, false)
+	_btn_interact = _add_btn("interact", "interact", "USE", COL_CRT_GREEN, Vector2(104, 104), Vector2(-264, -154), Control.PRESET_BOTTOM_RIGHT, false)
+	# 3. SPRINT (comfortable 98x98, centered above SAUT — supports HOLD + DRAG CAMERA!)
+	_btn_sprint = _add_btn("sprint", "sprint", "SPRINT", COL_ORANGE, Vector2(98, 98), Vector2(-128, -276), Control.PRESET_BOTTOM_RIGHT, false)
+	# 4. ACCROUPIR (intentionally small 68x68, bottom-left of USE)
+	_btn_crouch = _add_btn("crouch", "crouch", "BAS", COL_STEEL, Vector2(68, 68), Vector2(-356, -118), Control.PRESET_BOTTOM_RIGHT, false)
 
-	# --- 3 CONTEXTUAL HELD-OBJECT MEDALLIONS (Medium 86x86 — ONLY visible when holding an object!) ---
+	# --- CONTEXTUAL HELD-OBJECT MEDALLIONS (Clean grid, zero overlap!) ---
 	# 5. ROTATION LIBRE (hold + drag to rotate held object)
-	_btn_rot = _add_btn("mMouse", "rotate", "ROT", COL_CYAN, Vector2(86, 86), Vector2(-292, -278), Control.PRESET_BOTTOM_RIGHT, true)
+	_btn_rot = _add_btn("mMouse", "rotate", "ROT", COL_CYAN, Vector2(86, 86), Vector2(-255, -274), Control.PRESET_BOTTOM_RIGHT, true)
 	# 6. REINITIALISER ROTATION (tap to reset orientation)
-	_btn_reset = _add_btn("reset", "reset", "RESET", COL_STEEL, Vector2(86, 86), Vector2(-396, -240), Control.PRESET_BOTTOM_RIGHT, true)
+	_btn_reset = _add_btn("reset", "reset", "RESET", COL_STEEL, Vector2(86, 86), Vector2(-365, -234), Control.PRESET_BOTTOM_RIGHT, true)
 	# 7. DISTANCE / MOLETTE (hold + drag UP = scroll_up, DOWN = scroll_down)
-	_btn_dist = _add_btn("__dist__", "dist", "DIST", COL_AMBER, Vector2(86, 86), Vector2(-162, -386), Control.PRESET_BOTTOM_RIGHT, true)
-	# 8. JETER / THROW (96x96 placé en diagonale au-dessus de ROT / à gauche de DIST — uniquement quand objet en main + Lancer débloqué)
-	_btn_throw = _add_btn("rMouse", "throw", "JETER", COL_ORANGE, Vector2(96, 96), Vector2(-304, -378), Control.PRESET_BOTTOM_RIGHT, true)
-	# 9. ÉQUIPER / EQUIP (88x88 — placé proprement à gauche de RESET/BAS, zéro chevauchement !)
-	_btn_equip = _add_btn("equip", "equip", "ÉQUIP.", COL_CRT_GREEN, Vector2(88, 88), Vector2(-506, -196), Control.PRESET_BOTTOM_RIGHT, true)
+	_btn_dist = _add_btn("__dist__", "dist", "DIST", COL_AMBER, Vector2(86, 86), Vector2(-122, -382), Control.PRESET_BOTTOM_RIGHT, true)
+	# 8. JETER / THROW (96x96 placé au-dessus de ROT / à gauche de DIST — uniquement quand objet en main + Lancer débloqué)
+	_btn_throw = _add_btn("rMouse", "throw", "JETER", COL_ORANGE, Vector2(96, 96), Vector2(-260, -388), Control.PRESET_BOTTOM_RIGHT, true)
+	# 9. ÉQUIPER / EQUIP (88x88 — placé proprement à GAUCHE de BAS et RESET, aligné en bas, zéro chevauchement !)
+	_btn_equip = _add_btn("equip", "equip", "ÉQUIP.", COL_CRT_GREEN, Vector2(88, 88), Vector2(-475, -138), Control.PRESET_BOTTOM_RIGHT, true)
 	# 10. SNAP GRID (82x82 — uniquement quand objet tenu + upgrade Snap Grid débloquée)
-	_btn_snap = _add_btn("rotate", "snap", "GRILLE", COL_CYAN, Vector2(82, 82), Vector2(-416, -346), Control.PRESET_BOTTOM_RIGHT, true)
+	_btn_snap = _add_btn("rotate", "snap", "GRILLE", COL_CYAN, Vector2(82, 82), Vector2(-363, -338), Control.PRESET_BOTTOM_RIGHT, true)
 	# 11. PALIER SNAP (74x74 — uniquement quand le mode Snap Grid est actif)
-	_btn_snap_tier = _add_btn("action", "tier", "PALIER", COL_AMBER, Vector2(74, 74), Vector2(-416, -434), Control.PRESET_BOTTOM_RIGHT, true)
+	_btn_snap_tier = _add_btn("action", "tier", "PALIER", COL_AMBER, Vector2(74, 74), Vector2(-359, -430), Control.PRESET_BOTTOM_RIGHT, true)
 
-	# Discreet top-right Pause button (shifted cleanly BELOW the top-right $ dollar counter)
+	# Discreet top-right Pause button (shifted cleanly BELOW the top-right $ dollar counter, right edge = -22)
 	_btn_pause = _add_btn("esc", "pause", "", COL_STEEL, Vector2(62, 62), Vector2(-84, 134), Control.PRESET_TOP_RIGHT, false)
-	# Contextual Flashlight / UV Lamp button (ONLY visible once Torch or UV is unlocked!)
-	_btn_torch = _add_btn("torch", "torch", "LAMPE", COL_AMBER, Vector2(72, 72), Vector2(-84, 212), Control.PRESET_TOP_RIGHT, false)
+	# Contextual Flashlight / UV Lamp button (right edge = -22, aligned with Pause!)
+	_btn_torch = _add_btn("torch", "torch", "LAMPE", COL_AMBER, Vector2(72, 72), Vector2(-94, 212), Control.PRESET_TOP_RIGHT, false)
 	_btn_torch.visible = false
 	_btn_torch.fade_alpha = 0.0
 	# Discreet Sandbox panel button (visible ONLY in Sandbox mode, right beside Pause!)
@@ -1031,11 +1047,17 @@ func set_preview_visible(enable: bool) -> void :
 			_joy_visual.queue_redraw()
 
 
+func _get_main_cam() -> Node:
+	if _cached_cam == null or not is_instance_valid(_cached_cam) or not _cached_cam.is_inside_tree():
+		_cached_cam = get_tree().get_first_node_in_group("main_camera")
+	return _cached_cam
+
+
 func _is_holding_object() -> bool:
 	if _preview_force_visible:
 		return true
-	var cam := get_tree().get_first_node_in_group("main_camera")
-	if is_instance_valid(cam):
+	var cam := _get_main_cam()
+	if cam != null:
 		var obj: Variant = cam.get("picked_object")
 		return obj != null and is_instance_valid(obj)
 	return false
@@ -1054,7 +1076,7 @@ func _should_be_visible() -> bool:
 	if not _touch_auto_active:
 		return false
 	# Show touch controls whenever the playable 3D world camera exists (including inside the starting elevator!)
-	var in_world := get_tree().get_first_node_in_group("main_camera") != null
+	var in_world := _get_main_cam() != null
 	if not in_world and (not GameState or not GameState.is_game_started):
 		return false
 	if MenuManager and (MenuManager.game_paused or MenuManager.current_menu != null or MenuManager.is_overlay_open()):
@@ -1073,8 +1095,8 @@ func _is_upgrade_unlocked(key: String) -> bool:
 func _needs_use_button() -> bool:
 	if _preview_force_visible:
 		return true
-	var cam := get_tree().get_first_node_in_group("main_camera")
-	if not is_instance_valid(cam):
+	var cam := _get_main_cam()
+	if cam == null:
 		return false
 	# Show USE only when holding an equipped tool or aiming at a toggle/rack/equipable
 	if cam.get("equipped_item") != null:
@@ -1123,8 +1145,8 @@ func _needs_equip_button() -> bool:
 		return true
 	if not _is_upgrade_unlocked("equip"):
 		return false
-	var cam := get_tree().get_first_node_in_group("main_camera")
-	if not is_instance_valid(cam):
+	var cam := _get_main_cam()
+	if cam == null:
 		return false
 	if cam.get("equipped_item") != null:
 		return true
@@ -1140,8 +1162,8 @@ func _needs_equip_button() -> bool:
 func _is_snap_active() -> bool:
 	if _preview_force_visible:
 		return true
-	var cam := get_tree().get_first_node_in_group("main_camera")
-	if not is_instance_valid(cam):
+	var cam := _get_main_cam()
+	if cam == null:
 		return false
 	return bool(cam.get("snap_mode"))
 
@@ -1372,27 +1394,41 @@ func _process(delta: float) -> void :
 		_joy_visual.vis_alpha = _joy_alpha
 		_joy_visual.queue_redraw()
 
-	# Smooth unlock-gated + contextual visibility for EVERY touch button!
-	_holding_object = _is_holding_object()
-	_update_btn_fade(_btn_jump, _is_upgrade_unlocked("jump"), delta)
-	_update_btn_fade(_btn_sprint, _is_upgrade_unlocked("sprint"), delta)
-	_update_btn_fade(_btn_crouch, _is_upgrade_unlocked("crouch"), delta)
-	_update_btn_fade(_btn_interact, _needs_use_button(), delta)
+	# Throttled contextual state polling (~15 Hz) to save mobile CPU while keeping fade animations at full FPS!
+	_ctx_poll_accum += delta
+	if _ctx_poll_accum >= CTX_POLL_INTERVAL:
+		_ctx_poll_accum = 0.0
+		_holding_object = _is_holding_object()
+		_want_jump = _is_upgrade_unlocked("jump")
+		_want_sprint = _is_upgrade_unlocked("sprint")
+		_want_crouch = _is_upgrade_unlocked("crouch")
+		_want_interact = _needs_use_button()
+		_want_reset = _holding_object and _is_upgrade_unlocked("reset_rotation")
+		_want_throw = _holding_object and _is_upgrade_unlocked("throw")
+		_want_equip = _needs_equip_button()
+		var snap_unlocked := _is_upgrade_unlocked("snap_grid")
+		_want_snap = _holding_object and snap_unlocked
+		_want_snap_tier = _want_snap and _is_snap_active()
+		_want_torch = _preview_force_visible or (GameState != null and (bool(GameState.get("torch_unlocked")) or bool(GameState.get("uv_unlocked"))))
+		_want_sandbox = GameState != null and GameState.sandbox_mode
+		_want_mic = EOSManager != null and EOSManager.is_voice_hud_visible()
+
+	_update_btn_fade(_btn_jump, _want_jump, delta)
+	_update_btn_fade(_btn_sprint, _want_sprint, delta)
+	_update_btn_fade(_btn_crouch, _want_crouch, delta)
+	_update_btn_fade(_btn_interact, _want_interact, delta)
 	_update_btn_fade(_btn_rot, _holding_object, delta)
 	_update_btn_fade(_btn_dist, _holding_object, delta)
-	_update_btn_fade(_btn_reset, _holding_object and _is_upgrade_unlocked("reset_rotation"), delta)
-	_update_btn_fade(_btn_throw, _holding_object and _is_upgrade_unlocked("throw"), delta)
-	_update_btn_fade(_btn_equip, _needs_equip_button(), delta)
-	var snap_unlocked := _is_upgrade_unlocked("snap_grid")
-	_update_btn_fade(_btn_snap, _holding_object and snap_unlocked, delta)
-	_update_btn_fade(_btn_snap_tier, _holding_object and snap_unlocked and _is_snap_active(), delta)
-	var torch_ready := _preview_force_visible or (GameState != null and (bool(GameState.get("torch_unlocked")) or bool(GameState.get("uv_unlocked"))))
-	_update_btn_fade(_btn_torch, torch_ready, delta)
-	_update_btn_fade(_btn_sandbox, GameState != null and GameState.sandbox_mode, delta)
+	_update_btn_fade(_btn_reset, _want_reset, delta)
+	_update_btn_fade(_btn_throw, _want_throw, delta)
+	_update_btn_fade(_btn_equip, _want_equip, delta)
+	_update_btn_fade(_btn_snap, _want_snap, delta)
+	_update_btn_fade(_btn_snap_tier, _want_snap_tier, delta)
+	_update_btn_fade(_btn_torch, _want_torch, delta)
+	_update_btn_fade(_btn_sandbox, _want_sandbox, delta)
 	# Bouton Micro tactile STRICTEMENT masqué en solo / menus / LAN sans vocal !
-	var show_mic: bool = EOSManager != null and EOSManager.is_voice_hud_visible()
-	_update_btn_fade(_btn_mic, show_mic, delta)
-	if _btn_mic and show_mic:
+	_update_btn_fade(_btn_mic, _want_mic, delta)
+	if _btn_mic and _want_mic:
 		var tx_active: bool = EOSManager.is_transmitting_voice()
 		var want_kind := "mic_on" if tx_active else "mic_off"
 		if _btn_mic.icon_kind != want_kind:
@@ -1654,6 +1690,7 @@ func _apply_hud_opacity() -> void :
 
 func _save_touch_layout() -> void :
 	var cfg := ConfigFile.new()
+	cfg.set_value("global", "layout_version", TOUCH_LAYOUT_VERSION)
 	cfg.set_value("global", "opacity", _hud_opacity)
 	cfg.set_value("global", "look_sens_mult", touch_look_sens_mult)
 	cfg.set_value("global", "haptics", haptics_enabled)
@@ -1682,6 +1719,19 @@ func _load_touch_layout() -> void :
 	touch_invert_y = bool(cfg.get_value("global", "invert_y", false))
 	touch_show_labels = bool(cfg.get_value("global", "show_labels", true))
 	_apply_hud_opacity()
+	var saved_ver: int = int(cfg.get_value("global", "layout_version", 1))
+	if saved_ver < TOUCH_LAYOUT_VERSION:
+		# Auto-migrate old layouts to v1.4.11 aligned positions (keeps user sensitivity, opacity, haptics & labels!)
+		for b in _buttons:
+			b.show_label = touch_show_labels
+			b.btn_scale = 1.0
+			b.offset_left = b.default_offset.x
+			b.offset_top = b.default_offset.y
+			b.offset_right = b.default_offset.x + b.default_size.x
+			b.offset_bottom = b.default_offset.y + b.default_size.y
+			b.queue_redraw()
+		_save_touch_layout()
+		return
 	for b in _buttons:
 		b.show_label = touch_show_labels
 		var sc: float = clampf(float(cfg.get_value("buttons", b.icon_kind + "_scale", 1.0)), 0.60, 1.60)
