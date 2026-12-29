@@ -103,6 +103,7 @@ func _ready():
 
 	_update_version_label()
 	PostProcessManager.load_graphics_settings()
+	_setup_stats_menu_button()
 	MenuManager.register_scaled_menu($Background)
 
 
@@ -121,7 +122,6 @@ func _ready():
 		add_child(upd)
 
 	_build_top50_leaderboard_widget()
-	_setup_stats_menu_button()
 	_refresh_top50_leaderboard_async()
 
 
@@ -1428,6 +1428,8 @@ func _get_my_display_name() -> String:
 func _read_all_slot_stats() -> Dictionary:
 	var best_enc: int = 0
 	var max_combo: int = int(GameState.max_combo) if GameState else 0
+	if ComboSystem != null:
+		max_combo = maxi(max_combo, int(ComboSystem.current_combo))
 	var total_fed: int = int(GameState.total_products_consumed) if GameState else 0
 	var total_play_s: float = 0.0
 	var best_phase: int = 0
@@ -2069,12 +2071,14 @@ func _setup_stats_menu_button() -> void :
 		_stats_btn.alignment = ref_btn.alignment
 		_stats_btn.custom_minimum_size = ref_btn.custom_minimum_size
 		_stats_btn.size_flags_horizontal = ref_btn.size_flags_horizontal
+		_stats_btn.size_flags_vertical = ref_btn.size_flags_vertical
 		var fnt := ref_btn.get_theme_font("font")
 		if fnt:
 			_stats_btn.add_theme_font_override("font", fnt)
 		var fsz := ref_btn.get_theme_font_size("font_size")
-		if fsz > 0:
-			_stats_btn.add_theme_font_size_override("font_size", fsz)
+		if fsz <= 0:
+			fsz = 48
+		_stats_btn.add_theme_font_size_override("font_size", fsz)
 		for st_name in ["normal", "hover", "pressed", "focus", "disabled"]:
 			if ref_btn.has_theme_stylebox_override(st_name):
 				_stats_btn.add_theme_stylebox_override(st_name, ref_btn.get_theme_stylebox(st_name))
@@ -2088,14 +2092,9 @@ func _setup_stats_menu_button() -> void :
 	if opt_node:
 		mb.move_child(_stats_btn, opt_node.get_index())
 	if mb is VBoxContainer:
-		(mb as VBoxContainer).add_theme_constant_override("separation", 6)
-		# Gently compact font size slightly so all 8 buttons fit cleanly without overlapping
-		for ch in mb.get_children():
-			if ch is Button:
-				var b := ch as Button
-				var cur_sz := b.get_theme_font_size("font_size")
-				if cur_sz > 30:
-					b.add_theme_font_size_override("font_size", cur_sz - 5)
+		var vb := mb as VBoxContainer
+		vb.add_theme_constant_override("separation", 4)
+		vb.offset_top = -100.0
 
 
 func _open_stats_modal() -> void :
@@ -2199,7 +2198,7 @@ func _open_stats_modal() -> void :
 		["💰 " + ("Meilleur Gain Total" if is_fr else ("Mejor Ganancia Total" if is_es else "Best Total Earned")), best_money_txt],
 		["🌍 " + ("Rang Top 50 Global" if is_fr else ("Rango Top 50 Global" if is_es else "Global Top 50 Rank")), rank_txt],
 		["🏆 " + ("Succès Débloqués" if is_fr else ("Logros Desbloqueados" if is_es else "Achievements Unlocked")), "%d / %d (%d%%)" % [ach_u, ach_t, int(round(float(ach_u) * 100.0 / float(maxi(1, ach_t))))]],
-		["🔥 " + ("Max Combo" if is_fr else ("Combo Máximo" if is_es else "Max Combo")), "x%d" % max_combo],
+		["🔥 " + ("Meilleur Combo" if is_fr else ("Mejor Combo" if is_es else "Best Combo")), "x%d" % max_combo],
 		["📦 " + ("Objets Avalés (total)" if is_fr else ("Objetos Consumidos" if is_es else "Total Products Fed")), str(total_fed)],
 		["⏱️ " + ("Temps de Jeu Total" if is_fr else ("Tiempo de Juego Total" if is_es else "Total Play Time")), play_txt],
 		["🏭 " + ("Phase Max Atteinte" if is_fr else ("Fase Máxima" if is_es else "Highest Phase")), ("Phase %d" % best_phase) if best_phase > 0 else "—"],
