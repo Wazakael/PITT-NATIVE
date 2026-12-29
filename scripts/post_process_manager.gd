@@ -448,9 +448,9 @@ func apply_render_scale():
 	var use_sgsr2 := false
 
 	# Enforce clean compatibility rules per active upscaler:
-	# - SGSR v1 (3), FSR 2.2 (2), SGSR v2 (4): incompatible with Retro PSX
+	# - FSR 1.0 (1), FSR 2.2 (2), SGSR v1 (3), SGSR v2 (4): disable Retro PSX so upscaler actually takes effect!
 	# - FSR 2.2 (2), SGSR v2 (4): temporal AA replaces MSAA
-	if upscaling_mode in [2, 3, 4] and psx_enabled:
+	if upscaling_mode in [1, 2, 3, 4] and psx_enabled:
 		psx_enabled = false
 		for meshPost in get_tree().get_nodes_in_group("retro"):
 			meshPost.visible = false
@@ -882,6 +882,28 @@ func apply_fps_limit():
 	Engine.max_fps = target_fps
 
 
+func get_gpu_compat_mode() -> String:
+	var p := "user://gpu_compat.cfg"
+	if FileAccess.file_exists(p):
+		for line in FileAccess.get_file_as_string(p).split("\n"):
+			var t := line.strip_edges()
+			if t.begins_with("mode="):
+				var v := t.substr(5).strip_edges().to_lower()
+				if v in ["auto", "vulkan", "opengl3"]:
+					return v
+	return "auto"
+
+
+func set_gpu_compat_mode(mode: String) -> void :
+	var m := mode.to_lower()
+	if not (m in ["auto", "vulkan", "opengl3"]):
+		m = "auto"
+	var f := FileAccess.open("user://gpu_compat.cfg", FileAccess.WRITE)
+	if f:
+		f.store_line("mode=" + m)
+		f.close()
+
+
 func _check_legacy_mali_compat() -> void :
 	if RenderingServer.get_rendering_device() == null:
 		return # Already running OpenGL ES 3 compatibility renderer!
@@ -1174,6 +1196,13 @@ func detect_gpu_profile() -> Dictionary:
 			tier = 0
 
 	if tier == 0:
+		# On OpenGL ES 3 compatibility renderer (e.g. POCO M4 Pro Mali-G57), disable heavy PSX dither shader -> 2x FPS (55-60 FPS)!
+		if OS.has_feature("android") and RenderingServer.get_rendering_device() == null:
+			return {
+				"tier": 0, "is_qualcomm": is_qualcomm, "preset": "low", "psx": false,
+				"upscaling_mode": 0, "render_scale": 0.45, "aniso": 2, "fps": 60,
+				"label": "OpenGL ES 3 (Fast 45%)"
+			}
 		return {
 			"tier": 0, "is_qualcomm": is_qualcomm, "preset": "low", "psx": true,
 			"upscaling_mode": 0, "render_scale": 0.33, "aniso": 4, "fps": 60,

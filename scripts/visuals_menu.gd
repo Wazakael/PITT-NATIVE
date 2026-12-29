@@ -90,6 +90,8 @@ var _diag_report_btn: Button = null
 var _last_backup_lbl: Label = null
 var _backup_save_status_lbl: Label = null
 var _thermal_guard_toggle: CheckBox = null
+var _renderer_dropdown: OptionButton = null
+var _renderer_restart_btn: Button = null
 var _flip_screen_toggle: CheckBox = null
 var _check_update_btn: Button = null
 var _check_update_status_lbl: Label = null
@@ -652,6 +654,38 @@ func _setup_perf_hud_control():
 	gen_tab.add_child(tg_row)
 	if return_btn:
 		gen_tab.move_child(tg_row, return_btn.get_index())
+
+	# Graphics Renderer Selector (Auto / Vulkan Forward+ / OpenGL ES 3 Fast) — requires restart on Android
+	if OS.has_feature("android"):
+		var _rloc := LocalizationManager.get_locale() if LocalizationManager else "en"
+		var _r_title := "Moteur de rendu" if _rloc.begins_with("fr") else ("Motor Gráfico" if _rloc.begins_with("es") else "Graphics Renderer")
+		_renderer_dropdown = _make_option_row(gen_tab, _r_title, UI_ROW_TITLE_SIZE)
+		_renderer_dropdown.add_item("Auto", 0)
+		_renderer_dropdown.add_item("Vulkan (Forward+)", 1)
+		_renderer_dropdown.add_item("OpenGL ES 3 (" + ("Rapide" if _rloc.begins_with("fr") else ("Rápido" if _rloc.begins_with("es") else "Fast")) + ")", 2)
+		var cur_rm := PostProcessManager.get_gpu_compat_mode() if (PostProcessManager and PostProcessManager.has_method("get_gpu_compat_mode")) else "auto"
+		_renderer_dropdown.select(1 if cur_rm == "vulkan" else (2 if cur_rm == "opengl3" else 0))
+		_renderer_dropdown.item_selected.connect(func(idx: int):
+			_play_ui_sound(click_sound)
+			var m := "vulkan" if idx == 1 else ("opengl3" if idx == 2 else "auto")
+			if PostProcessManager and PostProcessManager.has_method("set_gpu_compat_mode"):
+				PostProcessManager.set_gpu_compat_mode(m)
+			if _renderer_restart_btn:
+				_renderer_restart_btn.visible = true)
+		_renderer_restart_btn = Button.new()
+		_renderer_restart_btn.name = "RestartRendererButton"
+		_renderer_restart_btn.text = LocalizationManager.tr_ui("FG_RESTART_BTN") if LocalizationManager else "Restart Now"
+		_renderer_restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_renderer_restart_btn.custom_minimum_size = Vector2(440, 54)
+		if pixel_font:
+			_renderer_restart_btn.add_theme_font_override("font", pixel_font)
+		_renderer_restart_btn.add_theme_font_size_override("font_size", UI_BTN_FONT_SIZE)
+		_renderer_restart_btn.add_theme_color_override("font_color", Color(0.25, 0.95, 1.0, 1.0))
+		_renderer_restart_btn.visible = false
+		_renderer_restart_btn.pressed.connect(_on_lsfg_restart_pressed)
+		gen_tab.add_child(_renderer_restart_btn)
+		if return_btn:
+			gen_tab.move_child(_renderer_restart_btn, return_btn.get_index())
 
 	# Flip Screen 180° (Landscape reverse pour câble USB-C)
 	var fl_row := VBoxContainer.new()
@@ -1522,8 +1556,8 @@ func _on_retro_res_selected(index: int):
 
 func _on_upscaling_selected(index: int):
 	PostProcessManager.upscaling_mode = clampi(index, 0, 5)
-	if PostProcessManager.upscaling_mode in [2, 3, 4]:
-		# Disable Retro PSX when SGSR v1, SGSR v2, or FSR 2.2 is selected
+	if PostProcessManager.upscaling_mode in [1, 2, 3, 4]:
+		# Disable Retro PSX when FSR 1.0, FSR 2.2, SGSR v1, or SGSR v2 is selected
 		psx_enabled = false
 		if psx_toggle:
 			psx_toggle.set_pressed_no_signal(false)
@@ -1642,7 +1676,7 @@ func _refresh_upscaler_option_visibility() -> void :
 		return
 	var mode: int = PostProcessManager.upscaling_mode
 	var lsfg_on: bool = PostProcessManager.lsfg_multiplier >= 2
-	var hide_retro: bool = (mode in [2, 3, 4]) or lsfg_on # FSR 2.2, SGSR v1, SGSR v2, LSFG
+	var hide_retro: bool = (mode in [1, 2, 3, 4]) or lsfg_on # FSR 1.0, FSR 2.2, SGSR v1, SGSR v2, LSFG
 	var hide_aa: bool = mode in [2, 4]                    # FSR 2.2, SGSR v2 (temporal AA built-in)
 
 	var retro_row := get_node_or_null("Background/MenuContainer/TabContainer/PostProcess/PostProcessScroll/PostProcessContent/HBoxContainerPixelation") as Control
