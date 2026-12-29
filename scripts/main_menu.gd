@@ -1550,14 +1550,14 @@ func _build_top50_leaderboard_widget() -> void :
 func _apply_lb_safe_area() -> void :
 	if _lb_panel == null:
 		return
-	var right_pad := 18.0
-	var top_pad := 16.0
+	var right_pad := 38.0
+	var top_pad := 22.0
 	if OS.has_feature("android"):
 		var vp := get_viewport()
 		var vp_sz := vp.get_visible_rect().size if vp else Vector2(1706, 960)
-		var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"right": 18.0, "top": 16.0}
-		right_pad = maxf(18.0, float(ins.get("right", 6.0)) + 12.0)
-		top_pad = maxf(16.0, float(ins.get("top", 6.0)) + 10.0)
+		var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"right": 14.0, "top": 10.0}
+		right_pad = maxf(38.0, float(ins.get("right", 6.0)) + 26.0)
+		top_pad = maxf(22.0, float(ins.get("top", 6.0)) + 14.0)
 	_lb_panel.offset_right = -right_pad
 	_lb_panel.offset_left = -right_pad - 360.0
 	var final_top := top_pad + _lb_update_banner_offset

@@ -46,8 +46,11 @@ var show_perf_hud: bool = false
 var touch_controls_mode: int = 0 # 0=Auto (Android sans manette), 1=Activé, 2=Désactivé
 var lsfg_multiplier: int = 0 # 0=OFF, 2=x2, 3=x3, 4=x4 (applied at launch via lsfg-vk Vulkan layer)
 var lsfg_flow_scale: float = 0.65 # 0.50, 0.65, 0.75, 1.00 (lower = much cooler GPU!)
-var thermal_guard_enabled: bool = false # Désactivé par défaut (activable dans Options -> Général)
+var thermal_guard_enabled: bool = true if OS.has_feature("android") else false # Smart 2-Stage Thermal Governor (activé par défaut sur Android)
 var thermal_guard_active: bool = false
+var thermal_guard_stage: int = 0 # 0=Normal, 1=Soft Cool (SSAO off + 24x24 fog), 2=Active Cool (scale -12% + FPS cap)
+var thermal_guard_emergency: bool = false # >=85°C emergency 48 FPS cap
+var _thermal_saved_scale: float = -1.0
 var flip_screen_180: bool = false # Inverser l'écran paysage à 180° (pratique pour câble USB-C)
 
 const FrameGenCaptureScript = preload("res://shaders/frame_gen/frame_gen_effect.gd")
@@ -155,7 +158,7 @@ var graphics_presets = {
 		"screen_space_aa": Viewport.SCREEN_SPACE_AA_DISABLED, 
 
 
-		"ssao": true, 
+		"ssao": false, 
 		"ssil": false, 
 		"glow": true, 
 		"volumetric_fog": true, 
@@ -168,7 +171,7 @@ var graphics_presets = {
 		"directional_shadow_16_bits": true, 
 		"directional_shadow_filter": "hard", 
 
-		"positional_shadow_size": 2048, 
+		"positional_shadow_size": 1024, 
 		"positional_shadow_16_bits": true, 
 		"positional_shadow_filter": "hard", 
 
@@ -664,7 +667,7 @@ func apply_graphics_preset(preset_name: String):
 	for world_env in get_tree().get_nodes_in_group("WorldEnvironment"):
 		if world_env and world_env.environment:
 			var env = world_env.environment
-			env.ssao_enabled = preset.ssao
+			env.ssao_enabled = preset.ssao and (thermal_guard_stage < 1)
 			env.ssil_enabled = preset.ssil
 			env.glow_enabled = preset.glow
 			env.volumetric_fog_enabled = preset.volumetric_fog
@@ -756,6 +759,7 @@ func save_graphics_settings():
 	config.set_value("graphics", "lsfg_multiplier", lsfg_multiplier)
 	config.set_value("graphics", "lsfg_flow_scale", lsfg_flow_scale)
 	config.set_value("graphics", "thermal_guard_enabled", thermal_guard_enabled)
+	config.set_value("graphics", "thermal_guard_v2", true)
 	config.set_value("graphics", "flip_screen_180", flip_screen_180)
 	config.save("user://graphics_settings.cfg")
 	save_lsfg_bootstrap_config()
@@ -793,7 +797,10 @@ func load_graphics_settings():
 		touch_controls_mode = config.get_value("graphics", "touch_controls_mode", 0)
 		lsfg_multiplier = config.get_value("graphics", "lsfg_multiplier", 0)
 		lsfg_flow_scale = clampf(float(config.get_value("graphics", "lsfg_flow_scale", 0.65)), 0.5, 1.0)
-		thermal_guard_enabled = bool(config.get_value("graphics", "thermal_guard_enabled", false))
+		if is_android and not bool(config.get_value("graphics", "thermal_guard_v2", false)):
+			thermal_guard_enabled = true # One-time upgrade: enable Smart 2-Stage Thermal Governor by default on Android
+		else:
+			thermal_guard_enabled = bool(config.get_value("graphics", "thermal_guard_enabled", is_android))
 		flip_screen_180 = bool(config.get_value("graphics", "flip_screen_180", false))
 		apply_perf_hud()
 		apply_screen_flip()
@@ -850,6 +857,43 @@ func on_resolution_changed(new_size: Vector2i):
 	apply_render_scale()
 
 
+func set_thermal_guard_stage(stage: int, emergency: bool = false) -> void :
+	stage = clampi(stage, 0, 2)
+	if stage == thermal_guard_stage and emergency == thermal_guard_emergency:
+		return
+	var prev_stage := thermal_guard_stage
+	thermal_guard_stage = stage
+	thermal_guard_emergency = emergency and stage >= 2
+	thermal_guard_active = stage > 0
+
+	# Stage 1+: disable SSAO & lower volumetric fog froxels to 24x24 (keeps red Pit halo & shadows!)
+	var preset: Dictionary = graphics_presets.get(current_preset, graphics_presets["low"])
+	for world_env in get_tree().get_nodes_in_group("WorldEnvironment"):
+		if world_env and world_env.environment:
+			world_env.environment.ssao_enabled = bool(preset.get("ssao", false)) and (stage < 1)
+	if stage >= 1:
+		RenderingServer.environment_set_volumetric_fog_volume_size(24, 24)
+	elif not OS.has_feature("android"):
+		RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
+	elif ResourceWarmer != null and ResourceWarmer.has_method("is_flagship_gpu") and ResourceWarmer.is_flagship_gpu():
+		RenderingServer.environment_set_volumetric_fog_volume_size(48, 48)
+	else:
+		RenderingServer.environment_set_volumetric_fog_volume_size(32, 32)
+
+	# Stage 2: gently trim render_scale by -12% (min 0.40) and cap FPS; restore when dropping back < 2
+	if stage >= 2 and prev_stage < 2:
+		if _thermal_saved_scale < 0.0:
+			_thermal_saved_scale = render_scale
+		render_scale = maxf(0.40, _thermal_saved_scale - 0.12)
+		apply_render_scale()
+	elif stage < 2 and _thermal_saved_scale > 0.0:
+		render_scale = _thermal_saved_scale
+		_thermal_saved_scale = -1.0
+		apply_render_scale()
+
+	apply_fps_limit()
+
+
 func apply_fps_limit():
 	if _app_paused:
 		Engine.max_fps = 15
@@ -857,12 +901,19 @@ func apply_fps_limit():
 	# Rescue guard: prevent accidental sub-20 FPS lock (e.g. from v1.2.1 OptionButton ID=5 bug)
 	if fps_limit_choice > 0 and fps_limit_choice < 20:
 		fps_limit_choice = 60
+	var target_fps: int = fps_limit_choice
 	# On Android with VSYNC_MAILBOX, uncapped max_fps=0 spins CPU/GPU at 100% discarding frames -> cap to panel Hz!
-	if OS.has_feature("android") and fps_limit_choice == 0 and vsync_enabled:
+	if OS.has_feature("android") and target_fps == 0 and vsync_enabled:
 		var hz := int(round(DisplayServer.screen_get_refresh_rate()))
-		Engine.max_fps = hz if (hz >= 40 and hz <= 240) else 60
-		return
-	Engine.max_fps = fps_limit_choice
+		target_fps = hz if (hz >= 40 and hz <= 240) else 60
+	# Cool down phone in Main/Pause menus when LSFG is not active
+	if OS.has_feature("android") and _menu_throttled and lsfg_multiplier < 2:
+		target_fps = 45 if target_fps == 0 else mini(target_fps, 45)
+	# Smart Thermal Guard Stage 2 FPS governor (prevents 90-95°C runaway!)
+	if thermal_guard_stage >= 2:
+		var tcap := 48 if thermal_guard_emergency else 60
+		target_fps = tcap if target_fps == 0 else mini(target_fps, tcap)
+	Engine.max_fps = target_fps
 
 
 func apply_vsync():

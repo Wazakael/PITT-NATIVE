@@ -334,9 +334,7 @@ func _input(event: InputEvent) -> void :
 
 
 func _process(delta: float) -> void :
-	if not visible:
-		return
-	if _pending_single_tap:
+	if visible and _pending_single_tap:
 		_single_tap_timer -= delta
 		if _single_tap_timer <= 0.0:
 			_pending_single_tap = false
@@ -344,8 +342,10 @@ func _process(delta: float) -> void :
 			_compact_mode = not _compact_mode
 			_apply_layout_mode()
 			_save_prefs()
+	# Keep Thermal Guard & Low-Battery Auto-Save active even when Perf HUD bar is hidden (1.0s cadence)
+	var interval := UPDATE_INTERVAL if visible else 1.0
 	_accum += delta
-	if _accum >= UPDATE_INTERVAL:
+	if _accum >= interval:
 		_accum = 0.0
 		_refresh_text()
 
@@ -468,6 +468,10 @@ func _refresh_text() -> void :
 	var cpu_col := Color(0.65, 0.70, 0.78, 1.0)
 	if cpu_c > 0.0:
 		cpu_str = "CPU %.1f°C" % cpu_c
+		if PostProcessManager and PostProcessManager.thermal_guard_stage >= 2:
+			cpu_str += " [COOL2]"
+		elif PostProcessManager and PostProcessManager.thermal_guard_stage == 1:
+			cpu_str += " [COOL1]"
 		cpu_col = Color(0.35, 0.88, 1.0, 1.0)
 		if cpu_c >= 78.0: cpu_col = Color(1.0, 0.28, 0.28, 1.0)
 		elif cpu_c >= 65.0: cpu_col = Color(1.0, 0.65, 0.20, 1.0)
@@ -508,35 +512,36 @@ func _refresh_text() -> void :
 		_c_ram_lbl.text = ram_str
 		_c_ram_lbl.add_theme_color_override("font_color", ram_col)
 
-	# 4. Battery badge + Thermal Guard (opt-in uniquement !)
-	if PostProcessManager and PostProcessManager.thermal_guard_enabled:
-		var is_hot: bool = (bat_c >= 42.0) or (cpu_c >= 75.0)
-		var is_cool: bool = (bat_c <= 0.0 or bat_c <= 38.0) and (cpu_c <= 0.0 or cpu_c <= 65.0)
-		if is_hot:
+	# 4. Battery badge + Smart 2-Stage Thermal Governor (ON by default on Android, toggleable in Options)
+	if PostProcessManager and PostProcessManager.thermal_guard_enabled and PostProcessManager.has_method("set_thermal_guard_stage"):
+		var stage: int = PostProcessManager.thermal_guard_stage
+		var is_s2_hot: bool = (bat_c >= 43.0) or (cpu_c >= 78.0)
+		var is_s1_hot: bool = (bat_c >= 41.0) or (cpu_c >= 68.0)
+		var is_emerg: bool = (cpu_c >= 85.0) or (bat_c >= 45.0)
+		var is_cool: bool = (bat_c <= 0.0 or bat_c <= 38.0) and (cpu_c <= 0.0 or cpu_c <= 58.0)
+		if is_s2_hot:
 			_thermal_hot_ticks += 1
 			_thermal_cool_ticks = 0
-			if _thermal_hot_ticks >= 10 and not PostProcessManager.thermal_guard_active:
-				_thermal_orig_scale = PostProcessManager.render_scale
-				var cooled_scale := maxf(0.50, PostProcessManager.render_scale - 0.10)
-				PostProcessManager.thermal_guard_active = true
-				PostProcessManager.render_scale = cooled_scale
-				PostProcessManager.apply_render_scale()
-		elif is_cool and PostProcessManager.thermal_guard_active:
+			if _thermal_hot_ticks >= 6 or is_emerg:
+				PostProcessManager.set_thermal_guard_stage(2, is_emerg)
+		elif is_s1_hot:
+			_thermal_hot_ticks += 1
+			_thermal_cool_ticks = 0
+			if stage == 0 and _thermal_hot_ticks >= 8:
+				PostProcessManager.set_thermal_guard_stage(1, false)
+			elif stage >= 2 and not is_emerg:
+				PostProcessManager.set_thermal_guard_stage(2, false)
+		elif is_cool and stage > 0:
 			_thermal_cool_ticks += 1
 			_thermal_hot_ticks = 0
-			if _thermal_cool_ticks >= 12 and _thermal_orig_scale > 0.0:
-				PostProcessManager.thermal_guard_active = false
-				PostProcessManager.render_scale = _thermal_orig_scale
-				PostProcessManager.apply_render_scale()
-				_thermal_orig_scale = -1.0
+			if _thermal_cool_ticks >= 12:
+				_thermal_cool_ticks = 0
+				PostProcessManager.set_thermal_guard_stage(stage - 1, false)
 		else:
 			_thermal_hot_ticks = 0
 			_thermal_cool_ticks = 0
-	elif PostProcessManager and PostProcessManager.thermal_guard_active and _thermal_orig_scale > 0.0:
-		PostProcessManager.thermal_guard_active = false
-		PostProcessManager.render_scale = _thermal_orig_scale
-		PostProcessManager.apply_render_scale()
-		_thermal_orig_scale = -1.0
+	elif PostProcessManager and PostProcessManager.thermal_guard_stage > 0 and PostProcessManager.has_method("set_thermal_guard_stage"):
+		PostProcessManager.set_thermal_guard_stage(0, false)
 
 	# 4a. Emergency Low-Battery Auto-Save (<10% when not charging in Solo mode)
 	if bat_pct > 0 and bat_pct <= 10 and not bat_chg:
