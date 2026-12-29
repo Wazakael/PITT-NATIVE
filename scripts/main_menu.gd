@@ -1457,8 +1457,9 @@ func _build_top50_leaderboard_widget() -> void :
 	_lb_panel = PanelContainer.new()
 	_lb_panel.name = "Top50LeaderboardPanel"
 	_lb_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_lb_panel.offset_left = -384.0
-	_lb_panel.offset_right = -24.0
+	_lb_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lb_panel.offset_left = -428.0
+	_lb_panel.offset_right = -48.0
 	_lb_panel.offset_top = 22.0
 	_lb_panel.offset_bottom = 304.0
 	_lb_panel.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1570,16 +1571,17 @@ func _build_top50_leaderboard_widget() -> void :
 func _apply_lb_safe_area() -> void :
 	if _lb_panel == null:
 		return
-	var right_pad := 38.0
+	var right_pad := 48.0
 	var top_pad := 22.0
 	if OS.has_feature("android"):
 		var vp := get_viewport()
 		var vp_sz := vp.get_visible_rect().size if vp else Vector2(1706, 960)
-		var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"right": 14.0, "top": 10.0}
-		right_pad = maxf(38.0, float(ins.get("right", 6.0)) + 26.0)
+		var ins: Dictionary = PostProcessManager.get_real_safe_insets(vp_sz) if (PostProcessManager and PostProcessManager.has_method("get_real_safe_insets")) else {"right": 16.0, "top": 10.0}
+		right_pad = maxf(48.0, float(ins.get("right", 6.0)) + 32.0)
 		top_pad = maxf(22.0, float(ins.get("top", 6.0)) + 14.0)
+	_lb_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_lb_panel.offset_right = -right_pad
-	_lb_panel.offset_left = -right_pad - 360.0
+	_lb_panel.offset_left = -right_pad - 380.0
 	var final_top := top_pad + _lb_update_banner_offset
 	_lb_panel.offset_top = final_top
 	_lb_panel.offset_bottom = final_top + (44.0 if _lb_collapsed else 284.0)
@@ -2130,6 +2132,7 @@ func _open_stats_modal() -> void :
 	var ach_u: int = Steamworks.get_unlocked_count() if (Steamworks and Steamworks.has_method("get_unlocked_count")) else 0
 	var ach_t: int = Steamworks.get_total_count() if (Steamworks and Steamworks.has_method("get_total_count")) else 23
 	var total_fed: int = int(GameState.total_products_consumed) if GameState else 0
+	var max_combo: int = int(GameState.max_combo) if GameState else 0
 	var total_play_s: float = 0.0
 	var best_phase: int = 0
 	var active_saves := 0
@@ -2142,6 +2145,18 @@ func _open_stats_modal() -> void :
 				slot_fed += int(sinfo.get("products", 0))
 				total_play_s += float(sinfo.get("play_time", 0.0))
 				best_phase = maxi(best_phase, int(sinfo.get("phase", 0)))
+				# Read saved max_combo from slot file so it displays real value on Main Menu!
+				if SaveManager.has_method("_slot_path"):
+					var sp: String = String(SaveManager.call("_slot_path", si))
+					if FileAccess.file_exists(sp):
+						var sf: FileAccess = FileAccess.open_encrypted_with_pass(sp, FileAccess.READ, SaveManager.SAVE_PASSWORD) if SaveManager.IS_ENCRYPTED else FileAccess.open(sp, FileAccess.READ)
+						if sf:
+							var parsed = JSON.parse_string(sf.get_as_text())
+							sf.close()
+							if parsed is Dictionary:
+								var gs = parsed.get("game_state", {})
+								if gs is Dictionary:
+									max_combo = maxi(max_combo, int(gs.get("max_combo", 0)))
 		total_fed = maxi(total_fed, slot_fed)
 	var play_h := int(total_play_s) / 3600
 	var play_m := (int(total_play_s) % 3600) / 60
@@ -2153,6 +2168,7 @@ func _open_stats_modal() -> void :
 		["💰 " + ("Meilleur Solde" if is_fr else ("Mejor Saldo" if is_es else "Best Balance")), best_money_txt],
 		["🌍 " + ("Rang Top 50 Global" if is_fr else ("Rango Top 50 Global" if is_es else "Global Top 50 Rank")), rank_txt],
 		["🏆 " + ("Succès Débloqués" if is_fr else ("Logros Desbloqueados" if is_es else "Achievements Unlocked")), "%d / %d (%d%%)" % [ach_u, ach_t, int(round(float(ach_u) * 100.0 / float(maxi(1, ach_t))))]],
+		["🔥 " + ("Max Combo" if is_fr else ("Combo Máximo" if is_es else "Max Combo")), "x%d" % max_combo],
 		["📦 " + ("Objets Avalés (total)" if is_fr else ("Objetos Consumidos" if is_es else "Total Products Fed")), str(total_fed)],
 		["⏱️ " + ("Temps de Jeu Total" if is_fr else ("Tiempo de Juego Total" if is_es else "Total Play Time")), play_txt],
 		["🏭 " + ("Phase Max Atteinte" if is_fr else ("Fase Máxima" if is_es else "Highest Phase")), ("Phase %d" % best_phase) if best_phase > 0 else "—"],
