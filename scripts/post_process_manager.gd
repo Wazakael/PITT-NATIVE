@@ -214,6 +214,7 @@ func _ready():
 	_setup_perf_hud()
 	if OS.has_feature("android"):
 		DisplayServer.screen_set_keep_on(true)
+		_check_legacy_mali_compat()
 	_setup_touch_hud()
 	await get_tree().process_frame
 	load_graphics_settings()
@@ -881,11 +882,40 @@ func apply_fps_limit():
 	Engine.max_fps = target_fps
 
 
+func _check_legacy_mali_compat() -> void :
+	if RenderingServer.get_rendering_device() == null:
+		return # Already running OpenGL ES 3 compatibility renderer!
+	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	var is_legacy := false
+	for kw in ["mali-g5", "mali-g6", "mali-g72", "mali-g76", "mali-g77", "mali-g78", "mali-t", "powervr", "img bxm"]:
+		if gpu.contains(kw):
+			is_legacy = true
+			break
+	if not is_legacy:
+		return
+	var p := "user://gpu_compat.cfg"
+	if FileAccess.file_exists(p):
+		var txt := FileAccess.get_file_as_string(p)
+		if txt.contains("mode=vulkan"):
+			return # User explicitly forced Vulkan
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	if f:
+		f.store_line("mode=opengl3")
+		f.close()
+		print("[Graphics] Legacy Mali/PowerVR GPU (%s) detected -> saved OpenGL ES 3 compat mode" % gpu)
+
+
 func apply_vsync():
 	if vsync_enabled:
 		if OS.has_feature("android"):
-			# Use VSYNC_MAILBOX on Android (Vulkan tear-free V-Sync without 144Hz/3 = 48 FPS FIFO lock)
-			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_MAILBOX)
+			var gpu := RenderingServer.get_video_adapter_name().to_lower()
+			var use_fifo := (RenderingServer.get_rendering_device() == null) or gpu.contains("mali") or gpu.contains("powervr")
+			if use_fifo:
+				# Standard FIFO V-Sync avoids swapchain interlacing/ghosting bugs on ARM Mali & PowerVR GPUs
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+			else:
+				# Use VSYNC_MAILBOX on Qualcomm Adreno / Xclipse (tear-free without 144Hz/3 = 48 FPS lock)
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_MAILBOX)
 		else:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	else:

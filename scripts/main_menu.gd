@@ -2087,6 +2087,15 @@ func _setup_stats_menu_button() -> void :
 	var opt_node := mb.get_node_or_null("Options")
 	if opt_node:
 		mb.move_child(_stats_btn, opt_node.get_index())
+	if mb is VBoxContainer:
+		(mb as VBoxContainer).add_theme_constant_override("separation", 6)
+		# Gently compact font size slightly so all 8 buttons fit cleanly without overlapping
+		for ch in mb.get_children():
+			if ch is Button:
+				var b := ch as Button
+				var cur_sz := b.get_theme_font_size("font_size")
+				if cur_sz > 30:
+					b.add_theme_font_size_override("font_size", cur_sz - 5)
 
 
 func _open_stats_modal() -> void :

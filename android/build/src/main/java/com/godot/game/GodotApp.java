@@ -63,6 +63,8 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -162,7 +164,83 @@ public class GodotApp extends GodotActivity {
 		} catch (Throwable ignored) {}
 	}
 
+	private boolean isLegacyMaliOrPowerVrDevice() {
+		try {
+			StringBuilder sb = new StringBuilder();
+			if (Build.HARDWARE != null) sb.append(Build.HARDWARE).append(' ');
+			if (Build.BOARD != null) sb.append(Build.BOARD).append(' ');
+			if (Build.DEVICE != null) sb.append(Build.DEVICE).append(' ');
+			if (Build.MODEL != null) sb.append(Build.MODEL).append(' ');
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL != null) {
+				sb.append(Build.SOC_MODEL).append(' ');
+			}
+			try (BufferedReader br = new BufferedReader(new FileReader("/proc/cpuinfo"))) {
+				String l;
+				int lines = 0;
+				while ((l = br.readLine()) != null && lines < 60) {
+					lines++;
+					if (l.toLowerCase().contains("hardware") || l.toLowerCase().contains("mt67") || l.toLowerCase().contains("mt68")) {
+						sb.append(l).append(' ');
+					}
+				}
+			} catch (Throwable ignored) {}
+			String info = sb.toString().toLowerCase();
+			// MediaTek Helio G-series (e.g. POCO M4 Pro 4G MT6781 / Helio G96 Mali-G57, G99, G85, G88),
+			// Dimensity 700/720/800/900 (Mali-G57/G68), Unisoc, low-end Exynos
+			String[] legacyKeys = {
+				"mt6781", "mt6789", "mt6785", "mt6768", "mt6769", "mt6765", "mt6771", "mt6779",
+				"mt6833", "mt6853", "mt6873", "mt6877",
+				"helio", "fleur", "miel", "2201117pg", "2201117pi",
+				"exynos850", "exynos1280", "exynos1330", "ums9230", "sc9863"
+			};
+			for (String k : legacyKeys) {
+				if (info.contains(k)) return true;
+			}
+		} catch (Throwable ignored) {}
+		return false;
+	}
+
+	private String readGpuCompatMode() {
+		try {
+			File cfg = new File(getFilesDir(), "gpu_compat.cfg");
+			if (!cfg.exists()) return "auto";
+			try (BufferedReader br = new BufferedReader(new FileReader(cfg))) {
+				String l;
+				while ((l = br.readLine()) != null) {
+					l = l.trim();
+					if (l.startsWith("mode=")) {
+						return l.substring("mode=".length()).trim().toLowerCase();
+					}
+				}
+			}
+		} catch (Throwable ignored) {}
+		return "auto";
+	}
+
+	private boolean shouldUseOpenGlCompat() {
+		String m = readGpuCompatMode();
+		if (m.equals("opengl3")) return true;
+		if (m.equals("vulkan")) return false;
+		return isLegacyMaliOrPowerVrDevice();
+	}
+
+	@Override
+	public List<String> getCommandLine() {
+		List<String> base = super.getCommandLine();
+		List<String> args = (base != null) ? new ArrayList<>(base) : new ArrayList<>();
+		if (shouldUseOpenGlCompat()) {
+			args.add("--rendering-driver");
+			args.add("opengl3");
+			Log.i("PITT_GPU", "Legacy Mali/PowerVR detected -> forcing OpenGL ES 3 compatibility renderer");
+		}
+		return args;
+	}
+
 	private void configureLsfgIfEnabled() {
+		if (shouldUseOpenGlCompat()) {
+			Log.i("PITT_LSFG", "LSFG skipped: OpenGL ES 3 compatibility renderer active");
+			return;
+		}
 		try {
 			File cfg = new File(getFilesDir(), "lsfg_settings.cfg");
 			if (!cfg.exists()) {
