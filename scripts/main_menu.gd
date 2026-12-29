@@ -1425,17 +1425,59 @@ func _get_my_display_name() -> String:
 	return "Worker"
 
 
-func _get_best_local_score() -> int:
-	var best: int = 0
+func _read_all_slot_stats() -> Dictionary:
+	var best_enc: int = 0
+	var max_combo: int = int(GameState.max_combo) if GameState else 0
+	var total_fed: int = int(GameState.total_products_consumed) if GameState else 0
+	var total_play_s: float = 0.0
+	var best_phase: int = 0
+	var active_saves: int = 0
+	if GameState and GameState.total_money_gained != null:
+		var live_g: String = GameState.total_money_gained.to_plain_string() if GameState.total_money_gained is BigInt else str(GameState.total_money_gained)
+		best_enc = maxi(best_enc, EOSManager.encode_bigint_score(live_g) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else 0)
+	var max_slots: int = SaveManager.MAX_SAVE_SLOTS if (SaveManager and "MAX_SAVE_SLOTS" in SaveManager) else 10
 	if SaveManager and SaveManager.has_method("get_slot_info"):
-		for slot_idx in range(SaveManager.MAX_SLOTS if "MAX_SLOTS" in SaveManager else 5):
-			var info: Variant = SaveManager.get_slot_info(slot_idx)
-			if info is Dictionary and bool(info.get("occupied", false)):
-				var m_str: String = str(info.get("money", "0"))
-				var m_val: int = EOSManager.encode_bigint_score(m_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else (mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0)
-				if m_val > best:
-					best = m_val
-	return best
+		var slot_fed := 0
+		for si in range(max_slots):
+			var sinfo: Variant = SaveManager.get_slot_info(si)
+			if sinfo is Dictionary and bool(sinfo.get("occupied", false)):
+				active_saves += 1
+				slot_fed += int(sinfo.get("products", 0))
+				total_play_s += float(sinfo.get("play_time", 0.0))
+				best_phase = maxi(best_phase, int(sinfo.get("phase", 0)))
+				var m_str: String = str(sinfo.get("money", "0"))
+				var m_enc: int = EOSManager.encode_bigint_score(m_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else (mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0)
+				best_enc = maxi(best_enc, m_enc)
+				# Read exact total_money_gained (never decreases when buying upgrades!) & max_combo from save file
+				var sp: String = String(SaveManager.slot_path(si)) if SaveManager.has_method("slot_path") else ("user://savegame.save" if si == 0 else ("user://savegame_%d.save" % (si + 1)))
+				if FileAccess.file_exists(sp):
+					var sf: FileAccess = FileAccess.open_encrypted_with_pass(sp, FileAccess.READ, SaveManager.SAVE_PASSWORD) if SaveManager.IS_ENCRYPTED else FileAccess.open(sp, FileAccess.READ)
+					if sf == null and SaveManager.IS_ENCRYPTED:
+						sf = FileAccess.open(sp, FileAccess.READ)
+					if sf:
+						var parsed = JSON.parse_string(sf.get_as_text())
+						sf.close()
+						if parsed is Dictionary:
+							var gs = parsed.get("game_state", {})
+							if gs is Dictionary:
+								max_combo = maxi(max_combo, int(gs.get("max_combo", 0)))
+								var tg_str: String = str(gs.get("total_money_gained", "0"))
+								var tg_enc: int = EOSManager.encode_bigint_score(tg_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else 0
+								best_enc = maxi(best_enc, tg_enc)
+		total_fed = maxi(total_fed, slot_fed)
+	return {
+		"best_enc": best_enc,
+		"max_combo": max_combo,
+		"total_fed": total_fed,
+		"total_play_s": total_play_s,
+		"best_phase": best_phase,
+		"active_saves": active_saves,
+		"max_slots": max_slots,
+	}
+
+
+func _get_best_local_score() -> int:
+	return int(_read_all_slot_stats().get("best_enc", 0))
 
 
 func _format_score_safe(sc: int) -> String:
@@ -2125,39 +2167,19 @@ func _open_stats_modal() -> void :
 	stats_vb.add_theme_constant_override("separation", 10)
 	stats_scroll.add_child(stats_vb)
 
-	var best_score_enc: int = _get_best_local_score()
+	var all_st: Dictionary = _read_all_slot_stats()
+	var best_score_enc: int = int(all_st["best_enc"])
 	var best_money_txt: String = _format_score_safe(best_score_enc)
 	var my_rank: int = int(EOSManager.cached_leaderboard.get("my_rank", 0)) if (EOSManager and not EOSManager.cached_leaderboard.is_empty()) else 0
 	var rank_txt := ("#%d" % my_rank) if my_rank > 0 else ("#50+" if best_score_enc > 0 else "—")
 	var ach_u: int = Steamworks.get_unlocked_count() if (Steamworks and Steamworks.has_method("get_unlocked_count")) else 0
 	var ach_t: int = Steamworks.get_total_count() if (Steamworks and Steamworks.has_method("get_total_count")) else 23
-	var total_fed: int = int(GameState.total_products_consumed) if GameState else 0
-	var max_combo: int = int(GameState.max_combo) if GameState else 0
-	var total_play_s: float = 0.0
-	var best_phase: int = 0
-	var active_saves := 0
-	if SaveManager and SaveManager.has_method("get_slot_info"):
-		var slot_fed := 0
-		for si in range(5):
-			var sinfo: Variant = SaveManager.get_slot_info(si)
-			if sinfo is Dictionary and bool(sinfo.get("occupied", false)):
-				active_saves += 1
-				slot_fed += int(sinfo.get("products", 0))
-				total_play_s += float(sinfo.get("play_time", 0.0))
-				best_phase = maxi(best_phase, int(sinfo.get("phase", 0)))
-				# Read saved max_combo from slot file so it displays real value on Main Menu!
-				if SaveManager.has_method("_slot_path"):
-					var sp: String = String(SaveManager.call("_slot_path", si))
-					if FileAccess.file_exists(sp):
-						var sf: FileAccess = FileAccess.open_encrypted_with_pass(sp, FileAccess.READ, SaveManager.SAVE_PASSWORD) if SaveManager.IS_ENCRYPTED else FileAccess.open(sp, FileAccess.READ)
-						if sf:
-							var parsed = JSON.parse_string(sf.get_as_text())
-							sf.close()
-							if parsed is Dictionary:
-								var gs = parsed.get("game_state", {})
-								if gs is Dictionary:
-									max_combo = maxi(max_combo, int(gs.get("max_combo", 0)))
-		total_fed = maxi(total_fed, slot_fed)
+	var total_fed: int = int(all_st["total_fed"])
+	var max_combo: int = int(all_st["max_combo"])
+	var total_play_s: float = float(all_st["total_play_s"])
+	var best_phase: int = int(all_st["best_phase"])
+	var active_saves: int = int(all_st["active_saves"])
+	var max_slots: int = int(all_st["max_slots"])
 	var play_h := int(total_play_s) / 3600
 	var play_m := (int(total_play_s) % 3600) / 60
 	var play_txt := ("%dh %02dm" % [play_h, play_m]) if play_h > 0 else ("%d min" % play_m)
@@ -2165,14 +2187,14 @@ func _open_stats_modal() -> void :
 	var is_fr := loc.begins_with("fr")
 	var is_es := loc.begins_with("es")
 	var stat_rows := [
-		["💰 " + ("Meilleur Solde" if is_fr else ("Mejor Saldo" if is_es else "Best Balance")), best_money_txt],
+		["💰 " + ("Meilleur Gain Total" if is_fr else ("Mejor Ganancia Total" if is_es else "Best Total Earned")), best_money_txt],
 		["🌍 " + ("Rang Top 50 Global" if is_fr else ("Rango Top 50 Global" if is_es else "Global Top 50 Rank")), rank_txt],
 		["🏆 " + ("Succès Débloqués" if is_fr else ("Logros Desbloqueados" if is_es else "Achievements Unlocked")), "%d / %d (%d%%)" % [ach_u, ach_t, int(round(float(ach_u) * 100.0 / float(maxi(1, ach_t))))]],
 		["🔥 " + ("Max Combo" if is_fr else ("Combo Máximo" if is_es else "Max Combo")), "x%d" % max_combo],
 		["📦 " + ("Objets Avalés (total)" if is_fr else ("Objetos Consumidos" if is_es else "Total Products Fed")), str(total_fed)],
 		["⏱️ " + ("Temps de Jeu Total" if is_fr else ("Tiempo de Juego Total" if is_es else "Total Play Time")), play_txt],
 		["🏭 " + ("Phase Max Atteinte" if is_fr else ("Fase Máxima" if is_es else "Highest Phase")), ("Phase %d" % best_phase) if best_phase > 0 else "—"],
-		["💾 " + ("Sauvegardes Actives" if is_fr else ("Partidas Guardadas" if is_es else "Active Save Slots")), "%d / 5" % active_saves],
+		["💾 " + ("Sauvegardes Actives" if is_fr else ("Partidas Guardadas" if is_es else "Active Save Slots")), "%d / %d" % [active_saves, max_slots]],
 	]
 	for sr in stat_rows:
 		var rp := PanelContainer.new()
