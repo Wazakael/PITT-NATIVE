@@ -17,7 +17,7 @@
   <a href="https://github.com/Wazakael/PITT-NATIVE/releases/latest"><img src="https://img.shields.io/github/v/release/Wazakael/PITT-NATIVE?label=Latest%20Release&color=blue" /></a>
   <a href="https://github.com/Wazakael/PITT-NATIVE/releases"><img src="https://img.shields.io/github/downloads/Wazakael/PITT-NATIVE/total?label=Downloads&color=brightgreen" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%20ARM64-3DDC84?logo=android&logoColor=white" />
-  <img src="https://img.shields.io/badge/Playability-~98%25%20Playable-2ECC71" />
+  <img src="https://img.shields.io/badge/Playability-~99%25%20Playable-2ECC71" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2%20Vulkan-478CBF?logo=godotengine&logoColor=white" />
   <img src="https://img.shields.io/badge/Frame%20Gen-LSFG%203.1%20(No%20ADB)-F7BA14" />
   <a href="https://youtu.be/qTW1iAPc_xo"><img src="https://img.shields.io/badge/YouTube-Watch%20Trailer-FF0000?logo=youtube&logoColor=white" /></a>
@@ -46,14 +46,15 @@
 - To enable **Lossless Scaling Frame Generation (LSFG 3.1)**, you **must legally own *Lossless Scaling* on Steam** and supply your own `Lossless.dll` in the in-game settings.
 - This is an unofficial community fan port by **Wazakael**, not affiliated with the original developers.
 
-### ✅ Playability & Compatibility Status (~98% Playable)
+### ✅ Playability & Compatibility Status (~99% Playable)
 | Mode / Feature | Status | Details |
 |---|---|---|
 | **Full Campaign (Phases 1 → 5)** | **100%** | Completable from start to finish (Main Ending + Secret Ending + Credits) |
-| **Bluetooth / USB-C Controller** | **~98%** | Full native gamepad support for all actions, menus & Sandbox |
-| **100% Touch Controls** | **~98%** | All actions mapped contextually (Grab, Throw, Equip, Flashlight/UV, Snap Grid, Auto-Rack via `USE`, Sandbox) |
-| **Online Co-op (EOS + Voice) & LAN** | **100%** | Up to 4 players, room codes, password lock, live RTC voice chat & local Wi-Fi LAN |
-| **Steam-Only Features (~2%)** | **Offline Stub** | Steam Achievements, Steam Leaderboards (Monthly Challenge runs locally) & Steam invites (replaced by EOS/LAN) |
+| **Bluetooth / USB-C Controller** | **~99%** | Full native gamepad support with synchronized Rumble for all actions, menus & Sandbox |
+| **100% Touch Controls** | **~99%** | All actions mapped contextually (Grab, Throw, Equip, Flashlight/UV, Snap Grid, Auto-Rack via `USE`, Sandbox) |
+| **Native Achievements & Top 50** | **100%** | All **23/23 game achievements** unlocked & saved locally with golden toast banners + **Global EOS Top 50 Leaderboard** (unlimited BigInt scores) |
+| **Online Co-op (EOS + Voice) & LAN** | **100%** | Up to 4 players, room codes, password lock, live RTC voice chat with auto music ducking & local Wi-Fi LAN |
+| **Steam-Only Cloud/Friends (~1%)** | **Replaced** | Steam Cloud & Steam Friends invites are PC-only (replaced by 1-Click Local Backup/Restore & EOS Online Lobbies) |
 
 ### ✨ Key Features
 - 📱 **100% Native Android ARM64 Vulkan Engine**: Runs directly on a custom-compiled Godot `4.7.2-stable` Forward+ Vulkan runtime — no PC emulator, no Wine/Box64 overhead.
@@ -104,14 +105,15 @@
 - Pour activer **Lossless Scaling Frame Generation (LSFG 3.1)**, vous **devez posséder légalement *Lossless Scaling* sur Steam** et fournir votre propre `Lossless.dll` dans les paramètres.
 - Portage communautaire non officiel créé par **Wazakael**.
 
-### ✅ État de Jouabilité & Compatibilité (~98 % Jouable)
+### ✅ État de Jouabilité & Compatibilité (~99 % Jouable)
 | Mode / Fonctionnalité | Statut | Détails |
 |---|---|---|
 | **Campagne Complète (Phases 1 → 5)** | **100 %** | Terminable de A à Z (Fin principale + Fin secrète + Crédits) |
-| **Manette Bluetooth / USB-C** | **~98 %** | Prise en charge complète de toutes les actions, menus et Sandbox |
-| **100 % Tactile** | **~98 %** | Toutes les actions contextuelles intégrées (Saisir, Jeter, Équiper, Lampe/UV, Snap Grid, Auto-Rack via `USE`, Sandbox) |
-| **Co-op En Ligne (EOS + Vocal) & LAN** | **100 %** | Jusqu'à 4 joueurs, codes de salle, mot de passe, chat vocal RTC et Wi-Fi LAN |
-| **Fonctions exclusives Steam (~2 %)** | **Mode Offline** | Succès Steam, Classements Steam (Défi mensuel en local) et invitations Steam (remplacées par EOS/LAN) |
+| **Manette Bluetooth / USB-C** | **~99 %** | Prise en charge complète avec vibrations synchronisées pour toutes les actions, menus et Sandbox |
+| **100 % Tactile** | **~99 %** | Toutes les actions contextuelles intégrées (Saisir, Jeter, Équiper, Lampe/UV, Snap Grid, Auto-Rack via `USE`, Sandbox) |
+| **Succès Natifs & Top 50 Global** | **100 %** | Les **23/23 succès du jeu** déblocables et sauvegardés en local avec bannière dorée animée + **Classement Top 50 Global EOS** (scores illimités BigInt) |
+| **Co-op En Ligne (EOS + Vocal) & LAN** | **100 %** | Jusqu'à 4 joueurs, codes de salle, mot de passe, chat vocal RTC avec baisse auto musique et Wi-Fi LAN |
+| **Steam Cloud / Amis (~1 %)** | **Remplacé** | Steam Cloud et invitations Steam réservés au PC (remplacés par Export/Restauration 1 clic & Lobbies en ligne EOS) |
 
 ### ✨ Fonctionnalités Principales
 - 📱 **Moteur Android ARM64 Vulkan 100 % natif** : Godot `4.7.2-stable` Forward+ recompilé sur mesure — aucun émulateur PC ni Wine/Box64.
@@ -128,7 +130,7 @@
 - ⚡ **Mises à jour OTA automatiques (`.pck` & `.apk`), Export sauvegarde en 1 clic** (`Download/PITT_NATIVE_Backups/`), **Auto-Pause Solo** et **10 langues 100 % intégrales** : <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Installation
-1. Téléchargez et installez **`PITT_NATIVE_v1.4.10.apk`** depuis l'onglet [Releases](../../releases/latest).
+1. Téléchargez et installez **`PITT_NATIVE_v1.5.0.apk`** depuis l'onglet [Releases](../../releases/latest).
 2. Compressez votre dossier Steam `Project P.I.T.T` (contenant `projectpitt.pck`) en `.zip` ou `.rar` et copiez-le sur votre téléphone.
 3. Lancez **P.I.T.T NATIVE**, choisissez votre langue et appuyez sur **« Charger les données du jeu (.zip / .rar) »**.
 4. Une fois extrait, les futures mises à jour **OTA** conserveront automatiquement vos données, sauvegardes, réglages et `Lossless.dll`.
@@ -143,14 +145,15 @@
 - Debes **poseer legalmente *Project P.I.T.T.* en Steam** e importar tu propio archivo `.zip` o `.rar` en el primer inicio (y tu propio `Lossless.dll` de Steam si deseas activar LSFG 3.1).
 - Port comunitario no oficial creado por **Wazakael**.
 
-### ✅ Estado de Jugabilidad y Compatibilidad (~98% Jugable)
+### ✅ Estado de Jugabilidad y Compatibilidad (~99% Jugable)
 | Modo / Función | Estado | Detalles |
 |---|---|---|
 | **Campaña Completa (Fases 1 → 5)** | **100%** | Completable de principio a fin (Final principal + Final secreto + Créditos) |
-| **Mando Bluetooth / USB-C** | **~98%** | Soporte nativo completo para todas las acciones, menús y Sandbox |
-| **100% Táctil** | **~98%** | Todas las acciones contextuales (Agarrar, Lanzar, Equipar, Linterna/UV, Snap Grid, Auto-Rack con `USE`, Sandbox) |
-| **Co-op Online (EOS + Voz) y LAN** | **100%** | Hasta 4 jugadores, códigos de sala, contraseña, chat de voz RTC y Wi-Fi LAN |
-| **Funciones exclusivas de Steam (~2%)** | **Offline** | Logros y marcadores de Steam (Desafío mensual local) e invitaciones Steam (reemplazadas por EOS/LAN) |
+| **Mando Bluetooth / USB-C** | **~99%** | Soporte nativo completo con vibración sincronizada para todas las acciones, menús y Sandbox |
+| **100% Táctil** | **~99%** | Todas las acciones contextuales (Agarrar, Lanzar, Equipar, Linterna/UV, Snap Grid, Auto-Rack con `USE`, Sandbox) |
+| **Logros Nativos y Top 50 Global** | **100%** | Los **23/23 logros del juego** desbloqueables en local con banner dorado + **Top 50 Global EOS** (puntuaciones ilimitadas) |
+| **Co-op Online (EOS + Voz) y LAN** | **100%** | Hasta 4 jugadores, códigos de sala, contraseña, chat de voz RTC con atenuación de música y Wi-Fi LAN |
+| **Steam Cloud / Amigos (~1%)** | **Sustituido** | Steam Cloud e invitaciones de Steam son solo de PC (sustituidos por Copia Local en 1 clic y Lobbies Online EOS) |
 
 ### ✨ Características Principales
 - 📱 **Motor Nativo Android ARM64 Vulkan** (`Godot 4.7.2-stable`) sin emuladores ni Wine/Box64.

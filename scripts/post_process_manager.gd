@@ -46,29 +46,18 @@ var show_perf_hud: bool = false
 var touch_controls_mode: int = 0 # 0=Auto (Android sans manette), 1=Activé, 2=Désactivé
 var lsfg_multiplier: int = 0 # 0=OFF, 2=x2, 3=x3, 4=x4 (applied at launch via lsfg-vk Vulkan layer)
 var lsfg_flow_scale: float = 0.65 # 0.50, 0.65, 0.75, 1.00 (lower = much cooler GPU!)
-var thermal_guard_enabled: bool = true if OS.has_feature("android") else false # Smart 2-Stage Thermal Governor (activé par défaut sur Android)
+var thermal_guard_enabled: bool = false # Smart 2-Stage Thermal Governor (OFF par défaut, activable dans Options -> Général)
 var thermal_guard_active: bool = false
 var thermal_guard_stage: int = 0 # 0=Normal, 1=Soft Cool (SSAO off + 24x24 fog), 2=Active Cool (scale -12% + FPS cap)
 var thermal_guard_emergency: bool = false # >=85°C emergency 48 FPS cap
 var _thermal_saved_scale: float = -1.0
 var flip_screen_180: bool = false # Inverser l'écran paysage à 180° (pratique pour câble USB-C)
 
-const FrameGenCaptureScript = preload("res://shaders/frame_gen/frame_gen_effect.gd")
-
 var _sgsr_layer: CanvasLayer = null
 var _sgsr_material: ShaderMaterial = null
 var _sgsr2_effect: SGSRv2CompositorEffect = null
 var _sgsr2_compositor: Compositor = null
 var _sgsr2_jitter: SGSRv2CameraJitter = null
-var _fg_effect: CompositorEffect = null
-var _fg_layer: CanvasLayer = null
-var _fg_material: ShaderMaterial = null
-var _fg_subframe: int = 0
-var _fg_saved_cull_mask: int = -1
-var _fg_saved_cam: Camera3D = null
-var _fg_stat_accum: float = 0.0
-var _fg_stat_nat_cnt: int = 0
-var _fg_stat_gen_cnt: int = 0
 var fg_measured_native_fps: int = 0
 var fg_measured_gen_fps: int = 0
 var fg_runtime_active: bool = false
@@ -222,7 +211,6 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_sgsr_overlay()
 	_setup_sgsr2_pipeline()
-	_setup_frame_gen_pipeline()
 	_setup_perf_hud()
 	if OS.has_feature("android"):
 		DisplayServer.screen_set_keep_on(true)
@@ -269,15 +257,9 @@ func _setup_sgsr2_pipeline() -> void :
 	add_child(_sgsr2_jitter)
 
 
-func _setup_frame_gen_pipeline() -> void :
-	# In-engine cull_mask FrameGen removed (replaced cleanly by pure Lossless Scaling LSFG 3.1 / lsfg-vk)
-	pass
-
-
 func _attach_sgsr2_to_world_envs(enable_sgsr2: bool) -> void :
 	if _sgsr2_compositor == null:
 		return
-	var enable_fg: bool = lsfg_multiplier >= 2 and _fg_effect != null and not bool(_fg_effect.get("_failed"))
 	if _sgsr2_effect != null:
 		var was_enabled := _sgsr2_effect.enabled
 		_sgsr2_effect.enabled = enable_sgsr2
@@ -286,24 +268,14 @@ func _attach_sgsr2_to_world_envs(enable_sgsr2: bool) -> void :
 		elif was_enabled:
 			# Free 4x RGBA16F compute history/motion textures immediately when SGSR2 is turned OFF
 			RenderingServer.call_on_render_thread(_sgsr2_effect.release_textures)
-	if _fg_effect != null:
-		_fg_effect.enabled = enable_fg
 	if _sgsr2_jitter != null:
 		_sgsr2_jitter.set_active(enable_sgsr2)
-	var need_comp: bool = enable_sgsr2 or enable_fg
 	for world_env in get_tree().get_nodes_in_group("WorldEnvironment"):
 		if is_instance_valid(world_env):
-			if need_comp:
+			if enable_sgsr2:
 				world_env.compositor = _sgsr2_compositor
 			elif world_env.compositor == _sgsr2_compositor:
 				world_env.compositor = null
-
-
-func _restore_fg_camera() -> void :
-	if _fg_saved_cam != null and is_instance_valid(_fg_saved_cam) and _fg_saved_cull_mask >= 0:
-		_fg_saved_cam.cull_mask = _fg_saved_cull_mask
-	_fg_saved_cam = null
-	_fg_saved_cull_mask = -1
 
 
 func _process(_delta: float) -> void :
@@ -311,18 +283,14 @@ func _process(_delta: float) -> void :
 
 
 func _exit_tree() -> void :
-	_restore_fg_camera()
 	var vp := get_viewport()
 	if vp:
 		vp.disable_3d = false
 	_attach_sgsr2_to_world_envs(false)
 	if _sgsr2_effect != null:
 		RenderingServer.call_on_render_thread(_sgsr2_effect.cleanup)
-	if _fg_effect != null:
-		RenderingServer.call_on_render_thread(_fg_effect.cleanup)
 	_sgsr2_compositor = null
 	_sgsr2_effect = null
-	_fg_effect = null
 
 
 func _notification(what: int) -> void :
@@ -797,10 +765,7 @@ func load_graphics_settings():
 		touch_controls_mode = config.get_value("graphics", "touch_controls_mode", 0)
 		lsfg_multiplier = config.get_value("graphics", "lsfg_multiplier", 0)
 		lsfg_flow_scale = clampf(float(config.get_value("graphics", "lsfg_flow_scale", 0.65)), 0.5, 1.0)
-		if is_android and not bool(config.get_value("graphics", "thermal_guard_v2", false)):
-			thermal_guard_enabled = true # One-time upgrade: enable Smart 2-Stage Thermal Governor by default on Android
-		else:
-			thermal_guard_enabled = bool(config.get_value("graphics", "thermal_guard_enabled", is_android))
+		thermal_guard_enabled = bool(config.get_value("graphics", "thermal_guard_enabled", false))
 		flip_screen_180 = bool(config.get_value("graphics", "flip_screen_180", false))
 		apply_perf_hud()
 		apply_screen_flip()

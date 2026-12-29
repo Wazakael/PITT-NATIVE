@@ -121,6 +121,7 @@ func _ready():
 		add_child(upd)
 
 	_build_top50_leaderboard_widget()
+	_setup_stats_menu_button()
 	_refresh_top50_leaderboard_async()
 
 
@@ -1390,8 +1391,14 @@ var _lb_body_vbox: VBoxContainer = null
 var _lb_scroll: ScrollContainer = null
 var _lb_rows_box: VBoxContainer = null
 var _lb_my_rank_lbl: Label = null
+var _lb_me_btn: Button = null
+var _lb_my_row: Control = null
 var _lb_rename_btn: Button = null
 var _lb_rename_modal: Control = null
+var _stats_btn: Button = null
+var _stats_modal: Control = null
+var _stats_drag_id: int = -1
+var _stats_drag_scroll: ScrollContainer = null
 var _lb_collapsed: bool = false
 var _lb_drag_id: int = -1
 var _lb_drag_accum: float = 0.0
@@ -1425,7 +1432,7 @@ func _get_best_local_score() -> int:
 			var info: Variant = SaveManager.get_slot_info(slot_idx)
 			if info is Dictionary and not info.is_empty():
 				var m_str: String = str(info.get("money", "0"))
-				var m_val: int = mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0
+				var m_val: int = EOSManager.encode_bigint_score(m_str) if EOSManager else (mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0)
 				if m_val > best:
 					best = m_val
 	return best
@@ -1533,6 +1540,13 @@ func _build_top50_leaderboard_widget() -> void :
 	_lb_my_rank_lbl.add_theme_color_override("font_color", Color(0.22, 0.96, 0.52, 1.0))
 	footer_hb.add_child(_lb_my_rank_lbl)
 
+	_lb_me_btn = Button.new()
+	_lb_me_btn.text = "🎯"
+	_lb_me_btn.custom_minimum_size = Vector2(30, 26)
+	_lb_me_btn.add_theme_font_size_override("font_size", 13)
+	_lb_me_btn.pressed.connect(_scroll_lb_to_me)
+	footer_hb.add_child(_lb_me_btn)
+
 	_lb_rename_btn = Button.new()
 	_lb_rename_btn.text = "✎"
 	_lb_rename_btn.custom_minimum_size = Vector2(30, 26)
@@ -1577,6 +1591,8 @@ func _toggle_lb_collapsed() -> void :
 func _on_lb_locale_changed(_loc: String) -> void :
 	if _lb_title_lbl:
 		_lb_title_lbl.text = String(LB_TITLE_I18N.get(_get_lb_locale(), "TOP 50 GLOBAL"))
+	if _stats_btn:
+		_stats_btn.text = _get_stats_btn_label()
 	if EOSManager and not EOSManager.cached_leaderboard.is_empty():
 		_render_lb_data(EOSManager.cached_leaderboard)
 	if coop_button and _coop_base_text != "":
@@ -1802,9 +1818,18 @@ func _render_lb_status(msg: String) -> void :
 	_lb_rows_box.add_child(l)
 
 
+func _scroll_lb_to_me() -> void :
+	if _lb_scroll == null or _lb_my_row == null or not is_instance_valid(_lb_my_row):
+		return
+	if _lb_collapsed:
+		_toggle_lb_collapsed()
+	_lb_scroll.ensure_control_visible.call_deferred(_lb_my_row)
+
+
 func _render_lb_data(data: Dictionary) -> void :
 	if _lb_rows_box == null:
 		return
+	_lb_my_row = null
 	for c in _lb_rows_box.get_children():
 		c.queue_free()
 	var recs: Array = data.get("records", [])
@@ -1830,25 +1855,50 @@ func _render_lb_data(data: Dictionary) -> void :
 		if nm.length() > (9 if is_dev else 12):
 			nm = nm.substr(0, 8 if is_dev else 11) + "."
 		var sc: int = int(r.get("score", 0))
+		var row_wrap: Control = null
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override("separation", 5)
+		if rnk <= 3 or is_me:
+			var pc := PanelContainer.new()
+			pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var psb := StyleBoxFlat.new()
+			if is_me:
+				psb.bg_color = Color(0.06, 0.20, 0.12, 0.65)
+			elif rnk == 1:
+				psb.bg_color = Color(0.24, 0.18, 0.02, 0.65)
+			elif rnk == 2:
+				psb.bg_color = Color(0.16, 0.18, 0.22, 0.55)
+			else:
+				psb.bg_color = Color(0.20, 0.12, 0.05, 0.55)
+			psb.set_corner_radius_all(4)
+			psb.content_margin_left = 4
+			psb.content_margin_right = 4
+			psb.content_margin_top = 2
+			psb.content_margin_bottom = 2
+			pc.add_theme_stylebox_override("panel", psb)
+			pc.add_child(row)
+			row_wrap = pc
+		else:
+			row_wrap = row
+		if is_me:
+			_lb_my_row = row_wrap
 		var col := Color(0.90, 0.93, 0.98, 0.95)
 		if is_me:
 			col = Color(0.22, 0.96, 0.52, 1.0)
 		elif rnk == 1:
-			col = Color(1.0, 0.82, 0.18, 1.0)
+			col = Color(1.0, 0.84, 0.18, 1.0)
 		elif rnk == 2:
-			col = Color(0.84, 0.88, 0.94, 1.0)
+			col = Color(0.86, 0.90, 0.96, 1.0)
 		elif rnk == 3:
 			col = Color(0.92, 0.58, 0.28, 1.0)
 
 		var l_rk := Label.new()
-		l_rk.text = "#%d" % rnk
+		l_rk.text = "🥇" if rnk == 1 else ("🥈" if rnk == 2 else ("🥉" if rnk == 3 else ("#%d" % rnk)))
 		l_rk.custom_minimum_size = Vector2(38, 0)
-		if _lb_font:
+		if _lb_font and rnk > 3:
 			l_rk.add_theme_font_override("font", _lb_font)
-		l_rk.add_theme_font_size_override("font_size", 11)
+		l_rk.add_theme_font_size_override("font_size", 13 if rnk <= 3 else 11)
 		l_rk.add_theme_color_override("font_color", col)
 		row.add_child(l_rk)
 
@@ -1883,14 +1933,14 @@ func _render_lb_data(data: Dictionary) -> void :
 		row.add_child(l_nm)
 
 		var l_sc := Label.new()
-		l_sc.text = "$%s" % _compact_money(str(sc))
+		l_sc.text = "$%s" % (EOSManager.format_encoded_score(sc) if EOSManager else _compact_money(str(sc)))
 		l_sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if _lb_font:
 			l_sc.add_theme_font_override("font", _lb_font)
 		l_sc.add_theme_font_size_override("font_size", 11)
 		l_sc.add_theme_color_override("font_color", col)
 		row.add_child(l_sc)
-		_lb_rows_box.add_child(row)
+		_lb_rows_box.add_child(row_wrap)
 
 	_update_my_rank_footer(my_rank, my_score)
 
@@ -1903,10 +1953,276 @@ func _update_my_rank_footer(my_rank: int, my_score: int) -> void :
 	if my_name.length() > 11:
 		my_name = my_name.substr(0, 10) + "."
 	var prefix: String = "[DEV] " if am_dev else ""
-	var score_txt: String = "$%s" % _compact_money(str(my_score))
+	var score_txt: String = "$%s" % (EOSManager.format_encoded_score(my_score) if EOSManager else _compact_money(str(my_score)))
 	if my_rank > 0:
 		_lb_my_rank_lbl.text = "%s%s: #%d  •  %s" % [prefix, my_name, my_rank, score_txt]
 	elif my_score > 0:
 		_lb_my_rank_lbl.text = "%s%s: #50+  •  %s" % [prefix, my_name, score_txt]
 	else:
 		_lb_my_rank_lbl.text = "%s%s: —  •  $0" % [prefix, my_name]
+
+
+# ==============================================================================
+# v1.5.0: MAIN MENU "STATISTIQUES" BUTTON & 2-TAB MODAL (STATS + ACHIEVEMENTS)
+# ==============================================================================
+const STATS_BTN_I18N := {
+	"en": "Statistics", "fr": "Statistiques", "es": "Estadísticas", "de": "Statistiken",
+	"pt-br": "Estatísticas", "pl": "Statystyki", "ru": "Статистика", "cn": "统计与成就", "jp": "統計・実績", "ko": "통계 및 업적",
+}
+const STATS_TAB_I18N := {
+	"en": "Statistics", "fr": "Statistiques", "es": "Estadísticas", "de": "Statistiken",
+	"pt-br": "Estatísticas", "pl": "Statystyki", "ru": "Статистика", "cn": "统计", "jp": "統計", "ko": "통계",
+}
+const ACH_TAB_I18N := {
+	"en": "Achievements", "fr": "Succès", "es": "Logros", "de": "Erfolge",
+	"pt-br": "Conquistas", "pl": "Osiągnięcia", "ru": "Достижения", "cn": "成就", "jp": "実績", "ko": "업적",
+}
+
+
+func _get_stats_btn_label() -> String:
+	return String(STATS_BTN_I18N.get(_get_lb_locale(), "Statistics"))
+
+
+func _setup_stats_menu_button() -> void :
+	var mb: Node = get_node_or_null("Background/MenuButtons")
+	if mb == null or _stats_btn != null:
+		return
+	var ref_btn: Button = get_node_or_null("Background/MenuButtons/Options") as Button
+	if ref_btn == null:
+		ref_btn = coop_button
+	_stats_btn = Button.new()
+	_stats_btn.name = "Statistics"
+	_stats_btn.text = _get_stats_btn_label()
+	if ref_btn:
+		_stats_btn.theme = ref_btn.theme
+		_stats_btn.flat = ref_btn.flat
+		_stats_btn.alignment = ref_btn.alignment
+		_stats_btn.custom_minimum_size = ref_btn.custom_minimum_size
+		_stats_btn.size_flags_horizontal = ref_btn.size_flags_horizontal
+		var fnt := ref_btn.get_theme_font("font")
+		if fnt:
+			_stats_btn.add_theme_font_override("font", fnt)
+		var fsz := ref_btn.get_theme_font_size("font_size")
+		if fsz > 0:
+			_stats_btn.add_theme_font_size_override("font_size", fsz)
+		for st_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+			if ref_btn.has_theme_stylebox_override(st_name):
+				_stats_btn.add_theme_stylebox_override(st_name, ref_btn.get_theme_stylebox(st_name))
+		for col_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			if ref_btn.has_theme_color_override(col_name):
+				_stats_btn.add_theme_color_override(col_name, ref_btn.get_theme_color(col_name))
+	_stats_btn.pressed.connect(_open_stats_modal)
+	_stats_btn.mouse_entered.connect(func(): MenuManager.play_ui_sound(hover_sound))
+	mb.add_child(_stats_btn)
+	var opt_node := mb.get_node_or_null("Options")
+	if opt_node:
+		mb.move_child(_stats_btn, opt_node.get_index())
+
+
+func _open_stats_modal() -> void :
+	MenuManager.play_ui_sound(click_sound)
+	if _stats_modal != null and is_instance_valid(_stats_modal):
+		_stats_modal.queue_free()
+	var loc := _get_lb_locale()
+	var overlay := ColorRect.new()
+	overlay.name = "StatsModalOverlay"
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.0, 0.0, 0.0, 0.78)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_stats_modal = overlay
+	add_child(overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(cc)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(780, 560)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.065, 0.09, 0.98)
+	sb.border_color = Color(0.98, 0.74, 0.12, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
+
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 12)
+	card.add_child(root_vb)
+
+	# Header + Close button
+	var hdr := HBoxContainer.new()
+	root_vb.add_child(hdr)
+	var title := Label.new()
+	title.text = "📊  %s" % _get_stats_btn_label().to_upper()
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _lb_font:
+		title.add_theme_font_override("font", _lb_font)
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.98, 0.74, 0.12, 1.0))
+	hdr.add_child(title)
+
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(44, 38)
+	close_btn.add_theme_font_size_override("font_size", 18)
+	close_btn.pressed.connect(func():
+		MenuManager.play_ui_sound(click_sound)
+		overlay.queue_free())
+	hdr.add_child(close_btn)
+
+	# 2-Tab Bar: Statistics | Achievements
+	var tabs := TabContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if _lb_font:
+		tabs.add_theme_font_override("font", _lb_font)
+	tabs.add_theme_font_size_override("font_size", 15)
+	root_vb.add_child(tabs)
+
+	# --- TAB 1: STATISTICS ---
+	var stats_scroll := ScrollContainer.new()
+	stats_scroll.name = "📊 %s" % String(STATS_TAB_I18N.get(loc, "Statistics"))
+	stats_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(stats_scroll)
+
+	var stats_vb := VBoxContainer.new()
+	stats_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_vb.add_theme_constant_override("separation", 10)
+	stats_scroll.add_child(stats_vb)
+
+	var best_score_enc: int = _get_best_local_score()
+	var best_money_txt: String = "$%s" % (EOSManager.format_encoded_score(best_score_enc) if EOSManager else _compact_money(str(best_score_enc)))
+	var my_rank: int = int(EOSManager.cached_leaderboard.get("my_rank", 0)) if (EOSManager and not EOSManager.cached_leaderboard.is_empty()) else 0
+	var rank_txt := ("#%d" % my_rank) if my_rank > 0 else ("#50+" if best_score_enc > 0 else "—")
+	var ach_u: int = Steamworks.get_unlocked_count() if (Steamworks and Steamworks.has_method("get_unlocked_count")) else 0
+	var ach_t: int = Steamworks.get_total_count() if (Steamworks and Steamworks.has_method("get_total_count")) else 23
+	var total_fed: int = int(GameState.total_products_consumed) if GameState else 0
+	var max_combo: int = int(GameState.max_combo) if GameState else 0
+	var peak_rate: int = int(round(float(GameState.peak_production_rate))) if GameState else 0
+	var active_saves := 0
+	if SaveManager and SaveManager.has_method("get_slot_info"):
+		for si in range(5):
+			var sinfo: Variant = SaveManager.get_slot_info(si)
+			if sinfo is Dictionary and not sinfo.is_empty():
+				active_saves += 1
+
+	var is_fr := loc.begins_with("fr")
+	var is_es := loc.begins_with("es")
+	var stat_rows := [
+		["💰 " + ("Meilleur Solde" if is_fr else ("Mejor Saldo" if is_es else "Best Balance")), best_money_txt],
+		["🌍 " + ("Rang Top 50 Global" if is_fr else ("Rango Top 50 Global" if is_es else "Global Top 50 Rank")), rank_txt],
+		["🏆 " + ("Succès Débloqués" if is_fr else ("Logros Desbloqueados" if is_es else "Achievements Unlocked")), "%d / %d (%d%%)" % [ach_u, ach_t, int(round(float(ach_u) * 100.0 / float(maxi(1, ach_t))))]],
+		["📦 " + ("Objets Avalés (session)" if is_fr else ("Objetos Consumidos" if is_es else "Products Consumed")), str(total_fed)],
+		["🔥 " + ("Meilleur Combo" if is_fr else ("Mejor Combo" if is_es else "Best Combo")), "x%d" % max_combo],
+		["🏎️ " + ("Cadence Max" if is_fr else ("Ritmo Máximo" if is_es else "Peak Rate")), "%d / min" % peak_rate],
+		["💾 " + ("Sauvegardes Actives" if is_fr else ("Partidas Guardadas" if is_es else "Active Save Slots")), "%d / 5" % active_saves],
+	]
+	for sr in stat_rows:
+		var rp := PanelContainer.new()
+		var rsb := StyleBoxFlat.new()
+		rsb.bg_color = Color(0.09, 0.105, 0.14, 0.9)
+		rsb.set_corner_radius_all(6)
+		rsb.content_margin_left = 14
+		rsb.content_margin_right = 14
+		rsb.content_margin_top = 10
+		rsb.content_margin_bottom = 10
+		rp.add_theme_stylebox_override("panel", rsb)
+		var rhb := HBoxContainer.new()
+		rp.add_child(rhb)
+		var lk := Label.new()
+		lk.text = String(sr[0])
+		lk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if _lb_font:
+			lk.add_theme_font_override("font", _lb_font)
+		lk.add_theme_font_size_override("font_size", 14)
+		lk.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96, 1.0))
+		rhb.add_child(lk)
+		var lv := Label.new()
+		lv.text = String(sr[1])
+		lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if _lb_font:
+			lv.add_theme_font_override("font", _lb_font)
+		lv.add_theme_font_size_override("font_size", 15)
+		lv.add_theme_color_override("font_color", Color(0.98, 0.78, 0.18, 1.0))
+		rhb.add_child(lv)
+		stats_vb.add_child(rp)
+
+	# --- TAB 2: ACHIEVEMENTS ---
+	var ach_scroll := ScrollContainer.new()
+	ach_scroll.name = "🏆 %s (%d/%d)" % [String(ACH_TAB_I18N.get(loc, "Achievements")), ach_u, ach_t]
+	ach_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(ach_scroll)
+
+	var ach_vb := VBoxContainer.new()
+	ach_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ach_vb.add_theme_constant_override("separation", 8)
+	ach_scroll.add_child(ach_vb)
+
+	var all_ach: Array[Dictionary] = Steamworks.get_all_achievements() if (Steamworks and Steamworks.has_method("get_all_achievements")) else []
+	for a in all_ach:
+		var unlocked: bool = bool(a.get("unlocked", false))
+		var ap := PanelContainer.new()
+		var asb := StyleBoxFlat.new()
+		asb.bg_color = Color(0.11, 0.14, 0.10, 0.94) if unlocked else Color(0.08, 0.085, 0.11, 0.78)
+		asb.border_color = Color(0.98, 0.76, 0.14, 0.95) if unlocked else Color(0.24, 0.26, 0.32, 0.7)
+		asb.set_border_width_all(2 if unlocked else 1)
+		asb.set_corner_radius_all(6)
+		asb.content_margin_left = 12
+		asb.content_margin_right = 12
+		asb.content_margin_top = 8
+		asb.content_margin_bottom = 8
+		ap.add_theme_stylebox_override("panel", asb)
+		var ahb := HBoxContainer.new()
+		ahb.add_theme_constant_override("separation", 12)
+		ap.add_child(ahb)
+
+		var ic := Label.new()
+		ic.text = String(a.get("icon", "🏆")) if unlocked else "🔒"
+		ic.add_theme_font_size_override("font_size", 24)
+		ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ahb.add_child(ic)
+
+		var tvb := VBoxContainer.new()
+		tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tvb.add_theme_constant_override("separation", 2)
+		ahb.add_child(tvb)
+
+		var tl := Label.new()
+		tl.text = String(a.get("title", ""))
+		if _lb_font:
+			tl.add_theme_font_override("font", _lb_font)
+		tl.add_theme_font_size_override("font_size", 14)
+		tl.add_theme_color_override("font_color", Color(0.98, 0.80, 0.20, 1.0) if unlocked else Color(0.60, 0.64, 0.70, 0.9))
+		tvb.add_child(tl)
+
+		var dl := Label.new()
+		dl.text = String(a.get("desc", ""))
+		dl.add_theme_font_size_override("font_size", 12)
+		dl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94, 0.95) if unlocked else Color(0.50, 0.54, 0.60, 0.85))
+		tvb.add_child(dl)
+
+		var st_l := Label.new()
+		st_l.text = "✓" if unlocked else ""
+		st_l.add_theme_font_size_override("font_size", 20)
+		st_l.add_theme_color_override("font_color", Color(0.22, 0.96, 0.52, 1.0))
+		st_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ahb.add_child(st_l)
+		ach_vb.add_child(ap)
+
+	# Footer Close button
+	var ok_btn := Button.new()
+	ok_btn.text = String(LB_CANCEL_I18N.get(loc, "Close"))
+	ok_btn.custom_minimum_size = Vector2(180, 44)
+	ok_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if _lb_font:
+		ok_btn.add_theme_font_override("font", _lb_font)
+	ok_btn.add_theme_font_size_override("font_size", 15)
+	ok_btn.pressed.connect(func():
+		MenuManager.play_ui_sound(click_sound)
+		overlay.queue_free())
+	root_vb.add_child(ok_btn)

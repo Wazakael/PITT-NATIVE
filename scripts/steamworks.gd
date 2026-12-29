@@ -128,13 +128,46 @@ var _probe_elapsed: float = 0.0
 
 
 
+const ACH_SAVE_PATH := "user://achievements.cfg"
+const ACH_CATALOG: Array[Dictionary] = [
+	{"id": "QWACK", "icon": "🦆", "en": ["First Quack", "Feed your first Duck to the Pit"], "fr": ["Premier Coin-Coin", "Jetez votre premier Canard dans le Trou"], "es": ["Primer Cuac", "Lanza tu primer Pato al Pozo"]},
+	{"id": "KACHING", "icon": "💵", "en": ["Ka-Ching!", "Reach Phase 2 (Cash)"], "fr": ["Ka-Ching !", "Atteignez la Phase 2 (Billets)"], "es": ["¡Ka-Ching!", "Alcanza la Fase 2 (Dinero)"]},
+	{"id": "FIESTA", "icon": "🪅", "en": ["Fiesta!", "Reach Phase 3 (Piñata)"], "fr": ["Fiesta !", "Atteignez la Phase 3 (Piñata)"], "es": ["¡Fiesta!", "Alcanza la Fase 3 (Piñata)"]},
+	{"id": "WEIRD", "icon": "🌀", "en": ["Getting Weird", "Reach Phase 4 (Anomaly)"], "fr": ["Ça Devient Bizarre", "Atteignez la Phase 4 (Anomalie)"], "es": ["Algo Raro", "Alcanza la Fase 4 (Anomalía)"]},
+	{"id": "MORE", "icon": "🔥", "en": ["More!", "Reach a 100x Combo"], "fr": ["Encore !", "Atteignez un Combo x100"], "es": ["¡Más!", "Alcanza un Combo x100"]},
+	{"id": "EXTRA", "icon": "⚡", "en": ["Extra!", "Reach a 200x Combo"], "fr": ["Extra !", "Atteignez un Combo x200"], "es": ["¡Extra!", "Alcanza un Combo x200"]},
+	{"id": "MEGA", "icon": "💥", "en": ["MEGA Combo", "Reach a 300x Combo"], "fr": ["MÉGA Combo", "Atteignez un Combo x300"], "es": ["MEGA Combo", "Alcanza un Combo x300"]},
+	{"id": "GAMBLING", "icon": "🎲", "en": ["High Roller", "Open 10 Wooden Gambling Crates"], "fr": ["Gros Joueur", "Ouvrez 10 Caisses Mystères en bois"], "es": ["Apostador", "Abre 10 Cajas de Apuesta de madera"]},
+	{"id": "FAST", "icon": "🏎️", "en": ["Overdrive", "Reach 400 items/min production rate"], "fr": ["Surrégime", "Atteignez 400 objets/min"], "es": ["Sobremarcha", "Alcanza 400 objetos/min"]},
+	{"id": "STUFFED", "icon": "📦", "en": ["Stuffed", "Feed 15,000 products to the Pit"], "fr": ["Gavé", "Envoyez 15 000 objets dans le Trou"], "es": ["Lleno", "Envía 15 000 objetos al Pozo"]},
+	{"id": "RICH", "icon": "💰", "en": ["Trillionaire", "Earn 1 Trillion $ total"], "fr": ["Trillionnaire", "Gagnez 1 Trillion de $ au total"], "es": ["Trillonario", "Gana 1 Trillón de $ en total"]},
+	{"id": "UP", "icon": "🚪", "en": ["Shutters Up", "Open the Shutters Gate"], "fr": ["Volets Levés", "Ouvrez la porte des Volets"], "es": ["Persianas Arriba", "Abre la puerta de Persianas"]},
+	{"id": "HEAVY", "icon": "🏋️", "en": ["Heavy Duty", "Open the Weight Plate Gate"], "fr": ["Poids Lourd", "Ouvrez la porte à Plaque de Poids"], "es": ["Peso Pesado", "Abre la puerta de Placa de Peso"]},
+	{"id": "OPEN", "icon": "🔌", "en": ["Powered Up", "Open the Power Generator Gate"], "fr": ["Sous Tension", "Ouvrez la porte du Générateur"], "es": ["Con Energía", "Abre la puerta del Generador"]},
+	{"id": "INVISIBLE", "icon": "🔦", "en": ["Ultraviolet", "Unlock the UV Lamp"], "fr": ["Ultraviolet", "Débloquez la Lampe UV"], "es": ["Ultravioleta", "Desbloquea la Lámpara UV"]},
+	{"id": "SECRET", "icon": "🔢", "en": ["Hidden Code", "Reveal the secret keypad"], "fr": ["Code Caché", "Révélez le clavier secret"], "es": ["Código Oculto", "Revela el teclado secreto"]},
+	{"id": "LOOP", "icon": "♾️", "en": ["Infinite Loop", "Solve the Loop Puzzle"], "fr": ["Boucle Infinie", "Résolvez l'énigme de la Boucle"], "es": ["Bucle Infinito", "Resuelve el puzle del Bucle"]},
+	{"id": "BAD", "icon": "📷", "en": ["Bad Employee", "Destroy a Security Camera"], "fr": ["Mauvais Employé", "Détruisez une caméra de sécurité"], "es": ["Mal Empleado", "Destruye una cámara de seguridad"]},
+	{"id": "MESS", "icon": "🧹", "en": ["What a Mess", "Have 500 products on the floor"], "fr": ["Quel Bazar", "Ayez 500 objets au sol en même temps"], "es": ["Qué Desorden", "Ten 500 objetos en el suelo"]},
+	{"id": "LAG", "icon": "🔥", "en": ["Stress Test", "Have 1,000 products on the floor"], "fr": ["Stress Test", "Ayez 1 000 objets au sol en même temps"], "es": ["Prueba de Estrés", "Ten 1 000 objetos en el suelo"]},
+	{"id": "CONSUMERISM", "icon": "🛒", "en": ["Consumerism", "Buy every Upgrade, Tool and Toy"], "fr": ["Consumérisme", "Achetez chaque amélioration, outil et jouet"], "es": ["Consumismo", "Compra todas las mejoras, herramientas y juguetes"]},
+	{"id": "END_MAIN", "icon": "🏁", "en": ["Shift Complete", "Complete the Main Ending"], "fr": ["Fin de Service", "Terminez la Fin Principale"], "es": ["Turno Completo", "Completa el Final Principal"]},
+	{"id": "END_SECRET", "icon": "👑", "en": ["True Ending", "Complete the Secret Ending"], "fr": ["Vraie Fin", "Terminez la Fin Secrète"], "es": ["Final Verdadero", "Completa el Final Secreto"]},
+]
+
+signal achievement_unlocked(api_name: String)
+
 var _granted: Dictionary = {}
 var _floor_accum: float = 0.0
+var _toast_layer: CanvasLayer = null
+var _toast_queue: Array[String] = []
+var _toast_busy: bool = false
 
 
 func _ready() -> void :
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_probe_ids()
+	_load_local_achievements()
 	initialize_steam()
 	call_deferred("_connect_progression")
 	call_deferred("_connect_achievements")
@@ -142,10 +175,62 @@ func _ready() -> void :
 
 
 func initialize_steam() -> void :
-	# Android / standalone offline stub: no Steamworks runtime
+	# Native Android local achievements engine (no Steam runtime needed!)
 	is_steam_initialized = false
 	is_steam_deck = false
 	_stats_ready = true
+	set_process(_has_pending_floor_achievement())
+
+
+func _load_local_achievements() -> void :
+	var cfg := ConfigFile.new()
+	if cfg.load(ACH_SAVE_PATH) == OK:
+		for k in cfg.get_section_keys("unlocked"):
+			if bool(cfg.get_value("unlocked", k, false)):
+				_granted[String(k)] = true
+
+
+func _save_local_achievements() -> void :
+	var cfg := ConfigFile.new()
+	for k in _granted.keys():
+		if _granted[k]:
+			cfg.set_value("unlocked", String(k), true)
+	cfg.save(ACH_SAVE_PATH)
+
+
+func get_achievement_info(api_name: String) -> Dictionary:
+	var loc := LocalizationManager.get_locale().to_lower() if LocalizationManager else "en"
+	var key := "fr" if loc.begins_with("fr") else ("es" if loc.begins_with("es") else "en")
+	for entry in ACH_CATALOG:
+		if String(entry["id"]) == api_name:
+			var pair: Array = entry.get(key, entry["en"])
+			return {
+				"id": api_name,
+				"icon": String(entry["icon"]),
+				"title": String(pair[0]),
+				"desc": String(pair[1]),
+				"unlocked": bool(_granted.get(api_name, false)),
+			}
+	return {"id": api_name, "icon": "🏆", "title": api_name, "desc": "", "unlocked": bool(_granted.get(api_name, false))}
+
+
+func get_all_achievements() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in ACH_CATALOG:
+		out.append(get_achievement_info(String(entry["id"])))
+	return out
+
+
+func get_unlocked_count() -> int:
+	var c := 0
+	for entry in ACH_CATALOG:
+		if bool(_granted.get(String(entry["id"]), false)):
+			c += 1
+	return c
+
+
+func get_total_count() -> int:
+	return ACH_CATALOG.size()
 
 
 func _apply_steam_language() -> void :
@@ -246,7 +331,115 @@ func unlock_achievement(api_name: String) -> void :
 		return
 
 	_granted[api_name] = true
-	print("[Steamworks][Offline] Achievement unlocked locally: %s" % api_name)
+	_save_local_achievements()
+	achievement_unlocked.emit(api_name)
+	_queue_achievement_toast(api_name)
+	if not _has_pending_floor_achievement():
+		set_process(false)
+	print("[Achievements] Unlocked: %s" % api_name)
+
+
+func _queue_achievement_toast(api_name: String) -> void :
+	_toast_queue.append(api_name)
+	if not _toast_busy:
+		_show_next_achievement_toast()
+
+
+func _show_next_achievement_toast() -> void :
+	if _toast_queue.is_empty():
+		_toast_busy = false
+		return
+	_toast_busy = true
+	var api_name: String = _toast_queue.pop_front()
+	var info := get_achievement_info(api_name)
+	var loc := LocalizationManager.get_locale().to_lower() if LocalizationManager else "en"
+	var header_txt := "SUCCÈS DÉBLOQUÉ !" if loc.begins_with("fr") else ("¡LOGRO DESBLOQUEADO!" if loc.begins_with("es") else "ACHIEVEMENT UNLOCKED!")
+
+	if _toast_layer == null or not is_instance_valid(_toast_layer):
+		_toast_layer = CanvasLayer.new()
+		_toast_layer.name = "AchievementToastLayer"
+		_toast_layer.layer = 135
+		add_child(_toast_layer)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.custom_minimum_size = Vector2(460, 74)
+	panel.offset_left = -230.0
+	panel.offset_right = 230.0
+	panel.offset_top = -90.0
+	panel.offset_bottom = -16.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.065, 0.09, 0.96)
+	sb.border_color = Color(0.98, 0.76, 0.14, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", sb)
+	_toast_layer.add_child(panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(hb)
+
+	var icon_lbl := Label.new()
+	icon_lbl.text = String(info["icon"])
+	icon_lbl.add_theme_font_size_override("font_size", 32)
+	icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(icon_lbl)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(vb)
+
+	var fnt: Font = load("res://assets/PublicPixel-rv0pA.ttf") as Font
+	var h_lbl := Label.new()
+	h_lbl.text = header_txt
+	if fnt:
+		h_lbl.add_theme_font_override("font", fnt)
+	h_lbl.add_theme_font_size_override("font_size", 11)
+	h_lbl.add_theme_color_override("font_color", Color(0.98, 0.76, 0.14, 1.0))
+	vb.add_child(h_lbl)
+
+	var t_lbl := Label.new()
+	t_lbl.text = String(info["title"])
+	if fnt:
+		t_lbl.add_theme_font_override("font", fnt)
+	t_lbl.add_theme_font_size_override("font_size", 15)
+	t_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
+	vb.add_child(t_lbl)
+
+	var d_lbl := Label.new()
+	d_lbl.text = String(info["desc"])
+	d_lbl.add_theme_font_size_override("font_size", 12)
+	d_lbl.add_theme_color_override("font_color", Color(0.80, 0.84, 0.90, 0.95))
+	vb.add_child(d_lbl)
+
+	# Subtle haptic / gamepad rumble on unlock
+	if PostProcessManager != null:
+		var th := PostProcessManager.get_touch_hud()
+		if th != null and bool(th.get("haptics_enabled")):
+			if InputManager and InputManager.using_gamepad:
+				Input.start_joy_vibration(maxi(0, InputManager.active_device), 0.35, 0.55, 0.18)
+			elif OS.has_feature("android"):
+				Input.vibrate_handheld(28)
+
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(panel, "offset_top", 22.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(panel, "offset_bottom", 96.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(3.0)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func():
+		if is_instance_valid(panel):
+			panel.queue_free()
+		_show_next_achievement_toast()
+	)
 
 
 
@@ -319,9 +512,6 @@ func _on_save_loaded() -> void :
 
 
 func evaluate_all() -> void :
-	if not is_steam_initialized:
-		return
-
 	for api in ACH_STAT:
 		if _granted.get(api, false):
 			continue
@@ -367,8 +557,17 @@ func evaluate_all() -> void :
 
 
 
-func _process(_delta: float) -> void :
-	return
+func _process(delta: float) -> void :
+	if not GameState or not GameState.is_game_started or not _has_pending_floor_achievement():
+		return
+	_floor_accum += delta
+	if _floor_accum < 2.0:
+		return
+	_floor_accum = 0.0
+	var cnt := _floor_inventory()
+	for api in ACH_FLOOR:
+		if not _granted.get(api, false) and cnt >= int(ACH_FLOOR[api]):
+			unlock_achievement(api)
 
 
 func _has_pending_floor_achievement() -> bool:
@@ -537,9 +736,6 @@ func _purchase_evidence(prefix: String) -> int:
 
 
 func _evaluate_profile_achievements() -> void :
-	if not is_steam_initialized:
-		return
-
 	for kind in ACH_ENDING:
 		var api: String = ACH_ENDING[kind]
 

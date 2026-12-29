@@ -194,7 +194,34 @@ func _refresh_speaking_hud() -> void :
 		_speaking_vbox.add_child(pill)
 
 
+var _duck_effect: AudioEffectAmplify = null
+var _duck_current_db: float = 0.0
+
+func _update_voice_audio_ducking(delta: float) -> void :
+	var someone_speaking := false
+	if voice_active_in_lobby:
+		for uid in _participant_voice.keys():
+			var st: Dictionary = _participant_voice[uid]
+			if bool(st.get("speaking", false)) and not bool(st.get("muted", false)):
+				someone_speaking = true
+				break
+	var target_db := -7.0 if someone_speaking else 0.0
+	if is_equal_approx(_duck_current_db, target_db):
+		return
+	var speed := 28.0 if someone_speaking else 10.0
+	_duck_current_db = move_toward(_duck_current_db, target_db, delta * speed)
+	var bus_idx := AudioServer.get_bus_index("Music")
+	if bus_idx < 0:
+		return
+	if _duck_effect == null:
+		_duck_effect = AudioEffectAmplify.new()
+		_duck_effect.volume_db = 0.0
+		AudioServer.add_bus_effect(bus_idx, _duck_effect)
+	_duck_effect.volume_db = _duck_current_db
+
+
 func _process(delta: float) -> void :
+	_update_voice_audio_ducking(delta)
 	if not voice_active_in_lobby:
 		return
 	if voice_mode == VoiceMode.PUSH_TO_TALK:
@@ -881,6 +908,63 @@ func fetch_nicknames_from_directory_async(puids: Array) -> Dictionary:
 	if parsed is Dictionary and parsed.get("names") is Dictionary:
 		return parsed["names"]
 	return {}
+
+
+const SCORE_SUFFIXES := ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid"]
+
+static func encode_bigint_score(raw_digits: String) -> int:
+	# Monotonic hybrid encoding inside EOS signed int32:
+	# - < 1,000,000 -> stored verbatim (100% backwards-compatible with existing EOS scores!)
+	# - >= 1,000,000 -> 1_000_000 + (digits - 7) * 10_000 + top_4_digits (exact monotonic sort up to 10^200,000!)
+	var s := raw_digits.strip_edges().trim_prefix("-")
+	var dot := s.find(".")
+	if dot >= 0:
+		s = s.substr(0, dot)
+	s = s.lstrip("0")
+	if s == "" or not s.is_valid_int() and s.length() <= 18:
+		# Strip any non-digit chars safely
+		var clean := ""
+		for i in range(s.length()):
+			var ch := s[i]
+			if ch >= "0" and ch <= "9":
+				clean += ch
+		s = clean.lstrip("0")
+	if s == "":
+		return 0
+	var n := s.length()
+	if n <= 6:
+		return clampi(int(s), 0, 999999)
+	var top4 := int(s.substr(0, 4))
+	var exp := mini(n - 7, 213000)
+	return clampi(1000000 + exp * 10000 + top4, 1001000, 2147483647)
+
+
+static func format_encoded_score(encoded: int) -> String:
+	if encoded <= 0:
+		return "0"
+	if encoded < 1000000:
+		if encoded < 1000:
+			return str(encoded)
+		var whole := encoded / 1000
+		var dec := (encoded % 1000) / 100
+		if whole >= 100 or dec == 0:
+			return "%dK" % whole
+		return "%d.%dK" % [whole, dec]
+	var rem := encoded - 1000000
+	var exp := rem / 10000
+	var top4 := clampi(rem % 10000, 1000, 9999)
+	var total_digits := exp + 7
+	var tier := (total_digits - 1) / 3
+	var head := total_digits - tier * 3 # 1, 2, or 3
+	var d4 := str(top4)
+	var suffix := String(SCORE_SUFFIXES[tier]) if tier < SCORE_SUFFIXES.size() else ("e%d" % (total_digits - 1))
+	if head == 1:
+		var frac2 := d4.substr(1, 2).rstrip("0")
+		return ("%s.%s%s" % [d4.substr(0, 1), frac2, suffix]) if frac2 != "" else ("%s%s" % [d4.substr(0, 1), suffix])
+	elif head == 2:
+		var frac1 := d4.substr(2, 1)
+		return ("%s.%s%s" % [d4.substr(0, 2), frac1, suffix]) if frac1 != "0" else ("%s%s" % [d4.substr(0, 2), suffix])
+	return "%s%s" % [d4.substr(0, 3), suffix]
 
 
 func submit_leaderboard_score_async(score: int) -> bool:
