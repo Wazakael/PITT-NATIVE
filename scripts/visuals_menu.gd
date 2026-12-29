@@ -906,15 +906,7 @@ func _retranslate_custom_ui() -> void :
 				break
 		retro_res_dropdown.select(r_idx)
 	_set_row_title(upscaling_dropdown, LocalizationManager.tr_ui("UPSCALING"))
-	if upscaling_dropdown:
-		upscaling_dropdown.clear()
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_OFF"), 0)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR1"), 1)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR2"), 2)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR1"), 3)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR2"), 4)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_NEAREST"), 5)
-		upscaling_dropdown.select(clampi(PostProcessManager.upscaling_mode, 0, 5))
+	_populate_upscaling_dropdown()
 	_set_row_title(render_scale_dropdown, LocalizationManager.tr_ui("UPSCALE_MODE"))
 	_populate_quality_dropdown()
 	_set_row_title(lsfg_dropdown, LocalizationManager.tr_ui("FRAME_GEN"))
@@ -1067,7 +1059,8 @@ func update_ui_from_settings():
 		aa_dropdown.select(clampi(PostProcessManager.aa_mode, 0, 3))
 
 	if upscaling_dropdown and PostProcessManager:
-		upscaling_dropdown.select(clampi(PostProcessManager.upscaling_mode, 0, 5))
+		var u_idx := upscaling_dropdown.get_item_index(PostProcessManager.upscaling_mode)
+		upscaling_dropdown.select(u_idx if u_idx >= 0 else 0)
 
 	if aniso_dropdown and PostProcessManager:
 		var aniso_map := [0, 2, 3, 4]
@@ -1231,14 +1224,9 @@ func _setup_fill_screen_control():
 		retro_res_dropdown.item_selected.connect(_on_retro_res_selected)
 
 		# Unified Upscaling Block on ONE page:
-		# 1. Sharpness / Upscaling
+		# 1. Sharpness / Upscaling (hides Vulkan-only FSR 1.0 / FSR 2.2 / SGSR v2 when in OpenGL ES 3!)
 		upscaling_dropdown = _make_option_row(pp_content, LocalizationManager.tr_ui("UPSCALING"), 42)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_OFF"), 0)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR1"), 1)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR2"), 2)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR1"), 3)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR2"), 4)
-		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_NEAREST"), 5)
+		_populate_upscaling_dropdown()
 		upscaling_dropdown.item_selected.connect(_on_upscaling_selected)
 
 		# 2. Upscaling Mode (Ultra Quality -> Ultra Performance + Custom)
@@ -1554,8 +1542,31 @@ func _on_retro_res_selected(index: int):
 	trigger_autosave()
 
 
+func _is_opengl3() -> bool:
+	return RenderingServer.get_rendering_device() == null
+
+
+func _populate_upscaling_dropdown() -> void :
+	if upscaling_dropdown == null:
+		return
+	var is_gl3 := _is_opengl3()
+	upscaling_dropdown.clear()
+	upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_OFF"), 0)
+	if not is_gl3:
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR1"), 1)
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_FSR2"), 2)
+	upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR1"), 3)
+	if not is_gl3:
+		upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_SGSR2"), 4)
+	upscaling_dropdown.add_item(LocalizationManager.tr_ui("UPSCALE_NEAREST"), 5)
+	var cur_mode: int = PostProcessManager.upscaling_mode if PostProcessManager else 0
+	var idx := upscaling_dropdown.get_item_index(cur_mode)
+	upscaling_dropdown.select(idx if idx >= 0 else 0)
+
+
 func _on_upscaling_selected(index: int):
-	PostProcessManager.upscaling_mode = clampi(index, 0, 5)
+	var mode_id: int = upscaling_dropdown.get_item_id(index) if upscaling_dropdown else index
+	PostProcessManager.upscaling_mode = clampi(mode_id, 0, 5)
 	if PostProcessManager.upscaling_mode in [1, 2, 3, 4]:
 		# Disable Retro PSX when FSR 1.0, FSR 2.2, SGSR v1, or SGSR v2 is selected
 		psx_enabled = false
@@ -1579,6 +1590,21 @@ func _has_lsfg_dll() -> bool:
 
 
 func _refresh_lsfg_dll_ui() -> void :
+	var is_gl3 := _is_opengl3()
+	var lsfg_row := lsfg_dropdown.get_parent() as Control if lsfg_dropdown else null
+	if is_gl3:
+		# LSFG 3.1 is a Vulkan-only layer -> hide entire Frame Generation section in OpenGL ES 3
+		if lsfg_row:
+			lsfg_row.visible = false
+		if lsfg_note_label:
+			lsfg_note_label.visible = false
+		if _lsfg_restart_btn:
+			_lsfg_restart_btn.visible = false
+		if _lsfg_flow_row:
+			_lsfg_flow_row.visible = false
+		return
+	if lsfg_row:
+		lsfg_row.visible = true
 	var has_dll := _has_lsfg_dll()
 	if lsfg_dropdown:
 		lsfg_dropdown.visible = has_dll
@@ -1689,7 +1715,7 @@ func _refresh_upscaler_option_visibility() -> void :
 	if _aa_row:
 		_aa_row.visible = not hide_aa
 	if _lsfg_flow_row:
-		_lsfg_flow_row.visible = lsfg_on and _has_lsfg_dll()
+		_lsfg_flow_row.visible = (not _is_opengl3()) and lsfg_on and _has_lsfg_dll()
 
 
 func _on_aniso_selected(index: int):
@@ -1978,9 +2004,10 @@ func _populate_quick_profiles_dropdown() -> void :
 	_quick_profile_dropdown.add_item(auto_lbl, 5)
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_POTATO"), 1)
 	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BATTERY"), 2)
-	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BALANCED"), 3)
-	_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_ULTRA"), 4)
-	_quick_profile_dropdown.select(clampi(prev_sel, 0, 5) if prev_sel >= 0 else 0)
+	if not _is_opengl3():
+		_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_BALANCED"), 3)
+		_quick_profile_dropdown.add_item(LocalizationManager.tr_ui("PROF_ULTRA"), 4)
+	_quick_profile_dropdown.select(clampi(prev_sel, 0, _quick_profile_dropdown.item_count - 1) if prev_sel >= 0 else 0)
 
 
 func _on_quick_profile_selected(index: int) -> void :

@@ -438,6 +438,10 @@ func set_render_scale(scale: float):
 	apply_render_scale()
 
 
+func is_opengl3_compat() -> bool:
+	return RenderingServer.get_rendering_device() == null
+
+
 func apply_render_scale():
 	var viewport: = get_viewport()
 
@@ -446,6 +450,10 @@ func apply_render_scale():
 
 	var use_sgsr1 := false
 	var use_sgsr2 := false
+
+	# In OpenGL ES 3 compatibility mode, Vulkan-only upscalers (FSR 1.0, FSR 2.2, SGSR v2) are unavailable
+	if is_opengl3_compat() and upscaling_mode in [1, 2, 4]:
+		upscaling_mode = 3 if upscaling_mode == 4 else 0
 
 	# Enforce clean compatibility rules per active upscaler:
 	# - FSR 1.0 (1), FSR 2.2 (2), SGSR v1 (3), SGSR v2 (4): disable Retro PSX so upscaler actually takes effect!
@@ -633,16 +641,32 @@ func apply_graphics_preset(preset_name: String):
 	apply_quality_extras()
 
 
+	var is_gl3 := is_opengl3_compat()
 	for world_env in get_tree().get_nodes_in_group("WorldEnvironment"):
 		if world_env and world_env.environment:
 			var env = world_env.environment
-			env.ssao_enabled = preset.ssao and (thermal_guard_stage < 1)
-			env.ssil_enabled = preset.ssil
-			env.glow_enabled = preset.glow
-			env.volumetric_fog_enabled = preset.volumetric_fog
-			env.fog_enabled = preset.fog
-			env.sdfgi_enabled = preset.sdfgi
-			env.adjustment_enabled = preset.adjustment
+			if is_gl3:
+				if not env.has_meta("base_ambient_energy"):
+					env.set_meta("base_ambient_energy", env.ambient_light_energy)
+				var base_amb: float = float(env.get_meta("base_ambient_energy"))
+				# OpenGL ES 3 has no volumetric fog / SSAO / SSIL / SDFGI:
+				# Keep standard depth fog ON across all presets & lift ambient light when shadows are ON (Medium/High)
+				env.ssao_enabled = false
+				env.ssil_enabled = false
+				env.sdfgi_enabled = false
+				env.volumetric_fog_enabled = false
+				env.fog_enabled = true
+				env.glow_enabled = preset.glow
+				env.adjustment_enabled = preset.adjustment
+				env.ambient_light_energy = maxf(base_amb, 0.58) if (preset_name == "medium" or preset_name == "high") else base_amb
+			else:
+				env.ssao_enabled = preset.ssao and (thermal_guard_stage < 1)
+				env.ssil_enabled = preset.ssil
+				env.glow_enabled = preset.glow
+				env.volumetric_fog_enabled = preset.volumetric_fog
+				env.fog_enabled = preset.fog
+				env.sdfgi_enabled = preset.sdfgi
+				env.adjustment_enabled = preset.adjustment
 
 	_apply_shadow_settings(preset)
 	print("[Graphics] Applied preset: ", preset_name, " (render scale: ", render_scale, ")")
@@ -1195,14 +1219,16 @@ func detect_gpu_profile() -> Dictionary:
 		else:
 			tier = 0
 
+	# On OpenGL ES 3 compatibility renderer (auto or user-selected), disable heavy PSX dither & Vulkan-only upscalers
+	if OS.has_feature("android") and is_opengl3_compat():
+		var gl_scale := 0.55 if tier >= 1 else 0.45
+		return {
+			"tier": tier, "is_qualcomm": is_qualcomm, "preset": "low", "psx": false,
+			"upscaling_mode": 0, "render_scale": gl_scale, "aniso": 2, "fps": 60,
+			"label": "OpenGL ES 3 (Fast %d%%)" % int(round(gl_scale * 100.0))
+		}
+
 	if tier == 0:
-		# On OpenGL ES 3 compatibility renderer (e.g. POCO M4 Pro Mali-G57), disable heavy PSX dither shader -> 2x FPS (55-60 FPS)!
-		if OS.has_feature("android") and RenderingServer.get_rendering_device() == null:
-			return {
-				"tier": 0, "is_qualcomm": is_qualcomm, "preset": "low", "psx": false,
-				"upscaling_mode": 0, "render_scale": 0.45, "aniso": 2, "fps": 60,
-				"label": "OpenGL ES 3 (Fast 45%)"
-			}
 		return {
 			"tier": 0, "is_qualcomm": is_qualcomm, "preset": "low", "psx": true,
 			"upscaling_mode": 0, "render_scale": 0.33, "aniso": 4, "fps": 60,
