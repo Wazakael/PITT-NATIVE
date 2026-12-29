@@ -28,7 +28,7 @@ var _orig_pause_title_text: String = ""
 
 func _tr_players_title() -> String:
 	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
-	return String(PLAYERS_TITLE_I18N.get(loc, "PLAYERS"))
+	return String(PLAYERS_TITLE_I18N.get(loc, "Players"))
 
 
 func _ready():
@@ -63,21 +63,40 @@ func _setup_players_submenu() -> void :
 		menu_btns.move_child(_players_btn, options_btn.get_index() + 1)
 
 	# Intègre PlayerPanel comme un VRAI sous-menu natif (même fond, même titre, même style que Options !)
+	# Ancrages proportionnels (0.06..0.94 / 0.23..0.94) adaptés à TOUS les téléphones et tablettes (16:9, 20:9, 4:3)
 	var menu_container := get_node_or_null("Background/MenuContainer") as Control
 	var player_panel := get_node_or_null("Background/MenuContainer/PlayerPanel") as Control
 	if menu_container and player_panel:
 		_players_subpage = VBoxContainer.new()
 		_players_subpage.name = "PlayersSubpage"
-		_players_subpage.set_anchors_preset(Control.PRESET_CENTER)
-		_players_subpage.offset_left = -460.0
-		_players_subpage.offset_right = 460.0
-		_players_subpage.offset_top = -180.0
-		_players_subpage.offset_bottom = 420.0
-		_players_subpage.add_theme_constant_override("separation", 20)
+		_players_subpage.anchor_left = 0.06
+		_players_subpage.anchor_right = 0.94
+		_players_subpage.anchor_top = 0.23
+		_players_subpage.anchor_bottom = 0.94
+		_players_subpage.offset_left = 0.0
+		_players_subpage.offset_right = 0.0
+		_players_subpage.offset_top = 0.0
+		_players_subpage.offset_bottom = 0.0
+		_players_subpage.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_players_subpage.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_players_subpage.add_theme_constant_override("separation", 18)
 		_players_subpage.visible = false
 		menu_container.add_child(_players_subpage)
 
-		player_panel.reparent(_players_subpage)
+		var card := PanelContainer.new()
+		card.name = "PlayersCard"
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color(0.055, 0.06, 0.08, 0.90)
+		card_sb.border_color = Color(0.9686, 0.7294, 0.0784, 0.88)
+		card_sb.set_border_width_all(2)
+		card_sb.set_corner_radius_all(6)
+		card_sb.set_content_margin_all(18)
+		card.add_theme_stylebox_override("panel", card_sb)
+		_players_subpage.add_child(card)
+
+		player_panel.reparent(card)
 		player_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		player_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
@@ -89,7 +108,7 @@ func _setup_players_submenu() -> void :
 			_players_back_btn.theme = main_theme
 		if pf:
 			_players_back_btn.add_theme_font_override("font", pf)
-		_players_back_btn.add_theme_font_size_override("font_size", 72)
+		_players_back_btn.add_theme_font_size_override("font_size", 64)
 		_players_back_btn.pressed.connect(_close_players_subpage)
 		_players_back_btn.mouse_entered.connect(_on_mouse_entered)
 		_players_subpage.add_child(_players_back_btn)
@@ -116,13 +135,18 @@ func _on_players_pressed() -> void :
 		if _orig_pause_title_text == "":
 			_orig_pause_title_text = t_lbl.text
 		t_lbl.text = _tr_players_title()
+	var run_strip := get_node_or_null("Background/MenuContainer/RunStrip") as Control
+	if run_strip:
+		run_strip.visible = false
 	if has_node("Unstuck"):
 		$Unstuck.visible = false
 	if has_node("ClearItems"):
 		$ClearItems.visible = false
 	if _players_subpage:
 		_players_subpage.visible = true
-		var pp := _players_subpage.get_node_or_null("PlayerPanel")
+		var pp := _players_subpage.get_node_or_null("PlayersCard/PlayerPanel")
+		if pp == null:
+			pp = _players_subpage.get_node_or_null("PlayerPanel")
 		if pp:
 			pp.visible = true
 			if pp.has_method("_refresh"):
@@ -144,6 +168,9 @@ func _close_players_subpage() -> void :
 	var t_lbl := _get_pause_title_label()
 	if t_lbl and _orig_pause_title_text != "":
 		t_lbl.text = _orig_pause_title_text
+	var run_strip := get_node_or_null("Background/MenuContainer/RunStrip") as Control
+	if run_strip:
+		run_strip.visible = true
 	if has_node("Unstuck"):
 		$Unstuck.visible = true
 	if has_node("ClearItems"):
@@ -182,7 +209,7 @@ func _on_quit_pressed():
 	_confirm_exit(
 		"MENU_CONFIRM_QUIT_TITLE", 
 		"MENU_QUIT", 
-		func(): get_tree().quit(), 
+		func(): _safe_quit(), 
 		$Background / MenuContainer / MenuButtons / Quit
 
 	)
@@ -640,3 +667,26 @@ func _modifier_lines() -> PackedStringArray:
 func _clock(seconds: float) -> String:
 	var s: = int(ceil(seconds))
 	return "%d:%02d" % [int(s / 60.0), s % 60]
+
+
+func _safe_quit() -> void :
+	if Net and Net.is_active():
+		Net.leave()
+	if EOSManager:
+		if EOSManager.has_method("end_metrics_session"):
+			EOSManager.end_metrics_session()
+		if EOSManager.has_method("clear_session_state"):
+			EOSManager.clear_session_state()
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
+		await tree.process_frame
+		await tree.process_frame
+	if OS.has_feature("android"):
+		var f := FileAccess.open("user://pitt_zip_cmd.txt", FileAccess.WRITE)
+		if f:
+			f.store_string("QUIT_APP")
+			f.close()
+			return
+	if tree:
+		tree.quit()

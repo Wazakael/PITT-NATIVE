@@ -469,6 +469,14 @@ public class GodotApp extends GodotActivity {
 				Log.e("PITT_LSFG", "DLL picker error: " + t.getMessage());
 				writeDllStatus("ERROR", "PICKER_FAILED");
 			}
+		} else if ("QUIT_APP".equals(cmd)) {
+			try {
+				finishAffinity();
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+					finishAndRemoveTask();
+				}
+			} catch (Throwable ignored) {}
+			Runtime.getRuntime().exit(0);
 		} else if ("RESTART_APP".equals(cmd)) {
 			try {
 				Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());

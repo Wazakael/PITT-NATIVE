@@ -300,12 +300,22 @@ func _on_quit_pressed():
 func _safe_quit() -> void :
 	if Net and Net.is_active():
 		Net.leave()
-	if EOSManager and EOSManager.has_method("clear_session_state"):
-		EOSManager.clear_session_state()
+	if EOSManager:
+		if EOSManager.has_method("end_metrics_session"):
+			EOSManager.end_metrics_session()
+		if EOSManager.has_method("clear_session_state"):
+			EOSManager.clear_session_state()
 	var tree := get_tree()
 	if tree:
 		await tree.process_frame
 		await tree.process_frame
+	if OS.has_feature("android"):
+		var f := FileAccess.open("user://pitt_zip_cmd.txt", FileAccess.WRITE)
+		if f:
+			f.store_string("QUIT_APP")
+			f.close()
+			return
+	if tree:
 		tree.quit()
 
 
