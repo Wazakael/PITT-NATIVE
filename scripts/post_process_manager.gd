@@ -625,9 +625,12 @@ func apply_graphics_preset(preset_name: String):
 		_toggle_shadows(true)
 		_adjust_maw_red_glow(true)
 
-	# Keep volumetric fog at 32x32 on Android to prevent 4x voxel thermal overhead on mobile GPUs
-	if not OS.has_feature("android") and ResourceWarmer != null and ResourceWarmer.has_method("is_flagship_gpu") and ResourceWarmer.is_flagship_gpu():
+	# Smooth volumetric fog resolution on Android without 4x voxel thermal spike:
+	# 48x48 on flagship (clean red halo above the Pit!), 32x32 on mid/low GPUs
+	if not OS.has_feature("android"):
 		RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
+	elif ResourceWarmer != null and ResourceWarmer.has_method("is_flagship_gpu") and ResourceWarmer.is_flagship_gpu():
+		RenderingServer.environment_set_volumetric_fog_volume_size(48, 48)
 	else:
 		RenderingServer.environment_set_volumetric_fog_volume_size(32, 32)
 
@@ -975,6 +978,10 @@ func _toggle_shadows(state: bool) -> void :
 				stack.append_array(node.get_children())
 				if (node is OmniLight3D or node is SpotLight3D) and (node as Light3D).shadow_enabled:
 					var dl := node as Light3D
+					if dl.is_in_group("maw_light"):
+						# Never fade out the iconic red Pit halo light!
+						dl.distance_fade_enabled = false
+						continue
 					dl.distance_fade_enabled = true
 					dl.distance_fade_begin = 28.0
 					dl.distance_fade_shadow = 22.0
