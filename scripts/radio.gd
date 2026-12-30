@@ -16,7 +16,7 @@ const RADIO_MUSIC_DIR := "user://radio_music"
 const RADIO_NET_CACHE_DIR := "user://radio_net_cache"
 const RADIO_STATE_CFG := "user://radio_state.cfg"
 const MAX_NET_SHARE_BYTES := 12 * 1024 * 1024 # 12 MB max per shared track in Co-op
-const CHUNK_SIZE := 16384 # 16 KB per reliable packet (~2 chunks/frame = ~500 KB/s, zero lag!)
+const CHUNK_SIZE := 860 # Fits in 1 single unfragmented EOS P2P packet (<= 960 B) — zero drops!
 
 # Custom Net message IDs (safely above NetWorld.Msg, ignored by older clients)
 const MSG_RADIO_STATE := 200
@@ -33,6 +33,8 @@ static var _music_duck_effect_idx: int = -1
 
 var is_on: bool = false
 var volume_pct: float = 0.80 # 0.0 .. 1.0
+var shuffle_mode: bool = false
+var loop_one_mode: bool = false
 var _tracks: Array[Dictionary] = []
 var _track_idx: int = 0
 var _current_track_hash: String = ""
@@ -50,6 +52,7 @@ var _speaker_l: MeshInstance3D = null
 var _speaker_r: MeshInstance3D = null
 var _reel_l: Node3D = null
 var _reel_r: Node3D = null
+var _label_3d: Label3D = null
 var _lcd_mat: StandardMaterial3D = null
 var _led_mat: StandardMaterial3D = null
 var _vu_bars: Array[MeshInstance3D] = []
@@ -62,6 +65,9 @@ var _ui_layer: CanvasLayer = null
 var _ui_track_lbl: Label = null
 var _ui_status_lbl: Label = null
 var _ui_play_btn: Button = null
+var _ui_shuffle_btn: Button = null
+var _ui_loop_btn: Button = null
+var _ui_del_btn: Button = null
 var _ui_vol_lbl: Label = null
 var _ui_vol_slider: HSlider = null
 var _music_polling: bool = false
@@ -99,6 +105,10 @@ func _ready() -> void :
 		_trigger_android_music_cmd("SYNC_MUSIC")
 
 	body_entered.connect(_on_body_entered)
+
+	# Late-joiner sync: if we are a Guest joining a live Co-op/EOS session, ask Host for current Radio playback state!
+	if Net and Net.in_session() and not Net.is_host():
+		get_tree().create_timer(0.6).timeout.connect(_request_current_state_from_host)
 
 
 func _exit_tree() -> void :
@@ -241,15 +251,35 @@ func _build_visual_and_audio() -> void :
 	faceplate.position = Vector3(0, 0.0, 0.103)
 	root.add_child(faceplate)
 
-	# Top & bottom yellow/black industrial hazard trim bars
+	# Top & bottom yellow/black industrial hazard trim bars (front, back, full top around handle, bottom & sides!)
 	for sy in [0.128, -0.128]:
-		var hbar := MeshInstance3D.new()
-		var hbm := BoxMesh.new()
-		hbm.size = Vector3(0.44, 0.020, 0.018)
-		hbar.mesh = hbm
-		hbar.material_override = mat_hazard
-		hbar.position = Vector3(0, sy, 0.104)
-		root.add_child(hbar)
+		for sz in [0.104, -0.104]:
+			var hbar := MeshInstance3D.new()
+			var hbm := BoxMesh.new()
+			hbm.size = Vector3(0.44, 0.020, 0.018)
+			hbar.mesh = hbm
+			hbar.material_override = mat_hazard
+			hbar.position = Vector3(0, sy, sz)
+			root.add_child(hbar)
+
+	# Full top surface hazard strips (front, middle under handle, and back!)
+	for strip_cfg in [[0.070, 0.45, 0.046], [0.0, 0.37, 0.056], [-0.070, 0.45, 0.046]]:
+		var top_h := MeshInstance3D.new()
+		var thm := BoxMesh.new()
+		thm.size = Vector3(float(strip_cfg[1]), 0.010, float(strip_cfg[2]))
+		top_h.mesh = thm
+		top_h.material_override = mat_hazard
+		top_h.position = Vector3(0, 0.136, float(strip_cfg[0]))
+		root.add_child(top_h)
+
+	# Bottom full hazard base strip
+	var bot_h := MeshInstance3D.new()
+	var bhm := BoxMesh.new()
+	bhm.size = Vector3(0.45, 0.010, 0.212)
+	bot_h.mesh = bhm
+	bot_h.material_override = mat_hazard
+	bot_h.position = Vector3(0, -0.136, 0)
+	root.add_child(bot_h)
 
 	# 2. Bolted heavy tubular safety-yellow roll-cage handle + centered black rubber grip
 	for sx in [-0.155, 0.155]:
@@ -290,9 +320,9 @@ func _build_visual_and_audio() -> void :
 			root.add_child(corner)
 		var rib := MeshInstance3D.new()
 		var rbm := BoxMesh.new()
-		rbm.size = Vector3(0.024, 0.17, 0.17)
+		rbm.size = Vector3(0.018, 0.145, 0.185)
 		rib.mesh = rbm
-		rib.material_override = mat_faceplate
+		rib.material_override = mat_hazard
 		rib.position = Vector3(sx, 0, 0)
 		root.add_child(rib)
 
@@ -421,29 +451,119 @@ func _build_visual_and_audio() -> void :
 	knob.position = Vector3(0.056, -0.068, 0.112)
 	root.add_child(knob)
 
-	# 6b. Rear industrial details (battery hatch, yellow spec plate, cooling vents)
+	# 6b. Detailed rear industrial bay (bolted battery hatch, barcode spec plate, AUX/DC 12V I/O panel, cooling grille)
+	var rear_bay := MeshInstance3D.new()
+	var rbay_m := BoxMesh.new()
+	rbay_m.size = Vector3(0.46, 0.215, 0.010)
+	rear_bay.mesh = rbay_m
+	rear_bay.material_override = mat_faceplate
+	rear_bay.position = Vector3(0, 0, -0.104)
+	root.add_child(rear_bay)
+
+	# Bolted battery hatch (left) + 2 chrome screws + yellow release latch
 	var hatch := MeshInstance3D.new()
 	var htm2 := BoxMesh.new()
-	htm2.size = Vector3(0.20, 0.13, 0.012)
+	htm2.size = Vector3(0.19, 0.145, 0.014)
 	hatch.mesh = htm2
 	hatch.material_override = mat_dark
-	hatch.position = Vector3(-0.10, -0.01, -0.106)
+	hatch.position = Vector3(-0.115, 0.0, -0.109)
 	root.add_child(hatch)
 
+	for scx in [-0.185, -0.045]:
+		var screw := MeshInstance3D.new()
+		var scm := CylinderMesh.new()
+		scm.top_radius = 0.009
+		scm.bottom_radius = 0.009
+		scm.height = 0.008
+		scm.radial_segments = 8
+		screw.mesh = scm
+		screw.material_override = mat_chrome
+		screw.rotation_degrees = Vector3(90, 0, 0)
+		screw.position = Vector3(scx, 0.052, -0.116)
+		root.add_child(screw)
+
+	var latch := MeshInstance3D.new()
+	var ltm := BoxMesh.new()
+	ltm.size = Vector3(0.060, 0.018, 0.010)
+	latch.mesh = ltm
+	latch.material_override = mat_yellow
+	latch.position = Vector3(-0.115, -0.055, -0.116)
+	root.add_child(latch)
+
+	# Yellow industrial spec plate with barcode stripes (top right)
 	var spec_plate := MeshInstance3D.new()
 	var sppl := BoxMesh.new()
-	sppl.size = Vector3(0.15, 0.08, 0.010)
+	sppl.size = Vector3(0.175, 0.068, 0.010)
 	spec_plate.mesh = sppl
 	spec_plate.material_override = mat_yellow
-	spec_plate.position = Vector3(0.12, 0.025, -0.106)
+	spec_plate.position = Vector3(0.115, 0.055, -0.110)
 	root.add_child(spec_plate)
 
+	var spec_hdr := MeshInstance3D.new()
+	var shdr_m := BoxMesh.new()
+	shdr_m.size = Vector3(0.140, 0.012, 0.004)
+	spec_hdr.mesh = shdr_m
+	spec_hdr.material_override = mat_dark
+	spec_hdr.position = Vector3(0.115, 0.072, -0.116)
+	root.add_child(spec_hdr)
+
+	for bci in range(6):
+		var barc := MeshInstance3D.new()
+		var bcm := BoxMesh.new()
+		bcm.size = Vector3(0.009, 0.026, 0.004)
+		barc.mesh = bcm
+		barc.material_override = mat_dark
+		barc.position = Vector3(0.055 + bci * 0.022, 0.042, -0.116)
+		root.add_child(barc)
+
+	# Recessed rear I/O panel: Chrome AUX jack + Red DC 12V port + yellow fuse/switch (mid right)
+	var io_box := MeshInstance3D.new()
+	var iom := BoxMesh.new()
+	iom.size = Vector3(0.175, 0.046, 0.010)
+	io_box.mesh = iom
+	io_box.material_override = mat_dark
+	io_box.position = Vector3(0.115, -0.015, -0.110)
+	root.add_child(io_box)
+
+	var aux_jack := MeshInstance3D.new()
+	var ajm := CylinderMesh.new()
+	ajm.top_radius = 0.012
+	ajm.bottom_radius = 0.012
+	ajm.height = 0.014
+	ajm.radial_segments = 8
+	aux_jack.mesh = ajm
+	aux_jack.material_override = mat_chrome
+	aux_jack.rotation_degrees = Vector3(90, 0, 0)
+	aux_jack.position = Vector3(0.058, -0.015, -0.117)
+	root.add_child(aux_jack)
+
+	var dc_port := MeshInstance3D.new()
+	var dcm := CylinderMesh.new()
+	dcm.top_radius = 0.014
+	dcm.bottom_radius = 0.014
+	dcm.height = 0.014
+	dcm.radial_segments = 8
+	dc_port.mesh = dcm
+	dc_port.material_override = mat_red
+	dc_port.rotation_degrees = Vector3(90, 0, 0)
+	dc_port.position = Vector3(0.110, -0.015, -0.117)
+	root.add_child(dc_port)
+
+	var rear_sw := MeshInstance3D.new()
+	var rswm := BoxMesh.new()
+	rswm.size = Vector3(0.024, 0.018, 0.012)
+	rear_sw.mesh = rswm
+	rear_sw.material_override = mat_yellow
+	rear_sw.position = Vector3(0.165, -0.015, -0.116)
+	root.add_child(rear_sw)
+
+	# Perforated cooling grille (bottom right)
 	var vents := MeshInstance3D.new()
 	var vm := BoxMesh.new()
-	vm.size = Vector3(0.15, 0.045, 0.010)
+	vm.size = Vector3(0.175, 0.042, 0.010)
 	vents.mesh = vm
 	vents.material_override = mat_grille
-	vents.position = Vector3(0.12, -0.055, -0.106)
+	vents.position = Vector3(0.115, -0.072, -0.110)
 	root.add_child(vents)
 
 	# 7. Telescopic chrome antenna + glowing red power LED tip
@@ -475,7 +595,24 @@ func _build_visual_and_audio() -> void :
 	tip.position = Vector3(0.252, 0.455, -0.05)
 	root.add_child(tip)
 
-	# 8. True 3D Spatial AudioStreamPlayer3D
+	# 7b. Floating 3D retro LCD track label above the Radio (visible up close while playing)
+	_label_3d = Label3D.new()
+	_label_3d.name = "RadioTrackLabel3D"
+	_label_3d.position = Vector3(0, 0.32, 0)
+	_label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label_3d.pixel_size = 0.0022
+	_label_3d.font_size = 24
+	if PIXEL_FONT:
+		_label_3d.font = PIXEL_FONT
+	_label_3d.modulate = Color(0.98, 0.82, 0.18, 0.95)
+	_label_3d.outline_modulate = Color(0.03, 0.04, 0.06, 0.95)
+	_label_3d.outline_size = 6
+	_label_3d.visibility_range_end = 7.5
+	_label_3d.visibility_range_end_margin = 1.5
+	_label_3d.visible = false
+	root.add_child(_label_3d)
+
+	# 8. True 3D Spatial AudioStreamPlayer3D (with forward speaker directional cone!)
 	_audio_3d = AudioStreamPlayer3D.new()
 	_audio_3d.name = "RadioAudio3D"
 	_audio_3d.bus = "SFX"
@@ -483,6 +620,11 @@ func _build_visual_and_audio() -> void :
 	_audio_3d.unit_size = 13.5
 	_audio_3d.max_distance = 96.0
 	_audio_3d.max_db = 6.0
+	# Front speakers face +Z while AudioStreamPlayer3D emits along -Z -> rotate 180 deg Y
+	_audio_3d.rotation_degrees = Vector3(0, 180, 0)
+	_audio_3d.emission_angle_enabled = true
+	_audio_3d.emission_angle_degrees = 75.0 # 150-degree clear cone in front of speakers
+	_audio_3d.emission_angle_filter_attenuation_db = -8.0 # softer/muffled from behind
 	_audio_3d.finished.connect(_on_track_finished)
 	add_child(_audio_3d)
 
@@ -528,6 +670,12 @@ func _process(delta: float) -> void :
 			_lcd_mat.emission_energy_multiplier = 1.4
 		if _led_mat:
 			_led_mat.emission_energy_multiplier = 2.5
+		if _label_3d:
+			var t3d := _current_track_name if _current_track_name != "" else "RADIO"
+			if t3d.length() > 24:
+				t3d = t3d.substr(0, 23) + "…"
+			_label_3d.text = "♪ " + t3d
+			_label_3d.visible = true
 		for i in range(_vu_bars.size()):
 			var b := _vu_bars[i]
 			b.visible = true
@@ -543,6 +691,8 @@ func _process(delta: float) -> void :
 			_lcd_mat.emission_energy_multiplier = 0.15
 		if _led_mat:
 			_led_mat.emission_energy_multiplier = 0.0
+		if _label_3d:
+			_label_3d.visible = false
 		for b in _vu_bars:
 			b.visible = false
 
@@ -582,12 +732,16 @@ func _load_saved_prefs() -> void :
 	if cfg.load(RADIO_STATE_CFG) == OK:
 		volume_pct = clampf(float(cfg.get_value("radio", "volume", 0.80)), 0.0, 1.0)
 		_track_idx = maxi(0, int(cfg.get_value("radio", "track_idx", 0)))
+		shuffle_mode = bool(cfg.get_value("radio", "shuffle", false))
+		loop_one_mode = bool(cfg.get_value("radio", "loop_one", false))
 
 
 func _save_prefs() -> void :
 	var cfg := ConfigFile.new()
 	cfg.set_value("radio", "volume", volume_pct)
 	cfg.set_value("radio", "track_idx", _track_idx)
+	cfg.set_value("radio", "shuffle", shuffle_mode)
+	cfg.set_value("radio", "loop_one", loop_one_mode)
 	cfg.save(RADIO_STATE_CFG)
 
 
@@ -737,8 +891,35 @@ func _on_track_finished() -> void :
 		return
 	# Only the local player who started playback (or Host in solo) auto-advances
 	if Net == null or not Net.in_session() or Net.is_host():
-		_track_idx = (_track_idx + 1) % maxi(1, _tracks.size())
+		if loop_one_mode:
+			_play_current_track(0.0, true)
+			return
+		var sz := maxi(1, _tracks.size())
+		if shuffle_mode and sz > 1:
+			var next_i := _track_idx
+			while next_i == _track_idx:
+				next_i = randi() % sz
+			_track_idx = next_i
+		else:
+			_track_idx = (_track_idx + 1) % sz
 		_play_current_track(0.0, true)
+
+
+func _delete_current_track() -> void :
+	if _tracks.is_empty() or _track_idx >= _tracks.size():
+		return
+	var trk: Dictionary = _tracks[_track_idx]
+	if bool(trk.get("builtin", false)):
+		return
+	var p := String(trk.get("path", ""))
+	if p != "" and FileAccess.file_exists(p):
+		DirAccess.remove_absolute(p)
+	var was_on := is_on
+	_refresh_track_list()
+	if was_on:
+		_play_current_track(0.0, true)
+	else:
+		_update_ui_labels()
 
 
 func _compute_file_hash(path: String) -> String:
@@ -754,6 +935,25 @@ func _get_my_net_id() -> int:
 	return int(get_meta("net_id", 0))
 
 
+func _request_current_state_from_host() -> void :
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if Net == null or not Net.in_session() or Net.is_host():
+		return
+	var req := {"nid": _get_my_net_id(), "ask_state": true}
+	var pkt := PackedByteArray([MSG_RADIO_REQ])
+	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
+	Net.send_reliable(pkt)
+
+
+func _get_local_peer_id() -> int:
+	if Net == null:
+		return 0
+	if Net.is_host():
+		return 0
+	return int(Net.peer_id) if "peer_id" in Net else 0
+
+
 func _broadcast_radio_state() -> void :
 	if Net == null or not Net.in_session():
 		return
@@ -767,7 +967,7 @@ func _broadcast_radio_state() -> void :
 		"bt": _current_is_builtin,
 		"bti": _current_builtin_idx,
 		"pos": _audio_3d.get_playback_position() if (_audio_3d and _audio_3d.playing) else 0.0,
-		"sender": Net.my_id if "my_id" in Net else 0,
+		"sender": _get_local_peer_id(),
 	}
 	var raw := PackedByteArray([MSG_RADIO_STATE])
 	raw.append_array(JSON.stringify(payload).to_utf8_buffer())
@@ -805,18 +1005,26 @@ static func _on_net_radio_message(sender: int, data: PackedByteArray) -> void :
 		if not (parsed is Dictionary):
 			return
 		var target_peer: int = int(parsed.get("to", 0))
-		if Net and Net.is_host() and target_peer > 0 and target_peer != (Net.my_id if "my_id" in Net else 0):
-			Net.send_to(target_peer, data, true)
+		if Net and Net.is_host() and not bool(parsed.get("ask_state", false)) and target_peer > 0:
+			# Stamp true sender ID so the target guest knows who requested it
+			parsed["from"] = sender
+			var fwd := PackedByteArray([MSG_RADIO_REQ])
+			fwd.append_array(JSON.stringify(parsed).to_utf8_buffer())
+			Net.send_to(target_peer, fwd, true)
 			return
 		var radio = _find_radio_by_net_id(int(parsed.get("nid", 0)))
 		if radio:
-			radio._handle_audio_request(sender, parsed)
+			if bool(parsed.get("ask_state", false)):
+				if radio.is_on:
+					radio._broadcast_radio_state()
+			else:
+				radio._handle_audio_request(sender, parsed)
 	elif kind == MSG_RADIO_CHUNK:
 		# Binary format: [MSG_RADIO_CHUNK, to_peer(u32), chunk_idx(u16), total_chunks(u16), hash_len(u8), hash_utf8, payload...]
 		if data.size() < 10:
 			return
 		var to_peer := data.decode_u32(1)
-		if Net and Net.is_host() and to_peer > 0 and to_peer != (Net.my_id if "my_id" in Net else 0):
+		if Net and Net.is_host() and to_peer > 0:
 			Net.send_to(to_peer, data, true)
 			return
 		var radio = _find_radio_by_net_id(0)
@@ -895,7 +1103,7 @@ func _apply_remote_state(sender: int, st: Dictionary) -> void :
 		"target_pos": pos,
 		"start_ms": Time.get_ticks_msec(),
 	}
-	var req := {"nid": _get_my_net_id(), "hash": t_hash, "to": origin_peer, "from": Net.my_id if "my_id" in Net else 0}
+	var req := {"nid": _get_my_net_id(), "hash": t_hash, "to": origin_peer, "from": _get_local_peer_id()}
 	var pkt := PackedByteArray([MSG_RADIO_REQ])
 	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
 	if Net.is_host():
@@ -929,7 +1137,7 @@ func _handle_audio_request(sender: int, req: Dictionary) -> void :
 	if bytes.is_empty() or bytes.size() > MAX_NET_SHARE_BYTES:
 		return
 	var total_chunks := int(ceil(float(bytes.size()) / float(CHUNK_SIZE)))
-	if total_chunks <= 0 or total_chunks > 1024:
+	if total_chunks <= 0 or total_chunks > 16384:
 		return
 	_tx_queue.append({
 		"to_peer": from_peer,
@@ -945,7 +1153,7 @@ func _pump_tx_chunks() -> void :
 		_tx_queue.clear()
 		return
 	var sent_this_frame := 0
-	while not _tx_queue.is_empty() and sent_this_frame < 2:
+	while not _tx_queue.is_empty() and sent_this_frame < 4:
 		var job: Dictionary = _tx_queue[0]
 		var idx: int = int(job["next_chunk"])
 		var total: int = int(job["total_chunks"])
@@ -1077,10 +1285,13 @@ const RADIO_I18N := {
 	"next": {"en": "Next", "fr": "Suiv.", "es": "Sig.", "de": "Weiter", "pt-br": "Próx.", "pl": "Nast.", "ru": "След.", "cn": "下一首", "jp": "次へ", "ko": "다음"},
 	"refresh": {"en": "Refresh", "fr": "Actualiser", "es": "Actualizar", "de": "Aktualisieren", "pt-br": "Atualizar", "pl": "Odśwież", "ru": "Обновить", "cn": "刷新", "jp": "更新", "ko": "새로고침"},
 	"import": {"en": "Import MP3/OGG", "fr": "Importer MP3/OGG", "es": "Importar MP3/OGG", "de": "MP3/OGG importieren", "pt-br": "Importar MP3/OGG", "pl": "Importuj MP3/OGG", "ru": "Импорт MP3/OGG", "cn": "导入 MP3/OGG", "jp": "MP3/OGGを取り込む", "ko": "MP3/OGG 가져오기"},
+	"shuffle": {"en": "Shuffle", "fr": "Aléatoire", "es": "Aleatorio", "de": "Zufall", "pt-br": "Aleatório", "pl": "Losowo", "ru": "Случайно", "cn": "随机", "jp": "シャッフル", "ko": "셔플"},
+	"loop": {"en": "Loop 1", "fr": "Boucle", "es": "Repetir", "de": "Wiederh.", "pt-br": "Repetir", "pl": "Pętla", "ru": "Повтор", "cn": "单曲循环", "jp": "ループ", "ko": "반복"},
+	"delete": {"en": "Delete", "fr": "Suppr.", "es": "Borrar", "de": "Löschen", "pt-br": "Apagar", "pl": "Usuń", "ru": "Удалить", "cn": "删除", "jp": "削除", "ko": "삭제"},
 	"close": {"en": "Close", "fr": "Fermer", "es": "Cerrar", "de": "Schließen", "pt-br": "Fechar", "pl": "Zamknij", "ru": "Закрыть", "cn": "关闭", "jp": "閉じる", "ko": "닫기"},
 	"syncing": {"en": "Syncing %d%%...", "fr": "Synchro %d%%...", "es": "Sincronizando %d%%...", "de": "Synchronisiere %d%%...", "pt-br": "Sincronizando %d%%...", "pl": "Synchronizacja %d%%...", "ru": "Синхр. %d%%...", "cn": "同步中 %d%%...", "jp": "同期中 %d%%...", "ko": "동기화 중 %d%%..."},
 	"folder_n": {"en": "Folder: Download/P.I.T.T NATIVE/Music (%d tracks)", "fr": "Dossier : Download/P.I.T.T NATIVE/Music (%d pistes)", "es": "Carpeta: Download/P.I.T.T NATIVE/Music (%d pistas)", "de": "Ordner: Download/P.I.T.T NATIVE/Music (%d Titel)", "pt-br": "Pasta: Download/P.I.T.T NATIVE/Music (%d faixas)", "pl": "Folder: Download/P.I.T.T NATIVE/Music (%d utworów)", "ru": "Папка: Download/P.I.T.T NATIVE/Music (%d трек.)", "cn": "目录: Download/P.I.T.T NATIVE/Music (%d 首)", "jp": "フォルダ: Download/P.I.T.T NATIVE/Music (%d 曲)", "ko": "폴더: Download/P.I.T.T NATIVE/Music (%d곡)"},
-	"folder_empty": {"en": "Game tracks — Drop MP3/OGG in Download/P.I.T.T NATIVE/Music", "fr": "Musiques du jeu — Ajoutez vos MP3/OGG dans Download/P.I.T.T NATIVE/Music", "es": "Música del juego — Añade MP3/OGG en Download/P.I.T.T NATIVE/Music", "de": "Spielmusik — MP3/OGG in Download/P.I.T.T NATIVE/Music legen", "pt-br": "Músicas do jogo — Coloque MP3/OGG em Download/P.I.T.T NATIVE/Music", "pl": "Muzyka gry — Dodaj MP3/OGG do Download/P.I.T.T NATIVE/Music", "ru": "Музыка игры — добавьте MP3/OGG в Download/P.I.T.T NATIVE/Music", "cn": "游戏音乐 — 请将 MP3/OGG 放入 Download/P.I.T.T NATIVE/Music", "jp": "ゲーム音楽 — Download/P.I.T.T NATIVE/Music にMP3/OGGを追加", "ko": "게임 음악 — Download/P.I.T.T NATIVE/Music에 MP3/OGG 추가"},
+	"folder_empty": {"en": "Launcher theme — Import MP3/OGG to play your own music", "fr": "Thème Launcher — Importez vos MP3/OGG pour vos musiques", "es": "Tema del Launcher — Importa tus MP3/OGG", "de": "Launcher-Theme — Importiere deine MP3/OGG", "pt-br": "Tema do Launcher — Importe seus MP3/OGG", "pl": "Motyw Launchera — Zaimportuj własne MP3/OGG", "ru": "Тема лаунчера — импортируйте свои MP3/OGG", "cn": "启动器主题 — 导入 MP3/OGG 播放自定义音乐", "jp": "ランチャーテーマ — MP3/OGGを取り込んで再生", "ko": "런처 테마 — MP3/OGG를 가져와 재생하세요"},
 }
 
 
@@ -1240,6 +1451,34 @@ func _open_ui() -> void :
 	_ui_vol_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.18, 1.0))
 	vol_hb.add_child(_ui_vol_lbl)
 
+	# Mode Row: Shuffle | Loop 1 | Delete Track
+	var md_hb := HBoxContainer.new()
+	md_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	md_hb.add_theme_constant_override("separation", 10)
+	vb.add_child(md_hb)
+
+	_ui_shuffle_btn = _make_btn("🔀 " + _rt("shuffle"), 170, Color(0.75, 0.80, 0.88, 1.0))
+	_ui_shuffle_btn.pressed.connect(func():
+		_play_click()
+		shuffle_mode = not shuffle_mode
+		_save_prefs()
+		_update_ui_labels())
+	md_hb.add_child(_ui_shuffle_btn)
+
+	_ui_loop_btn = _make_btn("🔁 " + _rt("loop"), 160, Color(0.75, 0.80, 0.88, 1.0))
+	_ui_loop_btn.pressed.connect(func():
+		_play_click()
+		loop_one_mode = not loop_one_mode
+		_save_prefs()
+		_update_ui_labels())
+	md_hb.add_child(_ui_loop_btn)
+
+	_ui_del_btn = _make_btn("🗑️ " + _rt("delete"), 150, Color(1.0, 0.45, 0.40, 1.0))
+	_ui_del_btn.pressed.connect(func():
+		_play_click()
+		_delete_current_track())
+	md_hb.add_child(_ui_del_btn)
+
 	# Music Folder Row: Refresh | Import MP3/OGG
 	var mf_hb := HBoxContainer.new()
 	mf_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1267,7 +1506,7 @@ func _open_ui() -> void :
 	vb.add_child(close_btn)
 
 	# Explicit gamepad focus navigation graph (D-pad / Left Stick)
-	for ctrl in [prev_btn, _ui_play_btn, next_btn, v_dn, _ui_vol_slider, v_up, ref_btn, imp_btn, close_btn]:
+	for ctrl in [prev_btn, _ui_play_btn, next_btn, v_dn, _ui_vol_slider, v_up, _ui_shuffle_btn, _ui_loop_btn, _ui_del_btn, ref_btn, imp_btn, close_btn]:
 		ctrl.focus_mode = Control.FOCUS_ALL
 	prev_btn.focus_neighbor_right = _ui_play_btn.get_path()
 	prev_btn.focus_neighbor_bottom = v_dn.get_path()
@@ -1278,18 +1517,28 @@ func _open_ui() -> void :
 	next_btn.focus_neighbor_bottom = v_up.get_path()
 	v_dn.focus_neighbor_top = prev_btn.get_path()
 	v_dn.focus_neighbor_right = _ui_vol_slider.get_path()
-	v_dn.focus_neighbor_bottom = ref_btn.get_path()
+	v_dn.focus_neighbor_bottom = _ui_shuffle_btn.get_path()
 	_ui_vol_slider.focus_neighbor_top = _ui_play_btn.get_path()
 	_ui_vol_slider.focus_neighbor_left = v_dn.get_path()
 	_ui_vol_slider.focus_neighbor_right = v_up.get_path()
-	_ui_vol_slider.focus_neighbor_bottom = ref_btn.get_path()
+	_ui_vol_slider.focus_neighbor_bottom = _ui_loop_btn.get_path()
 	v_up.focus_neighbor_top = next_btn.get_path()
 	v_up.focus_neighbor_left = _ui_vol_slider.get_path()
-	v_up.focus_neighbor_bottom = imp_btn.get_path()
-	ref_btn.focus_neighbor_top = v_dn.get_path()
+	v_up.focus_neighbor_bottom = _ui_del_btn.get_path()
+	_ui_shuffle_btn.focus_neighbor_top = v_dn.get_path()
+	_ui_shuffle_btn.focus_neighbor_right = _ui_loop_btn.get_path()
+	_ui_shuffle_btn.focus_neighbor_bottom = ref_btn.get_path()
+	_ui_loop_btn.focus_neighbor_top = _ui_vol_slider.get_path()
+	_ui_loop_btn.focus_neighbor_left = _ui_shuffle_btn.get_path()
+	_ui_loop_btn.focus_neighbor_right = _ui_del_btn.get_path()
+	_ui_loop_btn.focus_neighbor_bottom = ref_btn.get_path()
+	_ui_del_btn.focus_neighbor_top = v_up.get_path()
+	_ui_del_btn.focus_neighbor_left = _ui_loop_btn.get_path()
+	_ui_del_btn.focus_neighbor_bottom = imp_btn.get_path()
+	ref_btn.focus_neighbor_top = _ui_shuffle_btn.get_path()
 	ref_btn.focus_neighbor_right = imp_btn.get_path()
 	ref_btn.focus_neighbor_bottom = close_btn.get_path()
-	imp_btn.focus_neighbor_top = v_up.get_path()
+	imp_btn.focus_neighbor_top = _ui_del_btn.get_path()
 	imp_btn.focus_neighbor_left = ref_btn.get_path()
 	imp_btn.focus_neighbor_bottom = close_btn.get_path()
 	close_btn.focus_neighbor_top = ref_btn.get_path()
@@ -1312,6 +1561,8 @@ func _make_btn(txt: String, min_w: float, col: Color) -> Button:
 func _play_click() -> void :
 	if _click_audio and _click_audio.stream:
 		_click_audio.play()
+	if PostProcessManager and PostProcessManager.has_method("vibrate_ui"):
+		PostProcessManager.vibrate_ui(12)
 
 
 func _set_volume(v: float) -> void :
@@ -1330,6 +1581,15 @@ func _update_ui_labels() -> void :
 	if _ui_play_btn:
 		_ui_play_btn.text = ("⏸ OFF" if is_on else "▶ ON")
 		_ui_play_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35, 1.0) if is_on else Color(0.28, 0.98, 0.48, 1.0))
+	if _ui_shuffle_btn:
+		_ui_shuffle_btn.text = ("🔀 " + _rt("shuffle") + (" ✓" if shuffle_mode else ""))
+		_ui_shuffle_btn.add_theme_color_override("font_color", Color(0.28, 0.98, 0.48, 1.0) if shuffle_mode else Color(0.75, 0.80, 0.88, 1.0))
+	if _ui_loop_btn:
+		_ui_loop_btn.text = ("🔁 " + _rt("loop") + (" ✓" if loop_one_mode else ""))
+		_ui_loop_btn.add_theme_color_override("font_color", Color(0.98, 0.78, 0.18, 1.0) if loop_one_mode else Color(0.75, 0.80, 0.88, 1.0))
+	if _ui_del_btn:
+		var is_cur_bt := _tracks.is_empty() or bool(_tracks[clampi(_track_idx, 0, maxi(0, _tracks.size() - 1))].get("builtin", true))
+		_ui_del_btn.disabled = is_cur_bt
 	if _ui_vol_lbl:
 		_ui_vol_lbl.text = "%d%%" % int(round(volume_pct * 100.0))
 	if _ui_vol_slider:
@@ -1359,6 +1619,9 @@ func _close_ui() -> void :
 	_ui_track_lbl = null
 	_ui_status_lbl = null
 	_ui_play_btn = null
+	_ui_shuffle_btn = null
+	_ui_loop_btn = null
+	_ui_del_btn = null
 	_ui_vol_lbl = null
 	_ui_vol_slider = null
 	if _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED and (MenuManager == null or MenuManager.current_menu == null):

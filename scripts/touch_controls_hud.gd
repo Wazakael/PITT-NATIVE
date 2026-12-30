@@ -929,6 +929,16 @@ func _build_ui() -> void :
 	_upgrade_back_layer.visible = false
 	add_child(_upgrade_back_layer)
 
+	if PostProcessManager and PostProcessManager.has_method("get_hud_theme_color"):
+		apply_theme_color(PostProcessManager.get_hud_theme_color())
+
+
+func apply_theme_color(col: Color) -> void :
+	for b in [_btn_jump, _btn_sprint, _btn_dist, _btn_snap_tier, _btn_torch]:
+		if b != null and is_instance_valid(b):
+			b.accent_color = col
+			b.queue_redraw()
+
 	_upgrade_back_btn = Button.new()
 	_upgrade_back_btn.name = "UpgradeBackButton"
 	_upgrade_back_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)

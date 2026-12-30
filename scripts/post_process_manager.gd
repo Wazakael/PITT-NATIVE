@@ -52,6 +52,35 @@ var thermal_guard_stage: int = 0 # 0=Normal, 1=Soft Cool (SSAO off + 24x24 fog),
 var thermal_guard_emergency: bool = false # >=85°C emergency 48 FPS cap
 var _thermal_saved_scale: float = -1.0
 var flip_screen_180: bool = false # Inverser l'écran paysage à 180° (pratique pour câble USB-C)
+var haptics_enabled: bool = true # Retour haptique Android (vibrations fines)
+var hud_theme_index: int = 0 # 0=Jaune P.I.T.T., 1=Vert CRT, 2=Cyan, 3=Rouge Alerte
+signal hud_theme_changed(col: Color)
+
+const HUD_THEME_COLORS := [
+	Color(0.969, 0.729, 0.078, 1.0), # 0: Jaune P.I.T.T. (#F7BA14)
+	Color(0.180, 0.910, 0.424, 1.0), # 1: Vert CRT (#2EE86C)
+	Color(0.165, 0.831, 0.961, 1.0), # 2: Cyan Industriel (#2AD4F5)
+	Color(0.961, 0.259, 0.259, 1.0), # 3: Rouge Alerte (#F54242)
+]
+
+
+func get_hud_theme_color() -> Color:
+	return HUD_THEME_COLORS[clampi(hud_theme_index, 0, HUD_THEME_COLORS.size() - 1)]
+
+
+func set_hud_theme(idx: int) -> void :
+	hud_theme_index = clampi(idx, 0, HUD_THEME_COLORS.size() - 1)
+	var col := get_hud_theme_color()
+	if _touch_hud != null and is_instance_valid(_touch_hud) and _touch_hud.has_method("apply_theme_color"):
+		_touch_hud.apply_theme_color(col)
+	hud_theme_changed.emit(col)
+	save_graphics_settings()
+
+
+func vibrate_ui(duration_ms: int = 18, amplitude: float = 0.6) -> void :
+	if not haptics_enabled or not OS.has_feature("android"):
+		return
+	Input.vibrate_handheld(clampi(duration_ms, 8, 80), clampf(amplitude, 0.1, 1.0))
 
 var _sgsr_layer: CanvasLayer = null
 var _sgsr_material: ShaderMaterial = null
@@ -754,6 +783,8 @@ func save_graphics_settings():
 	config.set_value("graphics", "thermal_guard_enabled", thermal_guard_enabled)
 	config.set_value("graphics", "thermal_guard_v2", true)
 	config.set_value("graphics", "flip_screen_180", flip_screen_180)
+	config.set_value("graphics", "haptics_enabled", haptics_enabled)
+	config.set_value("graphics", "hud_theme_index", hud_theme_index)
 	config.save("user://graphics_settings.cfg")
 	save_lsfg_bootstrap_config()
 	print("Graphics settings saved - Window: ", window_size, " Render scale: ", render_scale)
@@ -792,6 +823,8 @@ func load_graphics_settings():
 		lsfg_flow_scale = clampf(float(config.get_value("graphics", "lsfg_flow_scale", 0.65)), 0.5, 1.0)
 		thermal_guard_enabled = bool(config.get_value("graphics", "thermal_guard_enabled", false))
 		flip_screen_180 = bool(config.get_value("graphics", "flip_screen_180", false))
+		haptics_enabled = bool(config.get_value("graphics", "haptics_enabled", true))
+		hud_theme_index = clampi(int(config.get_value("graphics", "hud_theme_index", 0)), 0, HUD_THEME_COLORS.size() - 1)
 		apply_perf_hud()
 		apply_screen_flip()
 		apply_fill_screen()

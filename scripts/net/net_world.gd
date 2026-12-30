@@ -529,6 +529,7 @@ func _ready() -> void :
 
 	for kind in Msg.values():
 		Net.register_handler(kind, _on_message)
+	Net.register_handler(MSG_GUEST_EARN, _on_guest_earn_msg)
 
 	Net.session_ended.connect( func(_reason: String): _reset_sync())
 	Net.session_ended.connect( func(_reason: String): _start_intro(0.0))
@@ -655,6 +656,58 @@ func on_recycled(obj: Node3D) -> void :
 		_tombstones[id] = Time.get_ticks_msec() + TOMBSTONE_MS
 
 
+
+
+const MSG_GUEST_EARN: int = 205
+var _last_guest_touch: Dictionary = {} # net_id -> {peer: int, ms: int}
+
+
+func credit_guest_feed(body: Node, amount) -> void :
+	if not Net.in_session() or not Net.is_host():
+		return
+	if body == null or not body.has_meta("net_id"):
+		return
+	var id: int = int(body.get_meta("net_id"))
+	var peer: int = int(_guest_owner.get(id, 0))
+	if peer <= 0 and _last_guest_touch.has(id):
+		var rec: Dictionary = _last_guest_touch[id]
+		if Time.get_ticks_msec() - int(rec.get("ms", 0)) <= 12000:
+			peer = int(rec.get("peer", 0))
+	_last_guest_touch.erase(id)
+	if peer <= 0:
+		return
+	var amt_str: String = amount.to_plain_string() if amount is BigInt else str(int(amount))
+	if amt_str == "" or amt_str == "0" or amt_str.begins_with("-"):
+		return
+	var pkt := PackedByteArray([MSG_GUEST_EARN])
+	pkt.append_array(amt_str.to_utf8_buffer())
+	Net.send_to(peer, pkt, true)
+
+
+func _on_guest_earn_msg(_sender: int, data: PackedByteArray) -> void :
+	if not Net.is_guest() or data.size() < 2:
+		return
+	var amt_str := data.slice(1).get_string_from_utf8().strip_edges()
+	if amt_str == "" or amt_str == "0":
+		return
+	var added := BigInt.from_string(amt_str)
+	if added.is_zero():
+		return
+	var cfg := ConfigFile.new()
+	var owner_id := SaveManager.get_native_owner_id() if (SaveManager and SaveManager.has_method("get_native_owner_id")) else OS.get_unique_id()
+	var cur := BigInt.from_int(0)
+	if cfg.load("user://pitt_coop_personal.cfg") == OK:
+		var saved_owner := String(cfg.get_value("coop", "owner_id", ""))
+		var saved_str := String(cfg.get_value("coop", "earned", "0"))
+		var saved_sig := String(cfg.get_value("coop", "sig", ""))
+		if saved_owner == owner_id and saved_sig == ("PITT_COOP_V1|" + owner_id + "|" + saved_str).sha256_text():
+			cur = BigInt.from_string(saved_str)
+	var new_total := cur.add(added)
+	var new_str := new_total.to_plain_string()
+	cfg.set_value("coop", "owner_id", owner_id)
+	cfg.set_value("coop", "earned", new_str)
+	cfg.set_value("coop", "sig", ("PITT_COOP_V1|" + owner_id + "|" + new_str).sha256_text())
+	cfg.save("user://pitt_coop_personal.cfg")
 
 
 func maw_active_for(body: Node) -> bool:
@@ -1976,6 +2029,7 @@ func touch(body: Object, carry: = false, direct: = true) -> bool:
 	var id: int = int(body.get_meta("net_id"))
 
 	if Net.is_host():
+		_last_guest_touch.erase(id)
 		if not _guest_owned.has(id):
 			return true
 
@@ -2875,6 +2929,7 @@ func _on_claim(p: PackedByteArray) -> void :
 
 	_guest_owned[id] = int(p[5])
 	_guest_owner[id] = _from
+	_last_guest_touch[id] = {"peer": _from, "ms": Time.get_ticks_msec()}
 	_rest_queue.erase(id)
 
 	if _streams_owned():
@@ -3175,6 +3230,10 @@ func allow_interact(target: Object, notify: = true) -> bool:
 		return true
 
 	var node: = target as Node
+
+	# Radio opens its own local UI and syncs playback state via MSG_RADIO_STATE (never forward ACT to Host!)
+	if node.is_in_group("radio"):
+		return true
 
 
 	if node.is_in_group("remote") and node.has_method("try_link_tool"):
@@ -4776,6 +4835,7 @@ func _on_yank(p: PackedByteArray) -> void :
 	_restore_stash(body)
 	_guest_owned[id] = hold
 	_guest_owner[id] = _from
+	_last_guest_touch[id] = {"peer": _from, "ms": Time.get_ticks_msec()}
 	_rest_queue.erase(id)
 
 	if _streams_owned():

@@ -90,6 +90,8 @@ var _diag_report_btn: Button = null
 var _last_backup_lbl: Label = null
 var _backup_save_status_lbl: Label = null
 var _thermal_guard_toggle: CheckBox = null
+var _haptics_toggle: CheckBox = null
+var _hud_theme_dropdown: OptionButton = null
 var _renderer_dropdown: OptionButton = null
 var _renderer_restart_btn: Button = null
 var _flip_screen_toggle: CheckBox = null
@@ -654,6 +656,90 @@ func _setup_perf_hud_control():
 	gen_tab.add_child(tg_row)
 	if return_btn:
 		gen_tab.move_child(tg_row, return_btn.get_index())
+
+	# Android Haptic Feedback (Vibrations) toggle + HUD/Terminal Color Theme selector (v1.7.0)
+	var _vloc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	var _vbase := _vloc.split("-")[0].split("_")[0]
+	if OS.has_feature("android"):
+		var hap_titles := {
+			"en": "📳 Haptic Vibrations", "fr": "📳 Vibrations haptiques", "es": "📳 Vibraciones hápticas",
+			"de": "📳 Haptisches Feedback", "pt-br": "📳 Vibração háptica", "pl": "📳 Wibracje haptyczne",
+			"ru": "📳 Виброотклик", "cn": "📳 触觉振动", "jp": "📳 触覚フィードバック", "ko": "📳 햅틱 진동"
+		}
+		var hap_row := HBoxContainer.new()
+		hap_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hap_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		hap_row.add_theme_constant_override("separation", 18)
+		var hap_lbl := Label.new()
+		hap_lbl.text = String(hap_titles.get(_vloc, hap_titles.get(_vbase, hap_titles["en"])))
+		if pixel_font:
+			hap_lbl.add_theme_font_override("font", pixel_font)
+		hap_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+		hap_row.add_child(hap_lbl)
+		_haptics_toggle = CheckBox.new()
+		_haptics_toggle.custom_minimum_size = Vector2(220, 54)
+		if pixel_font:
+			_haptics_toggle.add_theme_font_override("font", pixel_font)
+		_haptics_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+		_haptics_toggle.button_pressed = PostProcessManager.haptics_enabled if PostProcessManager else true
+		_haptics_toggle.text = tr("VISUALS_ON") if _haptics_toggle.button_pressed else tr("VISUALS_OFF")
+		_haptics_toggle.toggled.connect(func(p: bool):
+			_play_ui_sound(click_sound)
+			if PostProcessManager:
+				PostProcessManager.haptics_enabled = p
+				PostProcessManager.save_graphics_settings()
+				if p:
+					PostProcessManager.vibrate_ui(22)
+			_haptics_toggle.text = tr("VISUALS_ON") if p else tr("VISUALS_OFF"))
+		hap_row.add_child(_haptics_toggle)
+		gen_tab.add_child(hap_row)
+		if return_btn:
+			gen_tab.move_child(hap_row, return_btn.get_index())
+
+	var th_titles := {
+		"en": "🎨 HUD / Terminal Theme", "fr": "🎨 Thème HUD / Terminal", "es": "🎨 Tema HUD / Terminal",
+		"de": "🎨 HUD / Terminal-Design", "pt-br": "🎨 Tema HUD / Terminal", "pl": "🎨 Motyw HUD / Terminala",
+		"ru": "🎨 Тема HUD / Терминала", "cn": "🎨 HUD / 终端主题", "jp": "🎨 HUD / ターミナルテーマ", "ko": "🎨 HUD / 터미널 테마"
+	}
+	var th_names_map := {
+		"fr": ["Jaune P.I.T.T.", "Vert CRT", "Cyan Industriel", "Rouge Alerte"],
+		"es": ["Amarillo P.I.T.T.", "Verde CRT", "Cian Industrial", "Rojo Alerta"],
+		"de": ["P.I.T.T. Gelb", "CRT Grün", "Industrie-Cyan", "Alarm-Rot"],
+		"pt-br": ["Amarelo P.I.T.T.", "Verde CRT", "Ciano Industrial", "Vermelho Alerta"],
+		"pl": ["Żółty P.I.T.T.", "Zielony CRT", "Cyjan", "Czerwony Alarm"],
+		"ru": ["Жёлтый P.I.T.T.", "Зелёный CRT", "Циан", "Красный"],
+		"cn": ["P.I.T.T. 黄", "CRT 绿", "工业青", "警戒红"],
+		"jp": ["P.I.T.T. イエロー", "CRT グリーン", "シアン", "レッド"],
+		"ko": ["P.I.T.T. 옐로우", "CRT 그린", "시안", "레드"],
+	}
+	var th_names: Array = th_names_map.get(_vloc, th_names_map.get(_vbase, ["P.I.T.T. Yellow", "CRT Green", "Industrial Cyan", "Alert Red"]))
+	var th_row := HBoxContainer.new()
+	th_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	th_row.add_theme_constant_override("separation", 18)
+	var th_lbl := Label.new()
+	th_lbl.text = String(th_titles.get(_vloc, th_titles.get(_vbase, th_titles["en"])))
+	if pixel_font:
+		th_lbl.add_theme_font_override("font", pixel_font)
+	th_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+	th_row.add_child(th_lbl)
+	_hud_theme_dropdown = OptionButton.new()
+	_hud_theme_dropdown.custom_minimum_size = Vector2(280, 54)
+	if pixel_font:
+		_hud_theme_dropdown.add_theme_font_override("font", pixel_font)
+	_hud_theme_dropdown.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
+	for tn in th_names:
+		_hud_theme_dropdown.add_item(String(tn))
+	_hud_theme_dropdown.selected = PostProcessManager.hud_theme_index if PostProcessManager else 0
+	_hud_theme_dropdown.item_selected.connect(func(idx: int):
+		_play_ui_sound(click_sound)
+		if PostProcessManager:
+			PostProcessManager.set_hud_theme(idx)
+			PostProcessManager.vibrate_ui(16))
+	th_row.add_child(_hud_theme_dropdown)
+	gen_tab.add_child(th_row)
+	if return_btn:
+		gen_tab.move_child(th_row, return_btn.get_index())
 
 	# Graphics Renderer Selector (Auto / Vulkan Forward+ / OpenGL ES 3 Fast) — requires restart on Android
 	if OS.has_feature("android"):

@@ -1445,8 +1445,15 @@ func _read_all_slot_stats() -> Dictionary:
 	var total_play_s: float = 0.0
 	var best_phase: int = 0
 	var active_saves: int = 0
-	if GameState and GameState.total_money_gained != null:
+	var best_solo_big: BigInt = BigInt.from_int(0)
+	if SaveManager and SaveManager.has_method("_migrate_existing_local_saves_v170"):
+		SaveManager._migrate_existing_local_saves_v170()
+	var live_ranked := (SaveManager == null or not SaveManager.current_save_unranked) and (Net == null or not Net.is_guest())
+	if live_ranked and GameState and GameState.total_money_gained != null:
 		var live_g: String = GameState.total_money_gained.to_plain_string() if GameState.total_money_gained is BigInt else str(GameState.total_money_gained)
+		var lb_tmp := BigInt.from_string(live_g)
+		if lb_tmp.gt(best_solo_big):
+			best_solo_big = lb_tmp
 		best_enc = maxi(best_enc, EOSManager.encode_bigint_score(live_g) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else 0)
 	var max_slots: int = SaveManager.MAX_SAVE_SLOTS if (SaveManager and "MAX_SAVE_SLOTS" in SaveManager) else 10
 	if SaveManager and SaveManager.has_method("get_slot_info"):
@@ -1458,10 +1465,7 @@ func _read_all_slot_stats() -> Dictionary:
 				slot_fed += int(sinfo.get("products", 0))
 				total_play_s += float(sinfo.get("play_time", 0.0))
 				best_phase = maxi(best_phase, int(sinfo.get("phase", 0)))
-				var m_str: String = str(sinfo.get("money", "0"))
-				var m_enc: int = EOSManager.encode_bigint_score(m_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else (mini(int(m_str.to_int()), 2147483647) if m_str.is_valid_int() else 0)
-				best_enc = maxi(best_enc, m_enc)
-				# Read exact total_money_gained (never decreases when buying upgrades!) & max_combo from save file
+				# Read exact total_money_gained & verify device-bound native signature (blocks PC / shared saves from Top 50!)
 				var sp: String = String(SaveManager.slot_path(si)) if SaveManager.has_method("slot_path") else ("user://savegame.save" if si == 0 else ("user://savegame_%d.save" % (si + 1)))
 				if FileAccess.file_exists(sp):
 					var sf: FileAccess = FileAccess.open_encrypted_with_pass(sp, FileAccess.READ, SaveManager.SAVE_PASSWORD) if SaveManager.IS_ENCRYPTED else FileAccess.open(sp, FileAccess.READ)
@@ -1474,10 +1478,28 @@ func _read_all_slot_stats() -> Dictionary:
 							var gs = parsed.get("game_state", {})
 							if gs is Dictionary:
 								max_combo = maxi(max_combo, int(gs.get("max_combo", 0)))
-								var tg_str: String = str(gs.get("total_money_gained", "0"))
-								var tg_enc: int = EOSManager.encode_bigint_score(tg_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else 0
-								best_enc = maxi(best_enc, tg_enc)
+								var slot_ranked: bool = SaveManager.is_save_dict_ranked(parsed) if SaveManager.has_method("is_save_dict_ranked") else true
+								if slot_ranked:
+									var tg_str: String = str(gs.get("total_money_gained", "0"))
+									var m_str2: String = str(gs.get("money", "0"))
+									for cand_s in [tg_str, m_str2]:
+										var cb := BigInt.from_string(cand_s)
+										if cb.gt(best_solo_big):
+											best_solo_big = cb
 		total_fed = maxi(total_fed, slot_fed)
+
+	# Add Guest's personal verified Co-op earnings (products personally thrown/pushed/swept into the pit in friends' games)
+	var coop_cfg := ConfigFile.new()
+	if coop_cfg.load("user://pitt_coop_personal.cfg") == OK:
+		var owner_id := SaveManager.get_native_owner_id() if (SaveManager and SaveManager.has_method("get_native_owner_id")) else OS.get_unique_id()
+		var c_owner := String(coop_cfg.get_value("coop", "owner_id", ""))
+		var c_str := String(coop_cfg.get_value("coop", "earned", "0"))
+		var c_sig := String(coop_cfg.get_value("coop", "sig", ""))
+		if c_owner == owner_id and c_sig == ("PITT_COOP_V1|" + owner_id + "|" + c_str).sha256_text():
+			best_solo_big = best_solo_big.add(BigInt.from_string(c_str))
+
+	var final_str := best_solo_big.to_plain_string()
+	best_enc = EOSManager.encode_bigint_score(final_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else best_enc
 	return {
 		"best_enc": best_enc,
 		"max_combo": max_combo,
