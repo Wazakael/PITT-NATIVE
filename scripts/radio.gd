@@ -28,6 +28,8 @@ const BUILTIN_TRACKS := [
 	{"name": "P.I.T.T. Track 2", "path": "res://assets/TRACK 2.mp3", "builtin": true},
 	{"name": "P.I.T.T. Phase 3", "path": "res://assets/Phase3Music.mp3", "builtin": true},
 	{"name": "P.I.T.T. Phase 4", "path": "res://assets/Phase4Music.mp3", "builtin": true},
+	{"name": "P.I.T.T. Dance Theme", "path": "res://assets/DANCE_THEME.mp3", "builtin": true},
+	{"name": "P.I.T.T. Main Menu", "path": "res://assets/MainMenuMusic.mp3", "builtin": true},
 ]
 
 static var _net_registered: bool = false
@@ -364,9 +366,9 @@ func _build_visual_and_audio() -> void :
 	_audio_3d.name = "RadioAudio3D"
 	_audio_3d.bus = "SFX"
 	_audio_3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_audio_3d.unit_size = 4.5
-	_audio_3d.max_distance = 32.0
-	_audio_3d.max_db = 4.0
+	_audio_3d.unit_size = 13.5
+	_audio_3d.max_distance = 96.0
+	_audio_3d.max_db = 6.0
 	_audio_3d.finished.connect(_on_track_finished)
 	add_child(_audio_3d)
 
@@ -510,13 +512,12 @@ func _refresh_track_list() -> void :
 		d.list_dir_end()
 
 	found_files.sort_custom(func(a, b): return String(a["name"]).naturalnocasecmp_to(String(b["name"])) < 0)
-	if not found_files.is_empty():
-		_tracks = found_files
-	else:
-		for i in range(BUILTIN_TRACKS.size()):
-			var bt: Dictionary = BUILTIN_TRACKS[i].duplicate()
-			bt["builtin_idx"] = i
-			_tracks.append(bt)
+	_tracks = found_files.duplicate()
+	# Always keep built-in game tracks available after custom tracks so Prev/Next always has a full playlist
+	for i in range(BUILTIN_TRACKS.size()):
+		var bt: Dictionary = BUILTIN_TRACKS[i].duplicate()
+		bt["builtin_idx"] = i
+		_tracks.append(bt)
 
 	if _track_idx >= _tracks.size():
 		_track_idx = 0
