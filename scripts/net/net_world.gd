@@ -702,8 +702,8 @@ func _on_guest_earn_msg(_sender: int, data: PackedByteArray) -> void :
 		var saved_sig := String(cfg.get_value("coop", "sig", ""))
 		if saved_owner == owner_id and saved_sig == ("PITT_COOP_V1|" + owner_id + "|" + saved_str).sha256_text():
 			cur = BigInt.from_string(saved_str)
-	var new_total := cur.add(added)
-	var new_str := new_total.to_plain_string()
+	var new_total: BigInt = cur.add(added)
+	var new_str: String = new_total.to_plain_string()
 	cfg.set_value("coop", "owner_id", owner_id)
 	cfg.set_value("coop", "earned", new_str)
 	cfg.set_value("coop", "sig", ("PITT_COOP_V1|" + owner_id + "|" + new_str).sha256_text())
