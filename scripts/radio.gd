@@ -24,12 +24,7 @@ const MSG_RADIO_REQ := 201
 const MSG_RADIO_CHUNK := 202
 
 const BUILTIN_TRACKS := [
-	{"name": "P.I.T.T. Track 1", "path": "res://assets/TRACK 1 VERSION 2.mp3", "builtin": true},
-	{"name": "P.I.T.T. Track 2", "path": "res://assets/TRACK 2.mp3", "builtin": true},
-	{"name": "P.I.T.T. Phase 3", "path": "res://assets/Phase3Music.mp3", "builtin": true},
-	{"name": "P.I.T.T. Phase 4", "path": "res://assets/Phase4Music.mp3", "builtin": true},
-	{"name": "P.I.T.T. Dance Theme", "path": "res://assets/DANCE_THEME.mp3", "builtin": true},
-	{"name": "P.I.T.T. Main Menu", "path": "res://assets/MainMenuMusic.mp3", "builtin": true},
+	{"name": "P.I.T.T NATIVE Theme", "path": "res://launcher/launcher_music.res", "builtin": true},
 ]
 
 static var _net_registered: bool = false
@@ -53,6 +48,8 @@ var _click_audio: AudioStreamPlayer3D = null
 var _hit_audio: AudioStreamPlayer3D = null
 var _speaker_l: MeshInstance3D = null
 var _speaker_r: MeshInstance3D = null
+var _reel_l: Node3D = null
+var _reel_r: Node3D = null
 var _lcd_mat: StandardMaterial3D = null
 var _led_mat: StandardMaterial3D = null
 var _vu_bars: Array[MeshInstance3D] = []
@@ -162,6 +159,9 @@ func _make_pixel_tex(w: int, h: int, kind: String) -> ImageTexture:
 			elif kind == "yellow":
 				var n2 := float((x * 13 + y * 29) % 9) / 120.0
 				c = Color(0.95 - n2, 0.72 - n2, 0.08, 1.0)
+			elif kind == "hazard":
+				var stripe := ((x + y) / 4) % 2 == 0
+				c = Color(0.95, 0.73, 0.08, 1.0) if stripe else Color(0.08, 0.09, 0.11, 1.0)
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
@@ -210,55 +210,104 @@ func _build_visual_and_audio() -> void :
 	mat_chrome.metallic = 0.9
 	mat_chrome.roughness = 0.2
 
-	# 1. Main steel chassis
+	var mat_hazard := StandardMaterial3D.new()
+	mat_hazard.albedo_texture = _make_pixel_tex(32, 8, "hazard")
+	mat_hazard.roughness = 0.5
+	mat_hazard.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var mat_red := StandardMaterial3D.new()
+	mat_red.albedo_color = Color(0.86, 0.22, 0.18, 1.0)
+	mat_red.roughness = 0.45
+
+	var mat_faceplate := StandardMaterial3D.new()
+	mat_faceplate.albedo_color = Color(0.14, 0.16, 0.20, 1.0)
+	mat_faceplate.metallic = 0.35
+	mat_faceplate.roughness = 0.6
+
+	# 1. Main steel chassis + recessed dark faceplate
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.52, 0.26, 0.20)
+	bm.size = Vector3(0.52, 0.27, 0.21)
 	body.mesh = bm
 	body.material_override = mat_body
 	root.add_child(body)
 
-	# 2. Safety-yellow industrial roll-cage handle on top
-	var handle_top := MeshInstance3D.new()
-	var htm := BoxMesh.new()
-	htm.size = Vector3(0.42, 0.032, 0.032)
-	handle_top.mesh = htm
-	handle_top.material_override = mat_yellow
-	handle_top.position = Vector3(0, 0.195, 0)
-	root.add_child(handle_top)
+	var faceplate := MeshInstance3D.new()
+	var fpm := BoxMesh.new()
+	fpm.size = Vector3(0.47, 0.225, 0.012)
+	faceplate.mesh = fpm
+	faceplate.material_override = mat_faceplate
+	faceplate.position = Vector3(0, 0.0, 0.103)
+	root.add_child(faceplate)
 
-	for sx in [-0.195, 0.195]:
+	# Top & bottom yellow/black industrial hazard trim bars
+	for sy in [0.128, -0.128]:
+		var hbar := MeshInstance3D.new()
+		var hbm := BoxMesh.new()
+		hbm.size = Vector3(0.44, 0.020, 0.018)
+		hbar.mesh = hbm
+		hbar.material_override = mat_hazard
+		hbar.position = Vector3(0, sy, 0.104)
+		root.add_child(hbar)
+
+	# 2. Bolted heavy tubular safety-yellow roll-cage handle + centered black rubber grip
+	for sx in [-0.155, 0.155]:
+		var hbar_side := MeshInstance3D.new()
+		var hsm := BoxMesh.new()
+		hsm.size = Vector3(0.115, 0.036, 0.038)
+		hbar_side.mesh = hsm
+		hbar_side.material_override = mat_yellow
+		hbar_side.position = Vector3(sx, 0.205, 0)
+		root.add_child(hbar_side)
+
+	var grip := MeshInstance3D.new()
+	var grm := BoxMesh.new()
+	grm.size = Vector3(0.195, 0.044, 0.048)
+	grip.mesh = grm
+	grip.material_override = mat_dark
+	grip.position = Vector3(0, 0.205, 0)
+	root.add_child(grip)
+
+	for sx in [-0.205, 0.205]:
 		var post := MeshInstance3D.new()
 		var pm := BoxMesh.new()
-		pm.size = Vector3(0.034, 0.08, 0.034)
+		pm.size = Vector3(0.038, 0.09, 0.038)
 		post.mesh = pm
 		post.material_override = mat_yellow
-		post.position = Vector3(sx, 0.155, 0)
+		post.position = Vector3(sx, 0.165, 0)
 		root.add_child(post)
 
-	# 3. 4 heavy rubber corner bumpers (left/right vertical guards)
-	for sx in [-0.265, 0.265]:
-		var guard := MeshInstance3D.new()
-		var gm := BoxMesh.new()
-		gm.size = Vector3(0.025, 0.275, 0.22)
-		guard.mesh = gm
-		guard.material_override = mat_dark
-		guard.position = Vector3(sx, 0, 0)
-		root.add_child(guard)
+	# 3. 4 heavy black rubber corner bumpers + side armor ribs
+	for sx in [-0.262, 0.262]:
+		for sy in [-0.125, 0.125]:
+			var corner := MeshInstance3D.new()
+			var cm := BoxMesh.new()
+			cm.size = Vector3(0.048, 0.058, 0.238)
+			corner.mesh = cm
+			corner.material_override = mat_dark
+			corner.position = Vector3(sx, sy, 0)
+			root.add_child(corner)
+		var rib := MeshInstance3D.new()
+		var rbm := BoxMesh.new()
+		rbm.size = Vector3(0.024, 0.17, 0.17)
+		rib.mesh = rbm
+		rib.material_override = mat_faceplate
+		rib.position = Vector3(sx, 0, 0)
+		root.add_child(rib)
 
 	# 4. Twin Speakers (left & right front)
 	for i in range(2):
-		var sx := -0.165 if i == 0 else 0.165
+		var sx := -0.162 if i == 0 else 0.162
 		var sp := MeshInstance3D.new()
 		var sm := CylinderMesh.new()
-		sm.top_radius = 0.082
-		sm.bottom_radius = 0.088
-		sm.height = 0.022
+		sm.top_radius = 0.078
+		sm.bottom_radius = 0.084
+		sm.height = 0.020
 		sm.radial_segments = 12
 		sp.mesh = sm
 		sp.material_override = mat_grille
 		sp.rotation_degrees = Vector3(90, 0, 0)
-		sp.position = Vector3(sx, -0.005, 0.102)
+		sp.position = Vector3(sx, -0.004, 0.108)
 		root.add_child(sp)
 		if i == 0:
 			_speaker_l = sp
@@ -268,14 +317,14 @@ func _build_visual_and_audio() -> void :
 		# Yellow speaker ring accent
 		var ring := MeshInstance3D.new()
 		var rm := TorusMesh.new()
-		rm.inner_radius = 0.078
-		rm.outer_radius = 0.092
+		rm.inner_radius = 0.074
+		rm.outer_radius = 0.088
 		rm.rings = 12
 		rm.ring_segments = 6
 		ring.mesh = rm
 		ring.material_override = mat_yellow
 		ring.rotation_degrees = Vector3(90, 0, 0)
-		ring.position = Vector3(sx, -0.005, 0.105)
+		ring.position = Vector3(sx, -0.004, 0.111)
 		root.add_child(ring)
 
 	# 5. Center retro LCD frequency screen + 5 animated VU bars
@@ -287,10 +336,10 @@ func _build_visual_and_audio() -> void :
 
 	var lcd := MeshInstance3D.new()
 	var lm := BoxMesh.new()
-	lm.size = Vector3(0.145, 0.078, 0.014)
+	lm.size = Vector3(0.145, 0.056, 0.012)
 	lcd.mesh = lm
 	lcd.material_override = _lcd_mat
-	lcd.position = Vector3(0, 0.045, 0.098)
+	lcd.position = Vector3(0, 0.072, 0.107)
 	root.add_child(lcd)
 
 	var vu_mat := StandardMaterial3D.new()
@@ -302,35 +351,99 @@ func _build_visual_and_audio() -> void :
 	for b in range(5):
 		var bar := MeshInstance3D.new()
 		var bmesh := BoxMesh.new()
-		bmesh.size = Vector3(0.016, 0.045, 0.008)
+		bmesh.size = Vector3(0.015, 0.036, 0.008)
 		bar.mesh = bmesh
 		bar.material_override = vu_mat
-		bar.position = Vector3(-0.048 + b * 0.024, 0.036, 0.106)
+		bar.position = Vector3(-0.048 + b * 0.024, 0.068, 0.114)
 		bar.visible = false
 		root.add_child(bar)
 		_vu_bars.append(bar)
 
-	# 6. Physical front buttons + rotary volume knob
-	for bi in range(4):
+	# 5b. Retro Cassette Deck Window with 2 spinning tape reels (spin ONLY while playing!)
+	var cass := MeshInstance3D.new()
+	var csm := BoxMesh.new()
+	csm.size = Vector3(0.142, 0.066, 0.012)
+	cass.mesh = csm
+	cass.material_override = mat_dark
+	cass.position = Vector3(0, 0.002, 0.108)
+	root.add_child(cass)
+
+	for ri in range(2):
+		var rx := -0.034 if ri == 0 else 0.034
+		var reel_pivot := Node3D.new()
+		reel_pivot.position = Vector3(rx, 0.002, 0.116)
+		root.add_child(reel_pivot)
+
+		var hub := MeshInstance3D.new()
+		var hm := CylinderMesh.new()
+		hm.top_radius = 0.017
+		hm.bottom_radius = 0.017
+		hm.height = 0.006
+		hm.radial_segments = 10
+		hub.mesh = hm
+		hub.material_override = mat_chrome
+		hub.rotation_degrees = Vector3(90, 0, 0)
+		reel_pivot.add_child(hub)
+
+		var spoke := MeshInstance3D.new()
+		var spm := BoxMesh.new()
+		spm.size = Vector3(0.028, 0.005, 0.008)
+		spoke.mesh = spm
+		spoke.material_override = mat_dark
+		spoke.position = Vector3(0, 0, 0.002)
+		reel_pivot.add_child(spoke)
+
+		if ri == 0:
+			_reel_l = reel_pivot
+		else:
+			_reel_r = reel_pivot
+
+	# 6. Physical front buttons (Red Power + Yellow Prev/Next) + rotary volume knob
+	for bi in range(3):
 		var btn := MeshInstance3D.new()
 		var btm := BoxMesh.new()
-		btm.size = Vector3(0.024, 0.018, 0.018)
+		btm.size = Vector3(0.028, 0.022, 0.018)
 		btn.mesh = btm
-		btn.material_override = mat_yellow if bi == 1 else mat_dark
-		btn.position = Vector3(-0.045 + bi * 0.030, -0.048, 0.102)
+		btn.material_override = mat_red if bi == 0 else mat_yellow
+		btn.position = Vector3(-0.052 + bi * 0.034, -0.068, 0.108)
 		root.add_child(btn)
 
 	var knob := MeshInstance3D.new()
 	var km := CylinderMesh.new()
-	km.top_radius = 0.022
-	km.bottom_radius = 0.024
+	km.top_radius = 0.020
+	km.bottom_radius = 0.022
 	km.height = 0.024
 	km.radial_segments = 10
 	knob.mesh = km
 	knob.material_override = mat_chrome
 	knob.rotation_degrees = Vector3(90, 0, 0)
-	knob.position = Vector3(0.0, -0.088, 0.104)
+	knob.position = Vector3(0.056, -0.068, 0.112)
 	root.add_child(knob)
+
+	# 6b. Rear industrial details (battery hatch, yellow spec plate, cooling vents)
+	var hatch := MeshInstance3D.new()
+	var htm2 := BoxMesh.new()
+	htm2.size = Vector3(0.20, 0.13, 0.012)
+	hatch.mesh = htm2
+	hatch.material_override = mat_dark
+	hatch.position = Vector3(-0.10, -0.01, -0.106)
+	root.add_child(hatch)
+
+	var spec_plate := MeshInstance3D.new()
+	var sppl := BoxMesh.new()
+	sppl.size = Vector3(0.15, 0.08, 0.010)
+	spec_plate.mesh = sppl
+	spec_plate.material_override = mat_yellow
+	spec_plate.position = Vector3(0.12, 0.025, -0.106)
+	root.add_child(spec_plate)
+
+	var vents := MeshInstance3D.new()
+	var vm := BoxMesh.new()
+	vm.size = Vector3(0.15, 0.045, 0.010)
+	vents.mesh = vm
+	vents.material_override = mat_grille
+	vents.position = Vector3(0.12, -0.055, -0.106)
+	root.add_child(vents)
 
 	# 7. Telescopic chrome antenna + glowing red power LED tip
 	var ant := MeshInstance3D.new()
@@ -405,6 +518,10 @@ func _process(delta: float) -> void :
 			_speaker_l.scale = Vector3(beat, 1.0, beat)
 		if _speaker_r:
 			_speaker_r.scale = Vector3(beat, 1.0, beat)
+		if _reel_l:
+			_reel_l.rotate_z(-delta * 4.2)
+		if _reel_r:
+			_reel_r.rotate_z(-delta * 4.2)
 		if _lcd_mat:
 			_lcd_mat.emission = Color(0.18, 0.85, 0.36, 1.0)
 			_lcd_mat.emission_energy_multiplier = 1.4
@@ -512,12 +629,14 @@ func _refresh_track_list() -> void :
 		d.list_dir_end()
 
 	found_files.sort_custom(func(a, b): return String(a["name"]).naturalnocasecmp_to(String(b["name"])) < 0)
-	_tracks = found_files.duplicate()
-	# Always keep built-in game tracks available after custom tracks so Prev/Next always has a full playlist
-	for i in range(BUILTIN_TRACKS.size()):
-		var bt: Dictionary = BUILTIN_TRACKS[i].duplicate()
-		bt["builtin_idx"] = i
-		_tracks.append(bt)
+	if not found_files.is_empty():
+		_tracks = found_files
+	else:
+		# Empty custom folder -> fallback ONLY to our Launcher theme (zero original game tracks)
+		for i in range(BUILTIN_TRACKS.size()):
+			var bt: Dictionary = BUILTIN_TRACKS[i].duplicate()
+			bt["builtin_idx"] = i
+			_tracks.append(bt)
 
 	if _track_idx >= _tracks.size():
 		_track_idx = 0
