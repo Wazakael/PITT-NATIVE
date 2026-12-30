@@ -181,10 +181,18 @@ func setup_ui_controls():
 
 
 	graphics_preset_dropdown.clear()
+	var _g_fr := LocalizationManager != null and LocalizationManager.get_locale().begins_with("fr")
+	var _t_low := tr("VISUALS_LOW")
+	var _t_med := tr("VISUALS_MEDIUM")
+	var _t_high := tr("VISUALS_HIGH")
+	if _g_fr:
+		if _t_low == "Low" or _t_low == "VISUALS_LOW": _t_low = "Bas"
+		if _t_med == "Medium" or _t_med == "VISUALS_MEDIUM": _t_med = "Moyen"
+		if _t_high == "High" or _t_high == "VISUALS_HIGH": _t_high = "Élevé"
 	graphics_preset_dropdown.add_item("Potato (CPU)", 3)
-	graphics_preset_dropdown.add_item(tr("VISUALS_LOW"), 0)
-	graphics_preset_dropdown.add_item(tr("VISUALS_MEDIUM"), 1)
-	graphics_preset_dropdown.add_item(tr("VISUALS_HIGH"), 2)
+	graphics_preset_dropdown.add_item(_t_low, 0)
+	graphics_preset_dropdown.add_item(_t_med, 1)
+	graphics_preset_dropdown.add_item(_t_high, 2)
 	graphics_preset_dropdown.item_selected.connect(_on_graphics_preset_selected)
 
 
@@ -681,14 +689,14 @@ func _setup_perf_hud_control():
 		if pixel_font:
 			_haptics_toggle.add_theme_font_override("font", pixel_font)
 		_haptics_toggle.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
-		_haptics_toggle.button_pressed = PostProcessManager.haptics_enabled if PostProcessManager else true
+		_haptics_toggle.button_pressed = bool(PostProcessManager.get("haptics_enabled")) if (PostProcessManager and "haptics_enabled" in PostProcessManager) else true
 		_haptics_toggle.text = tr("VISUALS_ON") if _haptics_toggle.button_pressed else tr("VISUALS_OFF")
 		_haptics_toggle.toggled.connect(func(p: bool):
 			_play_ui_sound(click_sound)
-			if PostProcessManager:
-				PostProcessManager.haptics_enabled = p
+			if PostProcessManager and "haptics_enabled" in PostProcessManager:
+				PostProcessManager.set("haptics_enabled", p)
 				PostProcessManager.save_graphics_settings()
-				if p:
+				if p and PostProcessManager.has_method("vibrate_ui"):
 					PostProcessManager.vibrate_ui(22)
 			_haptics_toggle.text = tr("VISUALS_ON") if p else tr("VISUALS_OFF"))
 		hap_row.add_child(_haptics_toggle)
@@ -730,12 +738,13 @@ func _setup_perf_hud_control():
 	_hud_theme_dropdown.add_theme_font_size_override("font_size", UI_OPTION_FONT_SIZE)
 	for tn in th_names:
 		_hud_theme_dropdown.add_item(String(tn))
-	_hud_theme_dropdown.selected = PostProcessManager.hud_theme_index if PostProcessManager else 0
+	_hud_theme_dropdown.selected = int(PostProcessManager.get("hud_theme_index")) if (PostProcessManager and "hud_theme_index" in PostProcessManager) else 0
 	_hud_theme_dropdown.item_selected.connect(func(idx: int):
 		_play_ui_sound(click_sound)
-		if PostProcessManager:
+		if PostProcessManager and PostProcessManager.has_method("set_hud_theme"):
 			PostProcessManager.set_hud_theme(idx)
-			PostProcessManager.vibrate_ui(16))
+			if PostProcessManager.has_method("vibrate_ui"):
+				PostProcessManager.vibrate_ui(16))
 	th_row.add_child(_hud_theme_dropdown)
 	gen_tab.add_child(th_row)
 	if return_btn:
