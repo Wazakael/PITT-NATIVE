@@ -157,12 +157,12 @@ var graphics_presets = {
 
 
 		"directional_shadow_size": 2048, 
-		"directional_shadow_16_bits": true, 
-		"directional_shadow_filter": "hard", 
+		"directional_shadow_16_bits": false, 
+		"directional_shadow_filter": "pcf5", 
 
-		"positional_shadow_size": 1024, 
-		"positional_shadow_16_bits": true, 
-		"positional_shadow_filter": "hard", 
+		"positional_shadow_size": 2048, 
+		"positional_shadow_16_bits": false, 
+		"positional_shadow_filter": "pcf5", 
 
 		"positional_quadrant_subdiv": [
 			Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4, 
@@ -188,12 +188,12 @@ var graphics_presets = {
 
 
 		"directional_shadow_size": 4096, 
-		"directional_shadow_16_bits": true, 
-		"directional_shadow_filter": "hard", 
+		"directional_shadow_16_bits": false, 
+		"directional_shadow_filter": "pcf5", 
 
 		"positional_shadow_size": 4096, 
-		"positional_shadow_16_bits": true, 
-		"positional_shadow_filter": "hard", 
+		"positional_shadow_16_bits": false, 
+		"positional_shadow_filter": "pcf5", 
 
 		"positional_quadrant_subdiv": [
 			Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4, 
@@ -904,6 +904,17 @@ func apply_fps_limit():
 		var tcap := 48 if thermal_guard_emergency else 60
 		target_fps = tcap if target_fps == 0 else mini(target_fps, tcap)
 	Engine.max_fps = target_fps
+	# v1.5.8: At <= 35 FPS in Solo on Android (e.g. 30 FPS on 60Hz), match physics to 30 Hz so each frame
+	# runs 1 smooth physics step instead of 2 back-to-back CPU bursts that spike DVFS to the Prime core (+7°C)!
+	if OS.has_feature("android"):
+		var in_coop: bool = Net != null and Net.in_session()
+		if not in_coop and target_fps > 0 and target_fps <= 35:
+			Engine.physics_ticks_per_second = 30
+			Engine.max_physics_steps_per_frame = 2
+		elif current_preset != "potato":
+			Engine.physics_ticks_per_second = 60
+			Engine.max_physics_steps_per_frame = 4
+		apply_vsync()
 
 
 func get_gpu_compat_mode() -> String:
@@ -955,12 +966,14 @@ func apply_vsync():
 	if vsync_enabled:
 		if OS.has_feature("android"):
 			var gpu := RenderingServer.get_video_adapter_name().to_lower()
-			var use_fifo := (RenderingServer.get_rendering_device() == null) or gpu.contains("mali") or gpu.contains("powervr")
+			var hz := int(round(DisplayServer.screen_get_refresh_rate()))
+			var capped_below_hz := (fps_limit_choice > 0 and hz >= 40 and fps_limit_choice < hz)
+			var use_fifo := (RenderingServer.get_rendering_device() == null) or gpu.contains("mali") or gpu.contains("powervr") or capped_below_hz
 			if use_fifo:
-				# Standard FIFO V-Sync avoids swapchain interlacing/ghosting bugs on ARM Mali & PowerVR GPUs
+				# Standard blocking FIFO V-Sync avoids spin-wait CPU heat when FPS < Hz (e.g. 30 FPS on 60Hz) and Mali/PowerVR bugs
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 			else:
-				# Use VSYNC_MAILBOX on Qualcomm Adreno / Xclipse (tear-free without 144Hz/3 = 48 FPS lock)
+				# Use VSYNC_MAILBOX on Qualcomm Adreno / Xclipse at full refresh rate
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_MAILBOX)
 		else:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
@@ -1070,14 +1083,18 @@ func _toggle_shadows(state: bool) -> void :
 				stack.append_array(node.get_children())
 				if (node is OmniLight3D or node is SpotLight3D) and (node as Light3D).shadow_enabled:
 					var dl := node as Light3D
+					# Clean shadow bias to prevent shadow holes/acne on player, broom, and thin crates
+					dl.shadow_bias = maxf(dl.shadow_bias, 0.03)
+					dl.shadow_normal_bias = clampf(dl.shadow_normal_bias, 1.0, 2.0)
 					if dl.is_in_group("maw_light"):
 						# Never fade out the iconic red Pit halo light!
 						dl.distance_fade_enabled = false
 						continue
+					# Tight 14m shadow fade cuts overlapping workbench spotlight shadow-maps by 2-3x -> eliminates zone FPS drops!
 					dl.distance_fade_enabled = true
-					dl.distance_fade_begin = 28.0
-					dl.distance_fade_shadow = 22.0
-					dl.distance_fade_length = 10.0
+					dl.distance_fade_begin = 20.0
+					dl.distance_fade_shadow = 14.0
+					dl.distance_fade_length = 6.0
 					faded_cnt += 1
 			print("[Census] Android distance-fade shadows enforced on %d lights" % faded_cnt)
 

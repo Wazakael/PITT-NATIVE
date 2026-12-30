@@ -1461,6 +1461,11 @@ func _input(event: InputEvent) -> void :
 	if not visible:
 		return
 
+	# v1.5.8: Block Android touch-emulated mouse motion so dragging the left joystick NEVER rotates the camera!
+	if event is InputEventMouseMotion and event.device == InputEvent.DEVICE_ID_EMULATION:
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
 		var pos := ev.position

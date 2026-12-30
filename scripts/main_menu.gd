@@ -173,11 +173,22 @@ func _grab_first_button(container: Node):
 				return
 
 
-func _process(_delta: float) -> void :
+func _process(delta: float) -> void :
 	_refresh_action_buttons()
 	_refresh_coop()
 	_update_menu_context()
 	_update_lb_visibility()
+
+	# v1.5.8: Gamepad Right Stick vertical scrolling inside Statistics / Achievements modal
+	if _stats_modal != null and is_instance_valid(_stats_modal) and _stats_modal.visible:
+		var dev_id: int = InputManager.active_device if (InputManager and InputManager.active_device >= 0) else 0
+		var ry := Input.get_joy_axis(dev_id, JOY_AXIS_RIGHT_Y)
+		if absf(ry) > 0.20:
+			var tabs_n := _stats_modal.find_child("StatsTabs", true, false) as TabContainer
+			if tabs_n:
+				var cur_sc := tabs_n.get_current_tab_control() as ScrollContainer
+				if cur_sc:
+					cur_sc.scroll_vertical = maxi(0, cur_sc.scroll_vertical + int(round(ry * 920.0 * delta)))
 
 	if $Background / MenuSandbox.visible:
 		$Background / MenuSandbox / Continue.disabled = not SaveManager.slot_has_data(SaveManager.SANDBOX_SAVE_PATH)
@@ -1682,10 +1693,40 @@ func _update_lb_visibility() -> void :
 			_apply_lb_safe_area()
 
 
+func _close_stats_modal() -> void :
+	if _stats_modal != null and is_instance_valid(_stats_modal):
+		_stats_modal.queue_free()
+	_stats_modal = null
+	_stats_drag_id = -1
+	_stats_drag_scroll = null
+	if InputManager and InputManager.using_gamepad and _stats_btn and is_instance_valid(_stats_btn):
+		_stats_btn.grab_focus.call_deferred()
+
+
 func _input(event: InputEvent) -> void :
-	# Touch vertical drag scrolling inside the Statistics / Achievements modal
+	# Touch vertical drag scrolling + full Gamepad navigation (L1/R1 tabs, B/Circle back) inside Statistics modal
 	if _stats_modal != null and is_instance_valid(_stats_modal) and _stats_modal.visible:
-		if event is InputEventScreenTouch:
+		if event is InputEventJoypadButton and event.pressed:
+			var jb := event as InputEventJoypadButton
+			if jb.button_index == JOY_BUTTON_B:
+				MenuManager.play_ui_sound(click_sound)
+				_close_stats_modal()
+				get_viewport().set_input_as_handled()
+				return
+			elif jb.button_index == JOY_BUTTON_LEFT_SHOULDER or jb.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+				var tabs_g := _stats_modal.find_child("StatsTabs", true, false) as TabContainer
+				if tabs_g and tabs_g.get_tab_count() > 1:
+					var step := -1 if jb.button_index == JOY_BUTTON_LEFT_SHOULDER else 1
+					tabs_g.current_tab = (tabs_g.current_tab + step + tabs_g.get_tab_count()) % tabs_g.get_tab_count()
+					MenuManager.play_ui_sound(click_sound)
+				get_viewport().set_input_as_handled()
+				return
+		elif event.is_action_pressed("ui_cancel"):
+			MenuManager.play_ui_sound(click_sound)
+			_close_stats_modal()
+			get_viewport().set_input_as_handled()
+			return
+		elif event is InputEventScreenTouch:
 			var ev_s := event as InputEventScreenTouch
 			if ev_s.pressed:
 				var tabs_n := _stats_modal.find_child("StatsTabs", true, false) as TabContainer
@@ -2150,7 +2191,7 @@ func _open_stats_modal() -> void :
 	close_btn.add_theme_font_size_override("font_size", 18)
 	close_btn.pressed.connect(func():
 		MenuManager.play_ui_sound(click_sound)
-		overlay.queue_free())
+		_close_stats_modal())
 	hdr.add_child(close_btn)
 
 	# 2-Tab Bar: Statistics | Achievements
@@ -2307,5 +2348,5 @@ func _open_stats_modal() -> void :
 	ok_btn.add_theme_font_size_override("font_size", 15)
 	ok_btn.pressed.connect(func():
 		MenuManager.play_ui_sound(click_sound)
-		overlay.queue_free())
+		_close_stats_modal())
 	root_vb.add_child(ok_btn)
