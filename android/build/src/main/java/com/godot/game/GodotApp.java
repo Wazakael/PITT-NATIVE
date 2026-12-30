@@ -805,24 +805,58 @@ public class GodotApp extends GodotActivity {
 	private float readCpuTempSysfsDirect() {
 		if (!cpuZoneProbed) {
 			cpuZoneProbed = true;
-			String[] prefixes = { "/sys/class/thermal/thermal_zone", "/sys/devices/virtual/thermal/thermal_zone" };
-			String fallback = null;
-			for (String pref : prefixes) {
-				for (int i = 0; i < 80; i++) {
-					String tempPath = pref + i + "/temp";
-					float v = parseTempPath(tempPath);
-					if (v <= 5.0f || v >= 130.0f) continue;
-					if (fallback == null) fallback = tempPath;
-					String typ = readLineFile(pref + i + "/type").toLowerCase();
-					if (typ.contains("cpu") || typ.contains("cpuss") || typ.contains("soc")
-							|| typ.contains("tsens") || typ.contains("prime") || typ.contains("big")) {
-						cachedCpuZonePath = tempPath;
-						break;
+			// 1. Direct MediaTek / SoC CPU temperature paths (Poco M4 Pro / Helio / Dimensity)
+			String[] directPaths = {
+				"/proc/mtktz/mtktscpu",
+				"/sys/devices/system/cpu/cpu0/cpufreq/cpu_temp",
+				"/sys/devices/system/cpu/cpu0/cpufreq/FakeShmoo_cpu_temp",
+				"/sys/devices/platform/omap/omap_temp_sensor.0/temperature"
+			};
+			for (String dp : directPaths) {
+				float v = parseTempPath(dp);
+				if (v > 5.0f && v < 130.0f) {
+					cachedCpuZonePath = dp;
+					break;
+				}
+			}
+
+			// 2. Standard Linux thermal_zone sysfs (Qualcomm, MediaTek, Exynos, Tensor)
+			if (cachedCpuZonePath == null) {
+				String[] prefixes = { "/sys/class/thermal/thermal_zone", "/sys/devices/virtual/thermal/thermal_zone" };
+				String fallback = null;
+				for (String pref : prefixes) {
+					for (int i = 0; i < 100; i++) {
+						String tempPath = pref + i + "/temp";
+						float v = parseTempPath(tempPath);
+						if (v <= 5.0f || v >= 130.0f) continue;
+						if (fallback == null) fallback = tempPath;
+						String typ = readLineFile(pref + i + "/type").toLowerCase();
+						if (typ.contains("cpu") || typ.contains("cpuss") || typ.contains("mtktscpu")
+								|| typ.contains("mtkts") || typ.contains("soc") || typ.contains("ap_ntc")
+								|| typ.contains("tsens") || typ.contains("prime") || typ.contains("big")
+								|| typ.contains("cluster") || typ.contains("ts_cpu")) {
+							cachedCpuZonePath = tempPath;
+							break;
+						}
+					}
+					if (cachedCpuZonePath != null) break;
+				}
+				if (cachedCpuZonePath == null) cachedCpuZonePath = fallback;
+			}
+
+			// 3. Fallback: hwmon sensors
+			if (cachedCpuZonePath == null) {
+				for (int h = 0; h < 16 && cachedCpuZonePath == null; h++) {
+					for (int t = 1; t <= 4; t++) {
+						String hp = "/sys/class/hwmon/hwmon" + h + "/temp" + t + "_input";
+						float v = parseTempPath(hp);
+						if (v > 5.0f && v < 130.0f) {
+							cachedCpuZonePath = hp;
+							break;
+						}
 					}
 				}
-				if (cachedCpuZonePath != null) break;
 			}
-			if (cachedCpuZonePath == null) cachedCpuZonePath = fallback;
 		}
 		return cachedCpuZonePath != null ? parseTempPath(cachedCpuZonePath) : -1.0f;
 	}
@@ -832,15 +866,14 @@ public class GodotApp extends GodotActivity {
 		if (s.isEmpty()) return -1.0f;
 		try {
 			float v = Float.parseFloat(s);
-			if (v > 200.0f) v /= 1000.0f;
+			if (v >= 1500.0f) v /= 1000.0f;
+			else if (v >= 150.0f) v /= 10.0f;
 			return v;
 		} catch (Throwable ignored) { return -1.0f; }
 	}
 
 	private String readLineFile(String path) {
-		File f = new File(path);
-		if (!f.exists() || !f.canRead()) return "";
-		try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+		try (BufferedReader br = new BufferedReader(new FileReader(path))) {
 			String l = br.readLine();
 			return l != null ? l.trim() : "";
 		} catch (Throwable ignored) { return ""; }
