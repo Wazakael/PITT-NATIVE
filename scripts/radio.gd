@@ -22,6 +22,7 @@ const CHUNK_SIZE := 860 # Fits in 1 single unfragmented EOS P2P packet (<= 960 B
 const MSG_RADIO_STATE := 200
 const MSG_RADIO_REQ := 201
 const MSG_RADIO_CHUNK := 202
+const MSG_RADIO_LIST := 203
 
 const BUILTIN_TRACKS := [
 	{"name": "P.I.T.T NATIVE Theme", "path": "res://launcher/launcher_music.res", "builtin": true},
@@ -75,8 +76,10 @@ var _music_poll_accum: float = 0.0
 var _prev_mouse_mode: int = Input.MOUSE_MODE_CAPTURED
 
 # Co-op P2P Audio Transfer State
-var _rx_transfers: Dictionary = {} # hash -> {name, ext, total_chunks, received, chunks: Array, target_pos, start_ms, radio_ref}
+var _rx_transfers: Dictionary = {} # hash -> {name, ext, total_chunks, received, chunks: Array, target_pos, start_ms}
 var _tx_queue: Array[Dictionary] = [] # [{to_peer, hash, ext, total_chunks, next_chunk, bytes}]
+var _remote_tracks: Array[Dictionary] = [] # Shared Co-op tracks advertised by Host/Guests
+var _bg_dl_queue: Array[Dictionary] = [] # Missing remote tracks queued for sequential background download
 var _net_sync_status: String = ""
 
 
@@ -144,8 +147,16 @@ func _register_net_handlers() -> void :
 		Net.register_handler(MSG_RADIO_STATE, _on_net_radio_message)
 		Net.register_handler(MSG_RADIO_REQ, _on_net_radio_message)
 		Net.register_handler(MSG_RADIO_CHUNK, _on_net_radio_message)
+		Net.register_handler(MSG_RADIO_LIST, _on_net_radio_message)
 	if Net.has_signal("session_ended"):
-		Net.session_ended.connect(func(_r: String): _clear_net_cache())
+		Net.session_ended.connect(func(_r: String):
+			_clear_net_cache()
+			for r in _active_radios:
+				if is_instance_valid(r):
+					r._remote_tracks.clear()
+					r._bg_dl_queue.clear()
+					r._rx_transfers.clear()
+					r._refresh_track_list())
 
 
 # ==============================================================================
@@ -784,8 +795,28 @@ func _refresh_track_list() -> void :
 		d.list_dir_end()
 
 	found_files.sort_custom(func(a, b): return String(a["name"]).naturalnocasecmp_to(String(b["name"])) < 0)
-	if not found_files.is_empty():
-		_tracks = found_files
+	var seen_hashes: Dictionary = {}
+	for lf in found_files:
+		var lh := _compute_file_hash(String(lf["path"]))
+		lf["hash"] = lh
+		seen_hashes[lh] = true
+
+	# Merge remote shared Co-op tracks (from Host / other Guests) so everyone sees the full playlist!
+	var merged: Array[Dictionary] = found_files.duplicate()
+	for rt in _remote_tracks:
+		var rh := String(rt.get("hash", ""))
+		if rh == "" or seen_hashes.has(rh):
+			continue
+		seen_hashes[rh] = true
+		var entry: Dictionary = rt.duplicate()
+		var cache_p := ProjectSettings.globalize_path(RADIO_NET_CACHE_DIR).path_join("%s.%s" % [rh, String(rt.get("ext", "mp3"))])
+		entry["path"] = cache_p
+		entry["builtin"] = false
+		entry["remote"] = true
+		merged.append(entry)
+
+	if not merged.is_empty():
+		_tracks = merged
 	else:
 		# Empty custom folder -> fallback ONLY to our Launcher theme (zero original game tracks)
 		for i in range(BUILTIN_TRACKS.size()):
@@ -796,6 +827,8 @@ func _refresh_track_list() -> void :
 	if _track_idx >= _tracks.size():
 		_track_idx = 0
 	_update_ui_labels()
+	if Net and Net.in_session() and not found_files.is_empty():
+		_broadcast_playlist_manifest()
 
 
 func _load_audio_stream_from_path(path: String, is_builtin: bool) -> AudioStream:
@@ -850,6 +883,17 @@ func _play_current_track(seek_sec: float = 0.0, broadcast: bool = true) -> void 
 	var trk: Dictionary = _tracks[_track_idx]
 	var is_bt: bool = bool(trk.get("builtin", false))
 	var path: String = String(trk.get("path", ""))
+	if bool(trk.get("remote", false)) and not FileAccess.file_exists(path):
+		# Remote shared track still downloading in background -> prioritize and play automatically once ready!
+		_current_is_builtin = false
+		_current_track_name = String(trk.get("name", "Track"))
+		_current_track_ext = String(trk.get("ext", "mp3"))
+		_current_track_hash = String(trk.get("hash", ""))
+		_current_file_path = path
+		is_on = true
+		_request_single_track_download(trk, 0.0)
+		_update_ui_labels()
+		return
 	var st := _load_audio_stream_from_path(path, is_bt)
 	if st == null:
 		_net_sync_status = "Error loading: " + String(trk.get("name", ""))
@@ -944,6 +988,137 @@ func _request_current_state_from_host() -> void :
 	var pkt := PackedByteArray([MSG_RADIO_REQ])
 	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
 	Net.send_reliable(pkt)
+	_broadcast_playlist_manifest()
+
+
+func _broadcast_playlist_manifest() -> void :
+	if Net == null or not Net.in_session():
+		return
+	var items: Array = []
+	for t in _tracks:
+		if bool(t.get("builtin", false)) or bool(t.get("remote", false)):
+			continue
+		var p := String(t.get("path", ""))
+		if p == "" or not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var sz := f.get_length()
+		f.close()
+		if sz <= 1024 or sz > MAX_NET_SHARE_BYTES:
+			continue
+		var h := String(t.get("hash", ""))
+		if h == "":
+			h = _compute_file_hash(p)
+		items.append({"hash": h, "name": String(t.get("name", "Track")), "ext": String(t.get("ext", "mp3"))})
+		if items.size() >= 24:
+			break
+	if items.is_empty():
+		return
+	var payload := {"from_host": 1 if Net.is_host() else 0, "tracks": items}
+	var raw := PackedByteArray([MSG_RADIO_LIST])
+	raw.append_array(JSON.stringify(payload).to_utf8_buffer())
+	Net.send_reliable(raw)
+
+
+func _apply_remote_playlist(sender: int, data_dict: Dictionary) -> void :
+	var from_host := int(data_dict.get("from_host", 0)) == 1
+	var owner_peer: int = 0 if (not Net.is_host() and from_host) else sender
+	var incoming = data_dict.get("tracks", [])
+	if not (incoming is Array):
+		return
+	var changed := false
+	for item in incoming:
+		if not (item is Dictionary):
+			continue
+		var h := String(item.get("hash", ""))
+		if h == "":
+			continue
+		var exists := false
+		for rt in _remote_tracks:
+			if String(rt.get("hash", "")) == h:
+				exists = true
+				break
+		if not exists:
+			var rec := {
+				"hash": h,
+				"name": String(item.get("name", "Track")),
+				"ext": String(item.get("ext", "mp3")),
+				"owner_peer": owner_peer,
+				"remote": true,
+			}
+			_remote_tracks.append(rec)
+			changed = true
+			if _find_cached_or_local_by_hash(h, String(rec["ext"])) == "":
+				_bg_dl_queue.append(rec)
+	if changed:
+		# Rebuild merged track list WITHOUT re-broadcasting infinitely
+		var prev_hash := _current_track_hash
+		var local_only: Array[Dictionary] = []
+		var seen_h: Dictionary = {}
+		for t in _tracks:
+			if not bool(t.get("builtin", false)) and not bool(t.get("remote", false)):
+				var lh := String(t.get("hash", ""))
+				if lh == "":
+					lh = _compute_file_hash(String(t.get("path", "")))
+				t["hash"] = lh
+				seen_h[lh] = true
+				local_only.append(t)
+		var merged: Array[Dictionary] = local_only.duplicate()
+		for rt in _remote_tracks:
+			var rh := String(rt.get("hash", ""))
+			if rh == "" or seen_h.has(rh):
+				continue
+			seen_h[rh] = true
+			var e: Dictionary = rt.duplicate()
+			e["path"] = ProjectSettings.globalize_path(RADIO_NET_CACHE_DIR).path_join("%s.%s" % [rh, String(rt.get("ext", "mp3"))])
+			e["builtin"] = false
+			merged.append(e)
+		if not merged.is_empty():
+			_tracks = merged
+			# Keep track index pointed at the currently playing track if found
+			for ti in range(_tracks.size()):
+				if prev_hash != "" and String(_tracks[ti].get("hash", "")) == prev_hash:
+					_track_idx = ti
+					break
+		_update_ui_labels()
+		_pump_next_bg_download()
+
+
+func _request_single_track_download(trk: Dictionary, seek_pos: float) -> void :
+	var h := String(trk.get("hash", ""))
+	if h == "" or _rx_transfers.has(h):
+		return
+	var origin_peer := int(trk.get("owner_peer", 0))
+	_rx_transfers[h] = {
+		"name": String(trk.get("name", "Track")),
+		"ext": String(trk.get("ext", "mp3")),
+		"total_chunks": 0,
+		"received": 0,
+		"chunks": [],
+		"target_pos": seek_pos,
+		"start_ms": Time.get_ticks_msec(),
+	}
+	var req := {"nid": _get_my_net_id(), "hash": h, "to": origin_peer, "from": 0}
+	var pkt := PackedByteArray([MSG_RADIO_REQ])
+	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
+	if Net.is_host() and origin_peer > 0:
+		Net.send_to(origin_peer, pkt, true)
+	else:
+		Net.send_reliable(pkt)
+
+
+func _pump_next_bg_download() -> void :
+	if Net == null or not Net.in_session() or not _rx_transfers.is_empty():
+		return
+	while not _bg_dl_queue.is_empty():
+		var next_trk: Dictionary = _bg_dl_queue.pop_front()
+		var h := String(next_trk.get("hash", ""))
+		var ext := String(next_trk.get("ext", "mp3"))
+		if h != "" and _find_cached_or_local_by_hash(h, ext) == "":
+			_request_single_track_download(next_trk, 0.0)
+			return
 
 
 func _get_local_peer_id() -> int:
@@ -999,6 +1174,15 @@ static func _on_net_radio_message(sender: int, data: PackedByteArray) -> void :
 		var radio = _find_radio_by_net_id(int(parsed.get("nid", 0)))
 		if radio:
 			radio._apply_remote_state(sender, parsed)
+	elif kind == MSG_RADIO_LIST:
+		if Net and Net.is_host() and sender > 0:
+			Net.relay(sender, data, true)
+		var ltxt := data.slice(1).get_string_from_utf8()
+		var lparsed = JSON.parse_string(ltxt)
+		if lparsed is Dictionary:
+			var radio_l = _find_radio_by_net_id(0)
+			if radio_l:
+				radio_l._apply_remote_playlist(sender, lparsed)
 	elif kind == MSG_RADIO_REQ:
 		var txt := data.slice(1).get_string_from_utf8()
 		var parsed = JSON.parse_string(txt)
@@ -1015,6 +1199,7 @@ static func _on_net_radio_message(sender: int, data: PackedByteArray) -> void :
 		var radio = _find_radio_by_net_id(int(parsed.get("nid", 0)))
 		if radio:
 			if bool(parsed.get("ask_state", false)):
+				radio._broadcast_playlist_manifest()
 				if radio.is_on:
 					radio._broadcast_radio_state()
 			else:
@@ -1128,9 +1313,26 @@ func _handle_audio_request(sender: int, req: Dictionary) -> void :
 	var h := String(req.get("hash", ""))
 	# On Host, sender is ALWAYS the exact Guest key in Net._members! On Guest, req["from"] is 0 (Host) or relayed Guest ID.
 	var from_peer := sender if (Net and Net.is_host()) else int(req.get("from", 0))
-	if h == "" or h != _current_track_hash or _current_is_builtin or _current_file_path == "":
+	if h == "":
 		return
-	var bytes := FileAccess.get_file_as_bytes(_current_file_path)
+	# Find the requested hash across ALL our local custom tracks (supports full playlist background pre-download!)
+	var src_path := ""
+	if h == _current_track_hash and not _current_is_builtin and _current_file_path != "":
+		src_path = _current_file_path
+	else:
+		for t in _tracks:
+			if bool(t.get("builtin", false)) or bool(t.get("remote", false)):
+				continue
+			var p := String(t.get("path", ""))
+			var th := String(t.get("hash", ""))
+			if th == "":
+				th = _compute_file_hash(p)
+			if th == h and FileAccess.file_exists(p):
+				src_path = p
+				break
+	if src_path == "":
+		return
+	var bytes := FileAccess.get_file_as_bytes(src_path)
 	if bytes.is_empty() or bytes.size() > MAX_NET_SHARE_BYTES:
 		return
 	var total_chunks := int(ceil(float(bytes.size()) / float(CHUNK_SIZE)))
@@ -1220,6 +1422,7 @@ func _handle_audio_chunk(data: PackedByteArray) -> void :
 					f.store_buffer(c)
 			f.close()
 		_rx_transfers.erase(h)
+		_net_sync_status = ""
 		if h == _current_track_hash and is_on:
 			var elapsed := float(Time.get_ticks_msec() - int(rx["start_ms"])) / 1000.0
 			var seek_pos := maxf(0.0, float(rx["target_pos"]) + elapsed)
@@ -1229,12 +1432,15 @@ func _handle_audio_chunk(data: PackedByteArray) -> void :
 				if dur > 1.0 and seek_pos >= dur:
 					seek_pos = fmod(seek_pos, dur)
 				_current_file_path = out_path
-				_net_sync_status = ""
 				_audio_3d.stream = stream
 				_apply_volume()
 				_audio_3d.play(seek_pos)
 				_update_global_music_duck()
 				_update_ui_labels()
+		else:
+			_update_ui_labels()
+		# Automatically download the next missing shared track in the playlist!
+		_pump_next_bg_download()
 
 
 # ==============================================================================
