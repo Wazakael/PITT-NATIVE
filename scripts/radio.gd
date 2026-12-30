@@ -951,8 +951,27 @@ func _poll_android_music_status() -> void :
 # RETRO P.I.T.T. RADIO CONTROL POPUP UI (Touch + Gamepad + Keyboard)
 # ==============================================================================
 
-func _is_fr() -> bool:
-	return LocalizationManager != null and LocalizationManager.get_locale().begins_with("fr")
+const RADIO_I18N := {
+	"prev": {"en": "Prev", "fr": "Préc.", "es": "Ant.", "de": "Zurück", "pt-br": "Ant.", "pl": "Poprz.", "ru": "Пред.", "cn": "上一首", "jp": "前へ", "ko": "이전"},
+	"next": {"en": "Next", "fr": "Suiv.", "es": "Sig.", "de": "Weiter", "pt-br": "Próx.", "pl": "Nast.", "ru": "След.", "cn": "下一首", "jp": "次へ", "ko": "다음"},
+	"refresh": {"en": "Refresh", "fr": "Actualiser", "es": "Actualizar", "de": "Aktualisieren", "pt-br": "Atualizar", "pl": "Odśwież", "ru": "Обновить", "cn": "刷新", "jp": "更新", "ko": "새로고침"},
+	"import": {"en": "Import MP3/OGG", "fr": "Importer MP3/OGG", "es": "Importar MP3/OGG", "de": "MP3/OGG importieren", "pt-br": "Importar MP3/OGG", "pl": "Importuj MP3/OGG", "ru": "Импорт MP3/OGG", "cn": "导入 MP3/OGG", "jp": "MP3/OGGを取り込む", "ko": "MP3/OGG 가져오기"},
+	"close": {"en": "Close", "fr": "Fermer", "es": "Cerrar", "de": "Schließen", "pt-br": "Fechar", "pl": "Zamknij", "ru": "Закрыть", "cn": "关闭", "jp": "閉じる", "ko": "닫기"},
+	"syncing": {"en": "Syncing %d%%...", "fr": "Synchro %d%%...", "es": "Sincronizando %d%%...", "de": "Synchronisiere %d%%...", "pt-br": "Sincronizando %d%%...", "pl": "Synchronizacja %d%%...", "ru": "Синхр. %d%%...", "cn": "同步中 %d%%...", "jp": "同期中 %d%%...", "ko": "동기화 중 %d%%..."},
+	"folder_n": {"en": "Folder: Download/P.I.T.T NATIVE/Music (%d tracks)", "fr": "Dossier : Download/P.I.T.T NATIVE/Music (%d pistes)", "es": "Carpeta: Download/P.I.T.T NATIVE/Music (%d pistas)", "de": "Ordner: Download/P.I.T.T NATIVE/Music (%d Titel)", "pt-br": "Pasta: Download/P.I.T.T NATIVE/Music (%d faixas)", "pl": "Folder: Download/P.I.T.T NATIVE/Music (%d utworów)", "ru": "Папка: Download/P.I.T.T NATIVE/Music (%d трек.)", "cn": "目录: Download/P.I.T.T NATIVE/Music (%d 首)", "jp": "フォルダ: Download/P.I.T.T NATIVE/Music (%d 曲)", "ko": "폴더: Download/P.I.T.T NATIVE/Music (%d곡)"},
+	"folder_empty": {"en": "Game tracks — Drop MP3/OGG in Download/P.I.T.T NATIVE/Music", "fr": "Musiques du jeu — Ajoutez vos MP3/OGG dans Download/P.I.T.T NATIVE/Music", "es": "Música del juego — Añade MP3/OGG en Download/P.I.T.T NATIVE/Music", "de": "Spielmusik — MP3/OGG in Download/P.I.T.T NATIVE/Music legen", "pt-br": "Músicas do jogo — Coloque MP3/OGG em Download/P.I.T.T NATIVE/Music", "pl": "Muzyka gry — Dodaj MP3/OGG do Download/P.I.T.T NATIVE/Music", "ru": "Музыка игры — добавьте MP3/OGG в Download/P.I.T.T NATIVE/Music", "cn": "游戏音乐 — 请将 MP3/OGG 放入 Download/P.I.T.T NATIVE/Music", "jp": "ゲーム音楽 — Download/P.I.T.T NATIVE/Music にMP3/OGGを追加", "ko": "게임 음악 — Download/P.I.T.T NATIVE/Music에 MP3/OGG 추가"},
+}
+
+
+func _rt(key: String) -> String:
+	var loc := LocalizationManager.get_locale() if LocalizationManager else "en"
+	var tbl: Dictionary = RADIO_I18N.get(key, {})
+	if tbl.has(loc):
+		return String(tbl[loc])
+	var base := loc.split("-")[0].split("_")[0]
+	if tbl.has(base):
+		return String(tbl[base])
+	return String(tbl.get("en", key))
 
 
 func _open_ui() -> void :
@@ -962,11 +981,13 @@ func _open_ui() -> void :
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_refresh_track_list()
 
-	var fr := _is_fr()
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.name = "RadioControlUI"
 	_ui_layer.layer = 80
 	get_tree().root.add_child(_ui_layer)
+	# Block player movement, camera look, jump & interact cleanly while Radio UI is open (without pausing 3D music!)
+	if MenuManager and MenuManager.current_menu == null:
+		MenuManager.current_menu = _ui_layer
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1043,7 +1064,7 @@ func _open_ui() -> void :
 	tr_hb.add_theme_constant_override("separation", 14)
 	vb.add_child(tr_hb)
 
-	var prev_btn := _make_btn("⏮️ " + ("Préc." if fr else "Prev"), 160, Color(0.9, 0.93, 0.98, 1.0))
+	var prev_btn := _make_btn("⏮️ " + _rt("prev"), 160, Color(0.9, 0.93, 0.98, 1.0))
 	prev_btn.pressed.connect(func():
 		_play_click()
 		_track_idx = (_track_idx - 1 + maxi(1, _tracks.size())) % maxi(1, _tracks.size())
@@ -1059,7 +1080,7 @@ func _open_ui() -> void :
 			_play_current_track(0.0, true))
 	tr_hb.add_child(_ui_play_btn)
 
-	var next_btn := _make_btn(("Suiv." if fr else "Next") + " ⏭️", 160, Color(0.9, 0.93, 0.98, 1.0))
+	var next_btn := _make_btn(_rt("next") + " ⏭️", 160, Color(0.9, 0.93, 0.98, 1.0))
 	next_btn.pressed.connect(func():
 		_play_click()
 		_track_idx = (_track_idx + 1) % maxi(1, _tracks.size())
@@ -1104,29 +1125,56 @@ func _open_ui() -> void :
 	mf_hb.add_theme_constant_override("separation", 12)
 	vb.add_child(mf_hb)
 
-	var ref_btn := _make_btn("🔄 " + ("Actualiser" if fr else "Refresh"), 220, Color(0.45, 0.88, 1.0, 1.0))
+	var ref_btn := _make_btn("🔄 " + _rt("refresh"), 220, Color(0.45, 0.88, 1.0, 1.0))
 	ref_btn.pressed.connect(func():
 		_play_click()
 		_trigger_android_music_cmd("SYNC_MUSIC"))
 	mf_hb.add_child(ref_btn)
 
-	var imp_btn := _make_btn("📁 " + ("Importer MP3/OGG" if fr else "Import MP3/OGG"), 260, Color(0.98, 0.78, 0.18, 1.0))
+	var imp_btn := _make_btn("📁 " + _rt("import"), 260, Color(0.98, 0.78, 0.18, 1.0))
 	imp_btn.pressed.connect(func():
 		_play_click()
 		_trigger_android_music_cmd("PICK_MUSIC"))
 	mf_hb.add_child(imp_btn)
 
 	# Close Button
-	var close_btn := _make_btn("✕ " + ("Fermer" if fr else "Close"), 180, Color(1.0, 0.55, 0.45, 1.0))
+	var close_btn := _make_btn("✕ " + _rt("close"), 180, Color(1.0, 0.55, 0.45, 1.0))
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(func():
 		_play_click()
 		_close_ui())
 	vb.add_child(close_btn)
 
+	# Explicit gamepad focus navigation graph (D-pad / Left Stick)
+	for ctrl in [prev_btn, _ui_play_btn, next_btn, v_dn, _ui_vol_slider, v_up, ref_btn, imp_btn, close_btn]:
+		ctrl.focus_mode = Control.FOCUS_ALL
+	prev_btn.focus_neighbor_right = _ui_play_btn.get_path()
+	prev_btn.focus_neighbor_bottom = v_dn.get_path()
+	_ui_play_btn.focus_neighbor_left = prev_btn.get_path()
+	_ui_play_btn.focus_neighbor_right = next_btn.get_path()
+	_ui_play_btn.focus_neighbor_bottom = _ui_vol_slider.get_path()
+	next_btn.focus_neighbor_left = _ui_play_btn.get_path()
+	next_btn.focus_neighbor_bottom = v_up.get_path()
+	v_dn.focus_neighbor_top = prev_btn.get_path()
+	v_dn.focus_neighbor_right = _ui_vol_slider.get_path()
+	v_dn.focus_neighbor_bottom = ref_btn.get_path()
+	_ui_vol_slider.focus_neighbor_top = _ui_play_btn.get_path()
+	_ui_vol_slider.focus_neighbor_left = v_dn.get_path()
+	_ui_vol_slider.focus_neighbor_right = v_up.get_path()
+	_ui_vol_slider.focus_neighbor_bottom = ref_btn.get_path()
+	v_up.focus_neighbor_top = next_btn.get_path()
+	v_up.focus_neighbor_left = _ui_vol_slider.get_path()
+	v_up.focus_neighbor_bottom = imp_btn.get_path()
+	ref_btn.focus_neighbor_top = v_dn.get_path()
+	ref_btn.focus_neighbor_right = imp_btn.get_path()
+	ref_btn.focus_neighbor_bottom = close_btn.get_path()
+	imp_btn.focus_neighbor_top = v_up.get_path()
+	imp_btn.focus_neighbor_left = ref_btn.get_path()
+	imp_btn.focus_neighbor_bottom = close_btn.get_path()
+	close_btn.focus_neighbor_top = ref_btn.get_path()
+
 	_update_ui_labels()
-	if InputManager and InputManager.using_gamepad:
-		_ui_play_btn.grab_focus.call_deferred()
+	_ui_play_btn.grab_focus.call_deferred()
 
 
 func _make_btn(txt: String, min_w: float, col: Color) -> Button:
@@ -1158,7 +1206,6 @@ func _set_volume(v: float) -> void :
 func _update_ui_labels() -> void :
 	if _ui_layer == null or not is_instance_valid(_ui_layer):
 		return
-	var fr := _is_fr()
 	if _ui_play_btn:
 		_ui_play_btn.text = ("⏸ OFF" if is_on else "▶ ON")
 		_ui_play_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35, 1.0) if is_on else Color(0.28, 0.98, 0.48, 1.0))
@@ -1177,12 +1224,14 @@ func _update_ui_labels() -> void :
 		else:
 			var has_custom := (not _tracks.is_empty()) and (not bool(_tracks[0].get("builtin", true)))
 			if has_custom:
-				_ui_status_lbl.text = ("Dossier : Download/P.I.T.T NATIVE/Music (%d pistes)" if fr else "Folder: Download/P.I.T.T NATIVE/Music (%d tracks)") % _tracks.size()
+				_ui_status_lbl.text = _rt("folder_n") % _tracks.size()
 			else:
-				_ui_status_lbl.text = ("Musiques du jeu — Ajoutez vos MP3/OGG dans Download/P.I.T.T NATIVE/Music" if fr else "Game tracks — Drop MP3/OGG in Download/P.I.T.T NATIVE/Music")
+				_ui_status_lbl.text = _rt("folder_empty")
 
 
 func _close_ui() -> void :
+	if MenuManager and MenuManager.current_menu == _ui_layer:
+		MenuManager.current_menu = null
 	if _ui_layer != null and is_instance_valid(_ui_layer):
 		_ui_layer.queue_free()
 	_ui_layer = null
@@ -1195,9 +1244,31 @@ func _close_ui() -> void :
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
-func _unhandled_input(event: InputEvent) -> void :
-	if _ui_layer != null and is_instance_valid(_ui_layer):
-		if event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B):
+func _input(event: InputEvent) -> void :
+	if _ui_layer == null or not is_instance_valid(_ui_layer):
+		return
+	# Gamepad shortcuts while Radio UI is open (L1/R1 = Prev/Next track, B/Circle/Esc = Close)
+	if event is InputEventJoypadButton and event.pressed:
+		var jb := event as InputEventJoypadButton
+		if jb.button_index == JOY_BUTTON_B or jb.button_index == JOY_BUTTON_START:
 			_play_click()
 			_close_ui()
 			get_viewport().set_input_as_handled()
+			return
+		elif jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			_play_click()
+			_track_idx = (_track_idx - 1 + maxi(1, _tracks.size())) % maxi(1, _tracks.size())
+			_play_current_track(0.0, true)
+			get_viewport().set_input_as_handled()
+			return
+		elif jb.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			_play_click()
+			_track_idx = (_track_idx + 1) % maxi(1, _tracks.size())
+			_play_current_track(0.0, true)
+			get_viewport().set_input_as_handled()
+			return
+	elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("esc"):
+		_play_click()
+		_close_ui()
+		get_viewport().set_input_as_handled()
+		return
