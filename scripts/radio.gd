@@ -154,6 +154,8 @@ func _register_net_handlers() -> void :
 			_clear_net_cache()
 			for r in _active_radios:
 				if is_instance_valid(r):
+					r._close_ui()
+					r._stop_radio(false)
 					r._remote_tracks.clear()
 					r._bg_dl_queue.clear()
 					r._rx_transfers.clear()
