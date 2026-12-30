@@ -34,6 +34,9 @@ import org.godotengine.godot.Godot;
 import org.godotengine.godot.GodotActivity;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -41,11 +44,14 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Debug;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.HardwarePropertiesManager;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.system.Os;
 import android.util.Log;
@@ -62,7 +68,18 @@ import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.PrintWriter;
 import java.io.RandomAccessFile;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -99,9 +116,146 @@ public class GodotApp extends GodotActivity {
 			godot.enableEdgeToEdge(godot.isInEdgeToEdgeMode(), true);
 			godot.setSystemBarsAppearance();
 		}
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getWindow() != null) {
+			try {
+				android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+				lp.layoutInDisplayCutoutMode = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+					? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+					: android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+				getWindow().setAttributes(lp);
+			} catch (Throwable ignored) {}
+		}
+		writeDisplayInsetsSnapshot();
 	};
 
+	private void writeDisplayInsetsSnapshot() {
+		try {
+			if (getWindow() == null || getWindow().getDecorView() == null) return;
+			android.view.View decor = getWindow().getDecorView();
+			int w = decor.getWidth();
+			int h = decor.getHeight();
+			int cutL = 0, cutT = 0, cutR = 0, cutB = 0;
+			int cTL = 0, cTR = 0, cBL = 0, cBR = 0;
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+				android.view.WindowInsets ins = decor.getRootWindowInsets();
+				if (ins != null) {
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+						android.view.DisplayCutout dc = ins.getDisplayCutout();
+						if (dc != null) {
+							cutL = dc.getSafeInsetLeft();
+							cutT = dc.getSafeInsetTop();
+							cutR = dc.getSafeInsetRight();
+							cutB = dc.getSafeInsetBottom();
+						}
+					}
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+						android.view.RoundedCorner rc;
+						rc = ins.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+						if (rc != null) cTL = rc.getRadius();
+						rc = ins.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT);
+						if (rc != null) cTR = rc.getRadius();
+						rc = ins.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT);
+						if (rc != null) cBL = rc.getRadius();
+						rc = ins.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT);
+						if (rc != null) cBR = rc.getRadius();
+					}
+				}
+			}
+			File out = new File(getFilesDir(), "pitt_display_insets.txt");
+			StringBuilder sb = new StringBuilder();
+			sb.append("win_w=").append(w).append('\n');
+			sb.append("win_h=").append(h).append('\n');
+			sb.append("cut_l=").append(cutL).append('\n');
+			sb.append("cut_t=").append(cutT).append('\n');
+			sb.append("cut_r=").append(cutR).append('\n');
+			sb.append("cut_b=").append(cutB).append('\n');
+			sb.append("c_tl=").append(cTL).append('\n');
+			sb.append("c_tr=").append(cTR).append('\n');
+			sb.append("c_bl=").append(cBL).append('\n');
+			sb.append("c_br=").append(cBR).append('\n');
+			try (FileWriter fw = new FileWriter(out)) {
+				fw.write(sb.toString());
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	private boolean isLegacyMaliOrPowerVrDevice() {
+		try {
+			StringBuilder sb = new StringBuilder();
+			if (Build.HARDWARE != null) sb.append(Build.HARDWARE).append(' ');
+			if (Build.BOARD != null) sb.append(Build.BOARD).append(' ');
+			if (Build.DEVICE != null) sb.append(Build.DEVICE).append(' ');
+			if (Build.MODEL != null) sb.append(Build.MODEL).append(' ');
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL != null) {
+				sb.append(Build.SOC_MODEL).append(' ');
+			}
+			try (BufferedReader br = new BufferedReader(new FileReader("/proc/cpuinfo"))) {
+				String l;
+				int lines = 0;
+				while ((l = br.readLine()) != null && lines < 60) {
+					lines++;
+					if (l.toLowerCase().contains("hardware") || l.toLowerCase().contains("mt67") || l.toLowerCase().contains("mt68")) {
+						sb.append(l).append(' ');
+					}
+				}
+			} catch (Throwable ignored) {}
+			String info = sb.toString().toLowerCase();
+			// MediaTek Helio G-series (e.g. POCO M4 Pro 4G MT6781 / Helio G96 Mali-G57, G99, G85, G88),
+			// Dimensity 700/720/800/900 (Mali-G57/G68), Unisoc, low-end Exynos
+			String[] legacyKeys = {
+				"mt6781", "mt6789", "mt6785", "mt6768", "mt6769", "mt6765", "mt6771", "mt6779",
+				"mt6833", "mt6853", "mt6873", "mt6877",
+				"helio", "fleur", "miel", "2201117pg", "2201117pi",
+				"exynos850", "exynos1280", "exynos1330", "ums9230", "sc9863"
+			};
+			for (String k : legacyKeys) {
+				if (info.contains(k)) return true;
+			}
+		} catch (Throwable ignored) {}
+		return false;
+	}
+
+	private String readGpuCompatMode() {
+		try {
+			File cfg = new File(getFilesDir(), "gpu_compat.cfg");
+			if (!cfg.exists()) return "auto";
+			try (BufferedReader br = new BufferedReader(new FileReader(cfg))) {
+				String l;
+				while ((l = br.readLine()) != null) {
+					l = l.trim();
+					if (l.startsWith("mode=")) {
+						return l.substring("mode=".length()).trim().toLowerCase();
+					}
+				}
+			}
+		} catch (Throwable ignored) {}
+		return "auto";
+	}
+
+	private boolean shouldUseOpenGlCompat() {
+		String m = readGpuCompatMode();
+		if (m.equals("opengl3")) return true;
+		if (m.equals("vulkan")) return false;
+		return isLegacyMaliOrPowerVrDevice();
+	}
+
+	@Override
+	public List<String> getCommandLine() {
+		List<String> base = super.getCommandLine();
+		List<String> args = (base != null) ? new ArrayList<>(base) : new ArrayList<>();
+		if (shouldUseOpenGlCompat()) {
+			args.add("--rendering-driver");
+			args.add("opengl3");
+			Log.i("PITT_GPU", "Legacy Mali/PowerVR detected -> forcing OpenGL ES 3 compatibility renderer");
+		}
+		return args;
+	}
+
 	private void configureLsfgIfEnabled() {
+		if (shouldUseOpenGlCompat()) {
+			Log.i("PITT_LSFG", "LSFG skipped: OpenGL ES 3 compatibility renderer active");
+			return;
+		}
 		try {
 			File cfg = new File(getFilesDir(), "lsfg_settings.cfg");
 			if (!cfg.exists()) {
@@ -233,6 +387,7 @@ public class GodotApp extends GodotActivity {
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		configureLsfgIfEnabled();
+		setupCrashAndFreezeWatchdog();
 		SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
 		EdgeToEdge.enable(this);
 		super.onCreate(savedInstanceState);
@@ -241,6 +396,292 @@ public class GodotApp extends GodotActivity {
 		Godot godot = getGodot();
 		if (godot != null && godot.getDisableGodotSplash()) {
 			splashScreen.setKeepOnScreenCondition(() -> godot.getRunStatus() != Godot.RunStatus.STARTED);
+		}
+	}
+
+	// =========================================================================
+	// v1.5.7: NATIVE FREEZE / CRASH WATCHDOG -> Download/PITT_NATIVE_Backups/Crash_Reports/
+	// =========================================================================
+	private volatile boolean activityResumed = false;
+	private volatile boolean watchdogStarted = false;
+	private volatile boolean freezeDumpedThisHang = false;
+	private volatile long resumeTimestampMs = 0L;
+
+	private void setupCrashAndFreezeWatchdog() {
+		// 1. Uncaught Java Exception handler
+		final Thread.UncaughtExceptionHandler prevHandler = Thread.getDefaultUncaughtExceptionHandler();
+		Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+			try {
+				StringWriter sw = new StringWriter();
+				throwable.printStackTrace(new PrintWriter(sw));
+				exportCrashReport("JAVA_EXCEPTION", "Thread: " + thread.getName() + "\n" + sw.toString());
+			} catch (Throwable ignored) {}
+			if (prevHandler != null) {
+				prevHandler.uncaughtException(thread, throwable);
+			}
+		});
+
+		// 2. Check previous process exit reason (native SIGSEGV / SIGABRT / ANR / OOM on Android 11+)
+		checkPreviousProcessExitReasonAsync();
+
+		// 3. Live Freeze Watchdog daemon thread (detects 8s+ gameplay hang when Godot thread stalls)
+		if (!watchdogStarted) {
+			watchdogStarted = true;
+			Thread wd = new Thread(() -> {
+				long lastSeenMtime = 0L;
+				long staleSinceMs = 0L;
+				while (true) {
+					try {
+						Thread.sleep(2000L);
+					} catch (InterruptedException ie) {
+						break;
+					}
+					if (!activityResumed || zipExtractBusy || otaBusy) {
+						staleSinceMs = 0L;
+						freezeDumpedThisHang = false;
+						continue;
+					}
+					long now = System.currentTimeMillis();
+					// Give 12s grace period right after launch/resume
+					if (now - resumeTimestampMs < 12000L) {
+						staleSinceMs = 0L;
+						continue;
+					}
+					File hb = new File(getFilesDir(), "pitt_heartbeat.txt");
+					if (!hb.exists()) {
+						continue;
+					}
+					long mtime = hb.lastModified();
+					if (mtime != lastSeenMtime) {
+						lastSeenMtime = mtime;
+						staleSinceMs = 0L;
+						freezeDumpedThisHang = false;
+					} else {
+						if (staleSinceMs == 0L) {
+							staleSinceMs = now;
+						}
+						String hbText = readWholeFileSafe(hb, 1024);
+						long timeoutMs = hbText.contains("loading=1") ? 30000L : 8000L;
+						if (!freezeDumpedThisHang && (now - staleSinceMs) >= timeoutMs) {
+							freezeDumpedThisHang = true;
+							long stallSec = (now - staleSinceMs) / 1000L;
+							Log.e("PITT_WATCHDOG", "Freeze detected (" + stallSec + "s without heartbeat) -> exporting crash report!");
+							exportCrashReport("FREEZE_HANG", "No Godot heartbeat for " + stallSec + " seconds (timeout=" + (timeoutMs / 1000L) + "s)");
+						}
+					}
+				}
+			}, "PITT-FreezeWatchdog");
+			wd.setDaemon(true);
+			wd.start();
+		}
+	}
+
+	private void checkPreviousProcessExitReasonAsync() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+			return;
+		}
+		new Thread(() -> {
+			try {
+				ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+				if (am == null) return;
+				List<ApplicationExitInfo> reasons = am.getHistoricalProcessExitReasons(getPackageName(), 0, 1);
+				if (reasons == null || reasons.isEmpty()) return;
+				ApplicationExitInfo info = reasons.get(0);
+				int r = info.getReason();
+				String tag = null;
+				if (r == ApplicationExitInfo.REASON_CRASH_NATIVE) tag = "PREV_NATIVE_CRASH";
+				else if (r == ApplicationExitInfo.REASON_CRASH) tag = "PREV_JAVA_CRASH";
+				else if (r == ApplicationExitInfo.REASON_ANR) tag = "PREV_ANR_FREEZE";
+				else if (r == ApplicationExitInfo.REASON_LOW_MEMORY) tag = "PREV_OOM_LOW_MEM";
+				else if (r == ApplicationExitInfo.REASON_SIGNALED) tag = "PREV_SIGNALED";
+				if (tag == null) return;
+
+				long exitTs = info.getTimestamp();
+				File marker = new File(getFilesDir(), "pitt_last_exit_ts.txt");
+				String prevTs = readLineFile(marker.getAbsolutePath());
+				if (String.valueOf(exitTs).equals(prevTs)) {
+					return; // Already exported this crash!
+				}
+				try (FileWriter fw = new FileWriter(marker)) {
+					fw.write(String.valueOf(exitTs));
+				}
+
+				StringBuilder detail = new StringBuilder();
+				detail.append("Exit Reason: ").append(tag).append(" (code=").append(r).append(", status=").append(info.getStatus()).append(")\n");
+				detail.append("Exit Time: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(exitTs))).append('\n');
+				detail.append("Description: ").append(info.getDescription() != null ? info.getDescription() : "N/A").append('\n');
+				detail.append("PSS / RSS: ").append(info.getPss() / 1024L).append(" MB / ").append(info.getRss() / 1024L).append(" MB\n");
+				try (InputStream traceIs = info.getTraceInputStream()) {
+					if (traceIs != null) {
+						detail.append("\n--- NATIVE / ANR TRACE (first 16 KB) ---\n");
+						byte[] buf = new byte[16384];
+						int n = traceIs.read(buf);
+						if (n > 0) {
+							detail.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+						}
+					}
+				} catch (Throwable ignored) {}
+				exportCrashReport(tag, detail.toString());
+			} catch (Throwable t) {
+				Log.w("PITT_WATCHDOG", "Previous exit check skipped: " + t.getMessage());
+			}
+		}, "PITT-PrevCrashCheck").start();
+	}
+
+	private String readWholeFileSafe(File f, int maxBytes) {
+		if (f == null || !f.exists() || !f.canRead()) return "";
+		try (InputStream is = new java.io.FileInputStream(f)) {
+			byte[] buf = new byte[Math.min(maxBytes, (int) Math.max(1L, Math.min(f.length(), (long) maxBytes)))];
+			int n = is.read(buf);
+			return n > 0 ? new String(buf, 0, n, StandardCharsets.UTF_8) : "";
+		} catch (Throwable ignored) {
+			return "";
+		}
+	}
+
+	private String collectRecentLogcat() {
+		StringBuilder out = new StringBuilder();
+		Process p = null;
+		try {
+			int pid = android.os.Process.myPid();
+			p = new ProcessBuilder("logcat", "-d", "-v", "time", "-t", "250", "--pid=" + pid).redirectErrorStream(true).start();
+			try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+				String line;
+				int count = 0;
+				while ((line = br.readLine()) != null && count < 260) {
+					out.append(line).append('\n');
+					count++;
+				}
+			}
+		} catch (Throwable t) {
+			out.append("(logcat unavailable: ").append(t.getMessage()).append(")\n");
+		} finally {
+			if (p != null) {
+				try { p.destroy(); } catch (Throwable ignored) {}
+			}
+		}
+		return out.toString();
+	}
+
+	private synchronized void exportCrashReport(String reason, String extraDetail) {
+		try {
+			String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+			String fileName = "PITT_CRASH_" + stamp + "_" + reason + ".txt";
+
+			String verName = "unknown";
+			long verCode = 0;
+			try {
+				android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+				verName = pi.versionName != null ? pi.versionName : "unknown";
+				verCode = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ? pi.getLongVersionCode() : pi.versionCode;
+			} catch (Throwable ignored) {}
+
+			StringBuilder sb = new StringBuilder(32768);
+			sb.append("=== P.I.T.T NATIVE AUTO CRASH / FREEZE REPORT ===\n");
+			sb.append("Timestamp: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append('\n');
+			sb.append("Reason: ").append(reason).append('\n');
+			sb.append("App Version: v").append(verName).append(" (code ").append(verCode).append(")\n");
+			sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" (").append(Build.DEVICE).append(" / ").append(Build.HARDWARE).append(")\n");
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL != null) {
+				sb.append("SoC: ").append(Build.SOC_MODEL).append('\n');
+			}
+			sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+			sb.append("Renderer Mode Config: ").append(readGpuCompatMode()).append(" (OpenGL3=").append(shouldUseOpenGlCompat()).append(")\n");
+
+			// Memory snapshot
+			try {
+				ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+				if (am != null) {
+					ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+					am.getMemoryInfo(mi);
+					sb.append("System RAM Free: ").append(mi.availMem / (1024L * 1024L)).append(" MB / ").append(mi.totalMem / (1024L * 1024L)).append(" MB (lowMem=").append(mi.lowMemory).append(")\n");
+				}
+				sb.append("Native Heap Alloc: ").append(Debug.getNativeHeapAllocatedSize() / (1024L * 1024L)).append(" MB\n");
+			} catch (Throwable ignored) {}
+
+			sb.append("\n--- LAST GODOT HEARTBEAT ---\n");
+			String hb = readWholeFileSafe(new File(getFilesDir(), "pitt_heartbeat.txt"), 2048);
+			sb.append(hb.isEmpty() ? "(no heartbeat recorded yet)\n" : hb);
+			if (!hb.endsWith("\n")) sb.append('\n');
+
+			sb.append("\n--- LAST HARDWARE TELEMETRY ---\n");
+			String tel = readWholeFileSafe(new File(getFilesDir(), "pitt_telemetry.txt"), 2048);
+			sb.append(tel.isEmpty() ? "(no telemetry)\n" : tel);
+			if (!tel.endsWith("\n")) sb.append('\n');
+
+			if (extraDetail != null && !extraDetail.isEmpty()) {
+				sb.append("\n--- DETAILS ---\n");
+				sb.append(extraDetail).append('\n');
+			}
+
+			if ("FREEZE_HANG".equals(reason)) {
+				sb.append("\n--- ALL THREAD STACK TRACES ---\n");
+				try {
+					for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+						Thread th = e.getKey();
+						sb.append("Thread [").append(th.getName()).append("] state=").append(th.getState()).append('\n');
+						StackTraceElement[] st = e.getValue();
+						for (int i = 0; i < Math.min(st.length, 20); i++) {
+							sb.append("    at ").append(st[i].toString()).append('\n');
+						}
+					}
+				} catch (Throwable ignored) {}
+			}
+
+			sb.append("\n--- RECENT LOGCAT (PID ").append(android.os.Process.myPid()).append(") ---\n");
+			sb.append(collectRecentLogcat());
+			sb.append("=================================================\n");
+
+			byte[] data = sb.toString().getBytes(StandardCharsets.UTF_8);
+
+			// 1. Write directly to Download/PITT_NATIVE_Backups/Crash_Reports/ via MediaStore (zero permission prompt on Android 10+!)
+			boolean savedDownloads = false;
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+				try {
+					ContentValues cv = new ContentValues();
+					cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+					cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+					cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PITT_NATIVE_Backups/Crash_Reports");
+					Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+					if (uri != null) {
+						try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+							if (os != null) {
+								os.write(data);
+								os.flush();
+								savedDownloads = true;
+							}
+						}
+					}
+				} catch (Throwable t) {
+					Log.w("PITT_WATCHDOG", "MediaStore Downloads write failed: " + t.getMessage());
+				}
+			}
+			if (!savedDownloads) {
+				try {
+					File dlDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PITT_NATIVE_Backups/Crash_Reports");
+					if (!dlDir.exists()) dlDir.mkdirs();
+					try (FileOutputStream fos = new FileOutputStream(new File(dlDir, fileName))) {
+						fos.write(data);
+						savedDownloads = true;
+					}
+				} catch (Throwable ignored) {}
+			}
+
+			// 2. Always keep a fallback copy inside app-external storage too
+			try {
+				File extBase = getExternalFilesDir(null);
+				if (extBase != null) {
+					File crDir = new File(extBase, "Crash_Reports");
+					if (!crDir.exists()) crDir.mkdirs();
+					try (FileOutputStream fos = new FileOutputStream(new File(crDir, fileName))) {
+						fos.write(data);
+					}
+				}
+			} catch (Throwable ignored) {}
+
+			Log.i("PITT_WATCHDOG", "Crash report exported: " + fileName + " (downloads=" + savedDownloads + ", bytes=" + data.length + ")");
+		} catch (Throwable t) {
+			Log.e("PITT_WATCHDOG", "Failed to export crash report: " + t.getMessage());
 		}
 	}
 
@@ -926,6 +1367,9 @@ public class GodotApp extends GodotActivity {
 	@Override
 	public void onResume() {
 		super.onResume();
+		activityResumed = true;
+		resumeTimestampMs = System.currentTimeMillis();
+		freezeDumpedThisHang = false;
 		requestHighestRefreshRate();
 		updateWindowAppearance.run();
 		if (!telemetryRunning) {
@@ -944,10 +1388,19 @@ public class GodotApp extends GodotActivity {
 
 	@Override
 	public void onPause() {
+		activityResumed = false;
 		telemetryRunning = false;
 		telemetryHandler.removeCallbacks(telemetryTick);
 		zipCmdHandler.removeCallbacks(zipCmdPoll);
 		super.onPause();
+	}
+
+	@Override
+	public void onWindowFocusChanged(boolean hasFocus) {
+		super.onWindowFocusChanged(hasFocus);
+		if (hasFocus) {
+			updateWindowAppearance.run();
+		}
 	}
 
 	@Override

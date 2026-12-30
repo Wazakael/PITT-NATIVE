@@ -75,6 +75,7 @@ var spike_count: int = 0
 
 var _focused: bool = true
 var _refocus_settle: float = 0.0
+var _heartbeat_timer: float = 0.0
 
 const REFOCUS_SETTLE_TIME: float = 1.0
 
@@ -123,9 +124,45 @@ func _ready():
 		"enabled" if enable_physics_step_limit else "disabled", 
 		max_physics_steps_per_frame
 	])
+	if OS.has_feature("android"):
+		_write_watchdog_heartbeat()
+
+
+func _write_watchdog_heartbeat() -> void :
+	var f := FileAccess.open("user://pitt_heartbeat.txt", FileAccess.WRITE)
+	if f == null:
+		return
+	var sc_name := "unknown"
+	var tree := get_tree()
+	if tree and tree.current_scene:
+		sc_name = tree.current_scene.scene_file_path if tree.current_scene.scene_file_path != "" else tree.current_scene.name
+	var loading_flag := 1 if (LoadingScreen != null and LoadingScreen.visible) else 0
+	var renderer := "opengl3" if RenderingServer.get_rendering_device() == null else "vulkan"
+	var preset: String = PostProcessManager.current_preset if PostProcessManager else "?"
+	var upsc: int = PostProcessManager.upscaling_mode if PostProcessManager else 0
+	var scl: int = int(round(PostProcessManager.render_scale * 100.0)) if PostProcessManager else 100
+	var lsfg: int = PostProcessManager.lsfg_multiplier if PostProcessManager else 0
+	var coop: int = 1 if (Net != null and Net.in_session()) else 0
+	var ph: int = int(GameProgression.current_phase) if GameProgression else 0
+	var mem_mb: float = Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+	f.store_line("tick=%d" % Time.get_ticks_msec())
+	f.store_line("scene=%s" % sc_name)
+	f.store_line("fps=%d" % Engine.get_frames_per_second())
+	f.store_line("mem_static_mb=%.1f" % mem_mb)
+	f.store_line("renderer=%s" % renderer)
+	f.store_line("preset=%s" % preset)
+	f.store_line("upscaler=%d scale=%d%% lsfg=x%d" % [upsc, scl, lsfg])
+	f.store_line("coop=%d phase=%d loading=%d" % [coop, ph, loading_flag])
+	f.close()
 
 
 func _process(delta: float) -> void :
+	if OS.has_feature("android") and _focused:
+		_heartbeat_timer += delta
+		if _heartbeat_timer >= 1.5:
+			_heartbeat_timer = 0.0
+			_write_watchdog_heartbeat()
+
 	if not _focused:
 		return
 
