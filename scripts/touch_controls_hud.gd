@@ -125,6 +125,10 @@ var _look_touch_id: int = -1
 var _look_start_pos: Vector2 = Vector2.ZERO
 var _look_start_ms: int = 0
 var _look_moved_dist: float = 0.0
+var _look_delta_pending: Vector2 = Vector2.ZERO
+var _look_delta_smoothed: Vector2 = Vector2.ZERO
+const LOOK_SMOOTH_RATE := 28.0
+const LOOK_MICRO_JITTER_PX := 0.35
 var _last_tap_ms: int = -1000
 var _last_tap_pos: Vector2 = Vector2.ZERO
 
@@ -1211,6 +1215,8 @@ func _update_visibility() -> void :
 func _release_all_touches() -> void :
 	_joy_touch_id = -1
 	_look_touch_id = -1
+	_look_delta_pending = Vector2.ZERO
+	_look_delta_smoothed = Vector2.ZERO
 	_sprint_touch_id = -1
 	_rot_touch_id = -1
 	_dist_touch_id = -1
@@ -1366,6 +1372,19 @@ func _send_camera_delta(rel: Vector2, is_object_rot: bool = false) -> void :
 
 
 func _process(delta: float) -> void :
+	# v1.5.9: Smooth touch camera look (filters out raw digitizer micro-jitter / tremor on Android!)
+	if _look_delta_pending.length_squared() > 0.0001 or _look_delta_smoothed.length_squared() > 0.0001:
+		var alpha := 1.0 - exp(-LOOK_SMOOTH_RATE * delta)
+		var step := _look_delta_pending * alpha
+		_look_delta_pending -= step
+		_look_delta_smoothed = _look_delta_smoothed.lerp(step, clampf(alpha * 1.15, 0.25, 1.0))
+		if _look_delta_smoothed.length_squared() > 0.0004:
+			_send_camera_delta(_look_delta_smoothed)
+		else:
+			_look_delta_smoothed = Vector2.ZERO
+		if _look_delta_pending.length_squared() <= 0.0004:
+			_look_delta_pending = Vector2.ZERO
+
 	# Update tap/double-tap pulse releases
 	var pi := _pulse_timers.size() - 1
 	while pi >= 0:
@@ -1613,7 +1632,8 @@ func _input(event: InputEvent) -> void :
 			get_viewport().set_input_as_handled()
 		elif ev.index == _sprint_touch_id:
 			# Hold Sprint + drag anywhere -> stays sprinting AND smoothly turns camera!
-			_send_camera_delta(ev.relative)
+			if ev.relative.length() >= LOOK_MICRO_JITTER_PX:
+				_look_delta_pending += ev.relative
 			get_viewport().set_input_as_handled()
 		elif ev.index == _rot_touch_id:
 			# Hold Free Rotate + drag -> smoothly rotates held object!
@@ -1630,8 +1650,10 @@ func _input(event: InputEvent) -> void :
 				_emit_scroll(false)
 			get_viewport().set_input_as_handled()
 		elif ev.index == _look_touch_id:
-			_look_moved_dist += ev.relative.length()
-			_send_camera_delta(ev.relative)
+			var dlen := ev.relative.length()
+			_look_moved_dist += dlen
+			if dlen >= LOOK_MICRO_JITTER_PX:
+				_look_delta_pending += ev.relative
 			get_viewport().set_input_as_handled()
 
 

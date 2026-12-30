@@ -1083,18 +1083,19 @@ func _toggle_shadows(state: bool) -> void :
 				stack.append_array(node.get_children())
 				if (node is OmniLight3D or node is SpotLight3D) and (node as Light3D).shadow_enabled:
 					var dl := node as Light3D
-					# Clean shadow bias to prevent shadow holes/acne on player, broom, and thin crates
-					dl.shadow_bias = maxf(dl.shadow_bias, 0.03)
-					dl.shadow_normal_bias = clampf(dl.shadow_normal_bias, 1.0, 2.0)
+					# v1.5.9: Tight shadow bias (0.01 / normal 0.35) keeps thin broom shadows 100% solid & visible!
+					dl.shadow_bias = 0.01
+					dl.shadow_normal_bias = 0.35
 					if dl.is_in_group("maw_light"):
 						# Never fade out the iconic red Pit halo light!
 						dl.distance_fade_enabled = false
 						continue
-					# Tight 14m shadow fade cuts overlapping workbench spotlight shadow-maps by 2-3x -> eliminates zone FPS drops!
+					# Keep room lights visible across the entire 70m room (65m fade begin) and shadow fade at 32m
+					# so player shadows NEVER freeze in place near the central yellow circle!
 					dl.distance_fade_enabled = true
-					dl.distance_fade_begin = 20.0
-					dl.distance_fade_shadow = 14.0
-					dl.distance_fade_length = 6.0
+					dl.distance_fade_begin = maxf(dl.distance_fade_begin, 65.0)
+					dl.distance_fade_shadow = 32.0
+					dl.distance_fade_length = 15.0
 					faded_cnt += 1
 			print("[Census] Android distance-fade shadows enforced on %d lights" % faded_cnt)
 
