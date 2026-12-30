@@ -1100,16 +1100,19 @@ func _needs_use_button() -> bool:
 	var cam := _get_main_cam()
 	if cam == null:
 		return false
-	# Show USE only when holding an equipped tool or aiming at a toggle/rack/equipable
+	# Show USE only when holding an equipped tool, holding a radio, or aiming at a toggle/radio/rack/equipable
 	if cam.get("equipped_item") != null:
 		return true
+	var picked_obj: Variant = cam.get("picked_object")
+	if picked_obj != null and is_instance_valid(picked_obj) and picked_obj is Node and (picked_obj as Node).is_in_group("radio"):
+		return true
 	var hov: Variant = cam.get("hovered_object")
-	if hov != null and is_instance_valid(hov) and (hov.is_in_group("toggle") or hov.is_in_group("equipable") or hov.is_in_group("rack")):
+	if hov != null and is_instance_valid(hov) and (hov.is_in_group("toggle") or hov.is_in_group("radio") or hov.is_in_group("equipable") or hov.is_in_group("rack")):
 		return true
 	var ray: Variant = cam.get("interact_ray")
 	if ray is RayCast3D and (ray as RayCast3D).is_colliding():
 		var col: Object = (ray as RayCast3D).get_collider()
-		if is_instance_valid(col) and col is Node and ((col as Node).is_in_group("toggle") or (col as Node).is_in_group("rack")):
+		if is_instance_valid(col) and col is Node and ((col as Node).is_in_group("toggle") or (col as Node).is_in_group("radio") or (col as Node).is_in_group("rack")):
 			return true
 	# Auto-Rack: show USE when Panel Rack is unlocked and player can store/withdraw a panel (no separate RACK button needed!)
 	if _should_use_rack(cam):
@@ -1129,7 +1132,7 @@ func _should_use_rack(cam: Node) -> bool:
 		var ray: Variant = cam.get("interact_ray")
 		if ray is RayCast3D and (ray as RayCast3D).is_colliding():
 			var col: Object = (ray as RayCast3D).get_collider()
-			if is_instance_valid(col) and col is Node and (col as Node).is_in_group("toggle"):
+			if is_instance_valid(col) and col is Node and ((col as Node).is_in_group("toggle") or (col as Node).is_in_group("radio")):
 				return false
 		return true
 	# Aiming at a rackable panel while rack has room -> store via USE
