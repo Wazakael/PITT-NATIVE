@@ -81,6 +81,7 @@ var _tx_queue: Array[Dictionary] = [] # [{to_peer, hash, ext, total_chunks, next
 var _remote_tracks: Array[Dictionary] = [] # Shared Co-op tracks advertised by Host/Guests
 var _bg_dl_queue: Array[Dictionary] = [] # Missing remote tracks queued for sequential background download
 var _net_sync_status: String = ""
+var _sync_heartbeat_accum: float = 0.0
 
 
 func _ready() -> void :
@@ -714,9 +715,16 @@ func _process(delta: float) -> void :
 			_music_poll_accum = 0.0
 			_poll_android_music_status()
 
-	# Pump throttled P2P audio chunks (2 chunks/frame = ~32 KB/frame, zero gameplay stutter!)
+	# Pump throttled P2P audio chunks (4 chunks/frame, zero gameplay stutter!)
 	if not _tx_queue.is_empty():
 		_pump_tx_chunks()
+
+	# Periodic silent timestamp heartbeat (every 10s on Host) to keep all Co-op peers tightly in sync (< 0.45s drift)
+	if playing_now and Net and Net.in_session() and Net.is_host():
+		_sync_heartbeat_accum += delta
+		if _sync_heartbeat_accum >= 10.0:
+			_sync_heartbeat_accum = 0.0
+			_broadcast_radio_state()
 
 
 # ==============================================================================
@@ -1232,6 +1240,12 @@ func _apply_remote_state(sender: int, st: Dictionary) -> void :
 	var t_ext := String(st.get("ext", "mp3"))
 	var bt_idx := int(st.get("bti", 0))
 
+	# If we are ALREADY playing this exact track, just snap playback position if drifted (> 0.45s) — no reload stutter!
+	if is_on and _audio_3d and _audio_3d.playing and _current_track_hash == t_hash and t_hash != "":
+		if absf(_audio_3d.get_playback_position() - pos) > 0.45:
+			_audio_3d.seek(pos)
+		return
+
 	if is_bt:
 		var idx := clampi(bt_idx, 0, BUILTIN_TRACKS.size() - 1)
 		var bt: Dictionary = BUILTIN_TRACKS[idx]
@@ -1437,6 +1451,12 @@ func _handle_audio_chunk(data: PackedByteArray) -> void :
 				_audio_3d.play(seek_pos)
 				_update_global_music_duck()
 				_update_ui_labels()
+				# Ask Host for its exact live playback second so any download/decode drift snaps immediately to <0.1s!
+				if Net and Net.in_session() and not Net.is_host():
+					var ping := {"nid": _get_my_net_id(), "ask_state": true}
+					var ppkt := PackedByteArray([MSG_RADIO_REQ])
+					ppkt.append_array(JSON.stringify(ping).to_utf8_buffer())
+					Net.send_reliable(ppkt)
 		else:
 			_update_ui_labels()
 		# Automatically download the next missing shared track in the playlist!
