@@ -2162,6 +2162,7 @@ func _on_restore_save_pressed() -> void :
 	_play_ui_sound(click_sound)
 	var roots: Array[String] = []
 	if OS.has_feature("android"):
+		roots.append("/storage/emulated/0/Download/P.I.T.T NATIVE/Backups")
 		roots.append("/storage/emulated/0/Download/PITT_NATIVE_Backups")
 	roots.append(ProjectSettings.globalize_path("user://backups"))
 	var latest_dir := ""
@@ -2213,7 +2214,7 @@ func _on_backup_save_pressed() -> void :
 	_play_ui_sound(click_sound)
 	var dt := Time.get_datetime_dict_from_system()
 	var stamp := "%04d%02d%02d_%02d%02d%02d" % [dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second]
-	var dst_root := "/storage/emulated/0/Download/PITT_NATIVE_Backups/backup_" + stamp if OS.has_feature("android") else ProjectSettings.globalize_path("user://backups/backup_" + stamp)
+	var dst_root := "/storage/emulated/0/Download/P.I.T.T NATIVE/Backups/backup_" + stamp if OS.has_feature("android") else ProjectSettings.globalize_path("user://backups/backup_" + stamp)
 	var mk_err := DirAccess.make_dir_recursive_absolute(dst_root)
 	if mk_err != OK:
 		dst_root = ProjectSettings.globalize_path("user://backups/backup_" + stamp)
@@ -2247,6 +2248,7 @@ func _refresh_last_backup_label() -> void :
 		return
 	var roots: Array[String] = []
 	if OS.has_feature("android"):
+		roots.append("/storage/emulated/0/Download/P.I.T.T NATIVE/Backups")
 		roots.append("/storage/emulated/0/Download/PITT_NATIVE_Backups")
 	roots.append(ProjectSettings.globalize_path("user://backups"))
 	var latest_name := ""

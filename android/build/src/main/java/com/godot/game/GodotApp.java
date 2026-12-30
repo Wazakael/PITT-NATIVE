@@ -388,6 +388,7 @@ public class GodotApp extends GodotActivity {
 	public void onCreate(Bundle savedInstanceState) {
 		configureLsfgIfEnabled();
 		setupCrashAndFreezeWatchdog();
+		ensureGameDownloadsFoldersAsync();
 		SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
 		EdgeToEdge.enable(this);
 		super.onCreate(savedInstanceState);
@@ -634,14 +635,14 @@ public class GodotApp extends GodotActivity {
 
 			byte[] data = sb.toString().getBytes(StandardCharsets.UTF_8);
 
-			// 1. Write directly to Download/PITT_NATIVE_Backups/Crash_Reports/ via MediaStore (zero permission prompt on Android 10+!)
+			// 1. Write directly to Download/P.I.T.T NATIVE/Crash_Reports/ via MediaStore (zero permission prompt on Android 10+!)
 			boolean savedDownloads = false;
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
 				try {
 					ContentValues cv = new ContentValues();
 					cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
 					cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-					cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PITT_NATIVE_Backups/Crash_Reports");
+					cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/P.I.T.T NATIVE/Crash_Reports");
 					Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
 					if (uri != null) {
 						try (OutputStream os = getContentResolver().openOutputStream(uri)) {
@@ -658,7 +659,7 @@ public class GodotApp extends GodotActivity {
 			}
 			if (!savedDownloads) {
 				try {
-					File dlDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PITT_NATIVE_Backups/Crash_Reports");
+					File dlDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "P.I.T.T NATIVE/Crash_Reports");
 					if (!dlDir.exists()) dlDir.mkdirs();
 					try (FileOutputStream fos = new FileOutputStream(new File(dlDir, fileName))) {
 						fos.write(data);
@@ -847,6 +848,189 @@ public class GodotApp extends GodotActivity {
 
 	private static final int REQ_PICK_GAME_ZIP = 48291;
 	private static final int REQ_PICK_LSFG_DLL = 48292;
+	private static final int REQ_PICK_MUSIC_FILES = 48293;
+
+	private void ensureGameDownloadsFoldersAsync() {
+		new Thread(() -> {
+			try {
+				File marker = new File(getFilesDir(), "pitt_dirs_init_v160.txt");
+				if (marker.exists()) return;
+				String readme = "P.I.T.T NATIVE — Custom Radio Music Folder\n\n"
+					+ "Drop your .mp3, .ogg, or .wav music files here (or use the in-game Radio -> Import button)!\n"
+					+ "Deposez vos fichiers .mp3, .ogg ou .wav ici (ou utilisez le bouton Importer sur la Radio en jeu) !\n";
+				byte[] data = readme.getBytes(StandardCharsets.UTF_8);
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+					try {
+						ContentValues cv = new ContentValues();
+						cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "README_MUSIC.txt");
+						cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+						cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/P.I.T.T NATIVE/Music");
+						Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+						if (uri != null) {
+							try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+								if (os != null) os.write(data);
+							}
+						}
+					} catch (Throwable ignored) {}
+				} else {
+					File mDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "P.I.T.T NATIVE/Music");
+					if (!mDir.exists()) mDir.mkdirs();
+					try (FileOutputStream fos = new FileOutputStream(new File(mDir, "README_MUSIC.txt"))) {
+						fos.write(data);
+					}
+				}
+				try (FileWriter fw = new FileWriter(marker)) {
+					fw.write("ok\n");
+				}
+			} catch (Throwable ignored) {}
+		}, "PITT-EnsureDirs").start();
+	}
+
+	private void writeMusicStatus(String state, int count) {
+		try {
+			File out = new File(getFilesDir(), "pitt_music_status.txt");
+			try (FileWriter fw = new FileWriter(out)) {
+				fw.write("state=" + state + "\ncount=" + count + "\n");
+			}
+		} catch (Throwable ignored) {}
+	}
+
+	private boolean isSupportedAudioName(String name) {
+		if (name == null) return false;
+		String l = name.toLowerCase(Locale.US);
+		return l.endsWith(".mp3") || l.endsWith(".ogg") || l.endsWith(".wav");
+	}
+
+	private void syncMusicFromDownloadsAsync() {
+		writeMusicStatus("SYNCING", 0);
+		new Thread(() -> {
+			int copied = 0;
+			File dstDir = new File(getFilesDir(), "radio_music");
+			if (!dstDir.exists()) dstDir.mkdirs();
+			// 1. Direct filesystem scan (works on Android <11 or files owned by app)
+			try {
+				File dlMusic = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "P.I.T.T NATIVE/Music");
+				if (dlMusic.exists() && dlMusic.isDirectory()) {
+					File[] files = dlMusic.listFiles();
+					if (files != null) {
+						for (File f : files) {
+							if (f.isFile() && isSupportedAudioName(f.getName()) && f.length() > 1024L && f.length() <= 20L * 1024L * 1024L) {
+								File target = new File(dstDir, f.getName());
+								if (!target.exists() || target.length() != f.length()) {
+									try (InputStream is = new java.io.FileInputStream(f);
+										 FileOutputStream fos = new FileOutputStream(target)) {
+										byte[] buf = new byte[65536];
+										int n;
+										while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+										copied++;
+									} catch (Throwable ignored) {}
+								}
+							}
+						}
+					}
+				}
+			} catch (Throwable ignored) {}
+
+			// 2. MediaStore.Audio & MediaStore.Downloads scan (Android 10+ Scoped Storage)
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+				Uri[] uris = new Uri[] { MediaStore.Downloads.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI };
+				for (Uri baseUri : uris) {
+					try {
+						String[] proj = new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.SIZE };
+						try (android.database.Cursor c = getContentResolver().query(baseUri, proj, null, null, null)) {
+							if (c != null) {
+								int idCol = c.getColumnIndex(MediaStore.MediaColumns._ID);
+								int nmCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+								int rpCol = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH);
+								int szCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
+								while (c.moveToNext()) {
+									String rp = rpCol >= 0 ? c.getString(rpCol) : "";
+									String nm = nmCol >= 0 ? c.getString(nmCol) : "";
+									long sz = szCol >= 0 ? c.getLong(szCol) : 0L;
+									if (rp == null || !rp.contains("P.I.T.T NATIVE/Music")) continue;
+									if (!isSupportedAudioName(nm) || sz <= 1024L || sz > 20L * 1024L * 1024L) continue;
+									File target = new File(dstDir, nm);
+									if (target.exists() && target.length() == sz) continue;
+									Uri itemUri = android.content.ContentUris.withAppendedId(baseUri, c.getLong(idCol));
+									try (InputStream is = getContentResolver().openInputStream(itemUri);
+										 FileOutputStream fos = new FileOutputStream(target)) {
+										if (is != null) {
+											byte[] buf = new byte[65536];
+											int n;
+											while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+											copied++;
+										}
+									} catch (Throwable ignored) {}
+								}
+							}
+						}
+					} catch (Throwable ignored) {}
+				}
+			}
+
+			int total = 0;
+			File[] all = dstDir.listFiles();
+			if (all != null) {
+				for (File f : all) {
+					if (f.isFile() && isSupportedAudioName(f.getName())) total++;
+				}
+			}
+			Log.i("PITT_MUSIC", "Synced music folder: copied=" + copied + ", total=" + total);
+			writeMusicStatus("DONE", total);
+		}, "PITT-MusicSync").start();
+	}
+
+	private String queryDisplayName(Uri uri) {
+		try (android.database.Cursor c = getContentResolver().query(uri, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+			if (c != null && c.moveToFirst()) {
+				String s = c.getString(0);
+				if (s != null && !s.isEmpty()) return s;
+			}
+		} catch (Throwable ignored) {}
+		return "track_" + System.currentTimeMillis() + ".mp3";
+	}
+
+	private void importPickedMusicAsync(final List<Uri> uris) {
+		writeMusicStatus("IMPORTING", 0);
+		new Thread(() -> {
+			File dstDir = new File(getFilesDir(), "radio_music");
+			if (!dstDir.exists()) dstDir.mkdirs();
+			int imported = 0;
+			for (Uri u : uris) {
+				try {
+					String nm = queryDisplayName(u).replace('/', '_').replace('\\', '_');
+					if (!isSupportedAudioName(nm)) continue;
+					File target = new File(dstDir, nm);
+					long totalBytes = 0L;
+					try (InputStream is = getContentResolver().openInputStream(u);
+						 FileOutputStream fos = new FileOutputStream(target)) {
+						if (is == null) continue;
+						byte[] buf = new byte[65536];
+						int n;
+						while ((n = is.read(buf)) > 0) {
+							totalBytes += n;
+							if (totalBytes > 20L * 1024L * 1024L) break;
+							fos.write(buf, 0, n);
+						}
+					}
+					if (totalBytes > 1024L && totalBytes <= 20L * 1024L * 1024L) {
+						imported++;
+					} else {
+						target.delete();
+					}
+				} catch (Throwable ignored) {}
+			}
+			int total = 0;
+			File[] all = dstDir.listFiles();
+			if (all != null) {
+				for (File f : all) {
+					if (f.isFile() && isSupportedAudioName(f.getName())) total++;
+				}
+			}
+			Log.i("PITT_MUSIC", "Imported picked audio files: imported=" + imported + ", total=" + total);
+			writeMusicStatus("DONE", total);
+		}, "PITT-MusicImport").start();
+	}
 	private Uri lastPickedZipUri = null;
 	private volatile boolean zipExtractBusy = false;
 	private final Handler zipCmdHandler = new Handler(Looper.getMainLooper());
@@ -933,6 +1117,21 @@ public class GodotApp extends GodotActivity {
 			String apkUrl = cmd.substring("OTA_UPDATE|".length()).trim();
 			if (!apkUrl.isEmpty() && !otaBusy) {
 				downloadAndInstallOtaAsync(apkUrl);
+			}
+		} else if ("SYNC_MUSIC".equals(cmd)) {
+			syncMusicFromDownloadsAsync();
+		} else if ("PICK_MUSIC".equals(cmd)) {
+			try {
+				writeMusicStatus("PICKING", 0);
+				Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+				intent.addCategory(Intent.CATEGORY_OPENABLE);
+				intent.setType("audio/*");
+				intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+				startActivityForResult(intent, REQ_PICK_MUSIC_FILES);
+			} catch (Throwable t) {
+				Log.e("PITT_MUSIC", "Music picker error: " + t.getMessage());
+				writeMusicStatus("ERROR", 0);
 			}
 		} else if ("DELETE_ZIP".equals(cmd)) {
 			boolean deleted = false;
@@ -1136,6 +1335,28 @@ public class GodotApp extends GodotActivity {
 
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+		if (requestCode == REQ_PICK_MUSIC_FILES) {
+			if (resultCode != Activity.RESULT_OK || data == null) {
+				writeMusicStatus("CANCELLED", 0);
+				return;
+			}
+			List<Uri> picked = new ArrayList<>();
+			if (data.getClipData() != null) {
+				int cnt = data.getClipData().getItemCount();
+				for (int i = 0; i < cnt; i++) {
+					Uri u = data.getClipData().getItemAt(i).getUri();
+					if (u != null) picked.add(u);
+				}
+			} else if (data.getData() != null) {
+				picked.add(data.getData());
+			}
+			if (picked.isEmpty()) {
+				writeMusicStatus("CANCELLED", 0);
+			} else {
+				importPickedMusicAsync(picked);
+			}
+			return;
+		}
 		if (requestCode == REQ_PICK_LSFG_DLL) {
 			if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
 				writeDllStatus("CANCELLED", "");
