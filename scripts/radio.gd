@@ -1110,7 +1110,7 @@ func _request_single_track_download(trk: Dictionary, seek_pos: float) -> void :
 		"target_pos": seek_pos,
 		"start_ms": Time.get_ticks_msec(),
 	}
-	var req := {"nid": _get_my_net_id(), "hash": h, "to": origin_peer, "from": 0}
+	var req := {"nid": _get_my_net_id(), "hash": h, "to": origin_peer, "from": 0, "prio": 1 if seek_pos >= 0.0 else 0}
 	var pkt := PackedByteArray([MSG_RADIO_REQ])
 	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
 	if Net.is_host() and origin_peer > 0:
@@ -1127,7 +1127,7 @@ func _pump_next_bg_download() -> void :
 		var h := String(next_trk.get("hash", ""))
 		var ext := String(next_trk.get("ext", "mp3"))
 		if h != "" and _find_cached_or_local_by_hash(h, ext) == "":
-			_request_single_track_download(next_trk, 0.0)
+			_request_single_track_download(next_trk, -1.0)
 			return
 
 
@@ -1310,7 +1310,7 @@ func _apply_remote_state(sender: int, st: Dictionary) -> void :
 		"target_pos": pos,
 		"start_ms": Time.get_ticks_msec(),
 	}
-	var req := {"nid": _get_my_net_id(), "hash": t_hash, "to": origin_peer, "from": 0}
+	var req := {"nid": _get_my_net_id(), "hash": t_hash, "to": origin_peer, "from": 0, "prio": 1}
 	var pkt := PackedByteArray([MSG_RADIO_REQ])
 	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
 	if Net.is_host() and origin_peer > 0:
@@ -1362,17 +1362,26 @@ func _handle_audio_request(sender: int, req: Dictionary) -> void :
 	var total_chunks := int(ceil(float(bytes.size()) / float(CHUNK_SIZE)))
 	if total_chunks <= 0 or total_chunks > 16384:
 		return
-	# Anti-duplicate guard: if we are already streaming this exact track to this peer, ignore duplicate request
-	for existing_job in _tx_queue:
+	var is_prio := int(req.get("prio", 0)) == 1
+	# Anti-duplicate + Smart Priority: if already queued, promote to front when active track changed!
+	for ji in range(_tx_queue.size()):
+		var existing_job: Dictionary = _tx_queue[ji]
 		if int(existing_job.get("to_peer", -1)) == from_peer and String(existing_job.get("hash", "")) == h:
+			if is_prio and ji > 0:
+				_tx_queue.remove_at(ji)
+				_tx_queue.push_front(existing_job)
 			return
-	_tx_queue.append({
+	var new_job := {
 		"to_peer": from_peer,
 		"hash": h,
 		"total_chunks": total_chunks,
 		"next_chunk": 0,
 		"bytes": bytes,
-	})
+	}
+	if is_prio:
+		_tx_queue.push_front(new_job)
+	else:
+		_tx_queue.append(new_job)
 
 
 func _pump_tx_chunks() -> void :
