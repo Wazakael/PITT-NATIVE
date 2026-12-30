@@ -76,6 +76,7 @@ var _net_sync_status: String = ""
 
 func _ready() -> void :
 	add_to_group("radio")
+	add_to_group("toggle")
 	add_to_group("draggable")
 	add_to_group("interact")
 	add_to_group("toy")
