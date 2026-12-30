@@ -11,7 +11,7 @@ extends RigidBody3D
 @export var this_name: String = "OBJ_RADIO"
 @export var pool_id: String = "toy_radio"
 
-const PIXEL_FONT: FontFile = preload("res://assets/PublicPixel-rv0pA.ttf")
+const PIXEL_FONT: FontFile = preload("res://launcher/PublicPixel-rv0pA.ttf")
 const RADIO_MUSIC_DIR := "user://radio_music"
 const RADIO_NET_CACHE_DIR := "user://radio_net_cache"
 const RADIO_STATE_CFG := "user://radio_state.cfg"
