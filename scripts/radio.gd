@@ -623,8 +623,8 @@ func _build_visual_and_audio() -> void :
 	# Front speakers face +Z while AudioStreamPlayer3D emits along -Z -> rotate 180 deg Y
 	_audio_3d.rotation_degrees = Vector3(0, 180, 0)
 	_audio_3d.emission_angle_enabled = true
-	_audio_3d.emission_angle_degrees = 75.0 # 150-degree clear cone in front of speakers
-	_audio_3d.emission_angle_filter_attenuation_db = -8.0 # softer/muffled from behind
+	_audio_3d.emission_angle_degrees = 50.0 # Focused 100-degree clear cone in front of speakers
+	_audio_3d.emission_angle_filter_attenuation_db = -18.0 # Clearly muffled & softer from behind
 	_audio_3d.finished.connect(_on_track_finished)
 	add_child(_audio_3d)
 
@@ -967,7 +967,7 @@ func _broadcast_radio_state() -> void :
 		"bt": _current_is_builtin,
 		"bti": _current_builtin_idx,
 		"pos": _audio_3d.get_playback_position() if (_audio_3d and _audio_3d.playing) else 0.0,
-		"sender": _get_local_peer_id(),
+		"from_host": 1 if Net.is_host() else 0,
 	}
 	var raw := PackedByteArray([MSG_RADIO_STATE])
 	raw.append_array(JSON.stringify(payload).to_utf8_buffer())
@@ -1091,9 +1091,7 @@ func _apply_remote_state(sender: int, st: Dictionary) -> void :
 	_net_sync_status = "Syncing 0%..."
 	_update_ui_labels()
 
-	var origin_peer: int = int(st.get("sender", sender))
-	if origin_peer <= 0:
-		origin_peer = sender
+	var origin_peer: int = 0 if (not Net.is_host() and int(st.get("from_host", 0)) == 1) else sender
 	_rx_transfers[t_hash] = {
 		"name": t_name,
 		"ext": t_ext,
@@ -1103,10 +1101,10 @@ func _apply_remote_state(sender: int, st: Dictionary) -> void :
 		"target_pos": pos,
 		"start_ms": Time.get_ticks_msec(),
 	}
-	var req := {"nid": _get_my_net_id(), "hash": t_hash, "to": origin_peer, "from": _get_local_peer_id()}
+	var req := {"nid": _get_my_net_id(), "hash": t_hash, "to": origin_peer, "from": 0}
 	var pkt := PackedByteArray([MSG_RADIO_REQ])
 	pkt.append_array(JSON.stringify(req).to_utf8_buffer())
-	if Net.is_host():
+	if Net.is_host() and origin_peer > 0:
 		Net.send_to(origin_peer, pkt, true)
 	else:
 		Net.send_reliable(pkt)
@@ -1128,9 +1126,8 @@ func _find_cached_or_local_by_hash(h: String, ext: String) -> String:
 
 func _handle_audio_request(sender: int, req: Dictionary) -> void :
 	var h := String(req.get("hash", ""))
-	var from_peer := int(req.get("from", sender))
-	if from_peer <= 0:
-		from_peer = sender
+	# On Host, sender is ALWAYS the exact Guest key in Net._members! On Guest, req["from"] is 0 (Host) or relayed Guest ID.
+	var from_peer := sender if (Net and Net.is_host()) else int(req.get("from", 0))
 	if h == "" or h != _current_track_hash or _current_is_builtin or _current_file_path == "":
 		return
 	var bytes := FileAccess.get_file_as_bytes(_current_file_path)
