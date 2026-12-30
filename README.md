@@ -5,8 +5,8 @@
 <h1 align="center">P.I.T.T NATIVE</h1>
 
 <p align="center">
-  <b>Unofficial 100% Native Android (ARM64 Vulkan) Port & Zero-Asset Launcher for <i>Project P.I.T.T.</i></b><br/>
-  Featuring Standalone <b>Lossless Scaling LSFG 3.1</b> (Zero ADB / Zero Root), <b>Qualcomm SGSR v1 & v2</b>, <b>FSR 1.0 / 2.2</b>, <b>Online Co-op (EOS + Live Voice Chat)</b> &amp; Wi-Fi LAN Co-op, Retro Touch Controls (Phone / Claw / Tablet + Sandbox), Gamepad Auto-Switch &amp; Instant In-App `.pck` OTA Updates.<br/><br/>
+  <b>Unofficial 100% Native Android (ARM64 Vulkan &amp; OpenGL ES 3) Port &amp; Zero-Asset Launcher for <i>Project P.I.T.T.</i></b><br/>
+  Featuring Standalone <b>Lossless Scaling LSFG 3.1</b> (Zero ADB / Zero Root), <b>Qualcomm SGSR v1 &amp; v2</b>, <b>FSR 1.0 / 2.2</b>, <b>Online Co-op (EOS + Live Voice Chat)</b> &amp; Wi-Fi LAN, <b>Top 50 Global Leaderboard &amp; 23/23 Achievements</b>, <b>3D Industrial Radio with Co-op P2P Music Sharing</b>, Retro Touch Controls, Haptics, HUD Themes &amp; Instant In-App `.pck` OTA Updates.<br/><br/>
   <a href="#-english"><img src="https://flagcdn.com/20x15/gb.png" width="18" alt="EN" /> English</a> •
   <a href="#-fran%C3%A7ais"><img src="https://flagcdn.com/20x15/fr.png" width="18" alt="FR" /> Français</a> •
   <a href="#-espa%C3%B1ol"><img src="https://flagcdn.com/20x15/es.png" width="18" alt="ES" /> Español</a> •
@@ -25,7 +25,7 @@
 
 <p align="center">
   <a href="https://github.com/Wazakael/PITT-NATIVE/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.4.10%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.7.2%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
   </a>
 </p>
 
@@ -77,9 +77,13 @@
   - **Drag** anywhere on screen (or use Quick Position presets to avoid camera punch-holes), **single-tap** to toggle **Horizontal ↔ Compact**, and **double-tap** to toggle **RAM + VRAM** telemetry!
 - 🌐 **Free Online Co-op (EOS + Live Voice Chat) & Drop-In Wi-Fi LAN (4 Players Max)**:
   - Play online over 4G/5G/Wi-Fi with **zero VPN and no Epic account** (anonymous Device ID), **6-character room codes**, **optional password protection (padlock)**, **high-quality RTC voice chat** (Push-to-Talk / Continuous + tactile mic button), **multilingual profanity filter**, and **Host Kick / Persistent Block List** — or switch anytime to local **Drop-In Wi-Fi LAN**.
-- ⚡ **Direct In-App OTA Auto-Updater (`.pck` & `.apk`), Save Backup & Smart Auto-Pause**:
+- 📻 **3D Industrial Radio ($100 at Upgrade Terminal) with Full Co-op P2P Music Sharing**:
+  - Custom retro PSX 360° boombox (rubber bumpers, hazard stripes, spinning cassette reels, directional 3D speaker cone, floating 3D track title, Shuffle / Loop / Delete) that drops from the tube and plays your own `.mp3` / `.ogg` / `.wav` files — automatically sharing the full playlist and downloading missing songs in the background over **EOS Online & LAN Co-op**!
+- 📳 **Android Haptics, 4 HUD/Terminal Themes & ×5 Quick-Buy**: Fine tactile vibrations, 4 live HUD color themes (*P.I.T.T. Yellow*, *CRT Green*, *Industrial Cyan*, *Alert Red*), and fast `x5` buying in the Upgrade Terminal.
+- 🛡️ **Fair Co-op Leaderboard & Anti-Cheat Protection**: Guests personally earn points for products they throw/push/sweep into the pit, and device-bound save signatures prevent PC or shared saves from hijacking the Top 50 Leaderboard.
+- ⚡ **Direct In-App OTA Auto-Updater (`.pck` & `.apk`), Unified Downloads Folder & Crash Watchdog**:
   - Automatic `.pck` hot-patching (zero Android install prompt) + fallback `.apk` OTA with auto-relaunch (`ACTION_MY_PACKAGE_REPLACED`).
-  - **1-Click Export Save Backup** to `Download/PITT_NATIVE_Backups/` (no root) + **Smart Solo Auto-Pause** on incoming calls or app switch + **Export Bug Report**.
+  - Clean **`Download/P.I.T.T NATIVE/`** folder (`Backups/`, `Music/`, `Crash_Reports/`) + **OpenGL ES 3 Fast Mode** fallback for Mali/MediaTek GPUs + automatic Freeze & Crash Watchdog.
 - 🌍 **Full 100% 10-Language Support** (with universal multilingual font fallback): <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 📱 Requirements
@@ -89,7 +93,7 @@
 - *(Optional)* A legal Steam copy of **Lossless Scaling** (`Lossless.dll`) for LSFG 3.1 Frame Generation
 
 ### 🚀 Installation Guide
-1. Download **`PITT_NATIVE_v1.4.10.apk`** from the [Releases](../../releases/latest) tab and install it.
+1. Download the latest **`PITT_NATIVE_v1.7.2.apk`** from the [Releases](../../releases/latest) tab and install it.
 2. Compress your Steam `Project P.I.T.T` folder (containing `projectpitt.pck`) into a `.zip` or `.rar` archive and copy it to your phone.
 3. Launch **P.I.T.T NATIVE**, pick your language, and tap **"Load Game Data (.zip / .rar)"**.
 4. Once extracted, you can delete the source archive — future **in-app OTA updates** keep your game data, saves, settings, and `Lossless.dll` intact!
@@ -165,7 +169,7 @@
 - ⚡ **Actualizador OTA automático (`.pck` / `.apk`)**, **Exportar copia de partida** en 1 toque, **Auto-Pausa en Solitario** y **10 idiomas al 100%** : <img src="https://flagcdn.com/16x12/es.png" width="16" alt="ES" /> Español, <img src="https://flagcdn.com/16x12/gb.png" width="16" alt="EN" /> English, <img src="https://flagcdn.com/16x12/fr.png" width="16" alt="FR" /> Français, <img src="https://flagcdn.com/16x12/de.png" width="16" alt="DE" /> Deutsch, <img src="https://flagcdn.com/16x12/br.png" width="16" alt="PT-BR" /> Português (BR), <img src="https://flagcdn.com/16x12/pl.png" width="16" alt="PL" /> Polski, <img src="https://flagcdn.com/16x12/ru.png" width="16" alt="RU" /> Русский, <img src="https://flagcdn.com/16x12/cn.png" width="16" alt="CN" /> 中文, <img src="https://flagcdn.com/16x12/jp.png" width="16" alt="JP" /> 日本語, <img src="https://flagcdn.com/16x12/kr.png" width="16" alt="KR" /> 한국어.
 
 ### 🚀 Instalación
-1. Descarga e instala **`PITT_NATIVE_v1.4.10.apk`** desde [Releases](../../releases/latest).
+1. Descarga e instala **`PITT_NATIVE_v1.7.2.apk`** desde [Releases](../../releases/latest).
 2. Comprime tu carpeta de Steam `Project P.I.T.T` (con `projectpitt.pck`) en `.zip` o `.rar` y pásala al teléfono.
 3. Abre **P.I.T.T NATIVE**, elige tu idioma y pulsa **« Cargar datos del juego (.zip / .rar) »**.
 4. *(Opcional — LSFG 3.1)* Copia tu `Lossless.dll` de Steam al teléfono → **Ajustes → PostProcess → Frame Generation (LSFG)** → **« Elegir archivo (.dll) »** → elige **`x2` / `x3` / `x4`** → **« Reiniciar ahora »**.
