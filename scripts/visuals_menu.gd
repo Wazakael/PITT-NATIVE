@@ -674,16 +674,16 @@ func _setup_perf_hud_control():
 			"de": "📳 Haptisches Feedback", "pt-br": "📳 Vibração háptica", "pl": "📳 Wibracje haptyczne",
 			"ru": "📳 Виброотклик", "cn": "📳 触觉振动", "jp": "📳 触覚フィードバック", "ko": "📳 햅틱 진동"
 		}
-		var hap_row := HBoxContainer.new()
-		hap_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hap_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		hap_row.add_theme_constant_override("separation", 18)
-		var hap_lbl := Label.new()
-		hap_lbl.text = String(hap_titles.get(_vloc, hap_titles.get(_vbase, hap_titles["en"])))
+		var vib_row := HBoxContainer.new()
+		vib_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vib_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		vib_row.add_theme_constant_override("separation", 18)
+		var vib_lbl := Label.new()
+		vib_lbl.text = String(hap_titles.get(_vloc, hap_titles.get(_vbase, hap_titles["en"])))
 		if pixel_font:
-			hap_lbl.add_theme_font_override("font", pixel_font)
-		hap_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
-		hap_row.add_child(hap_lbl)
+			vib_lbl.add_theme_font_override("font", pixel_font)
+		vib_lbl.add_theme_font_size_override("font_size", UI_ROW_TITLE_SIZE)
+		vib_row.add_child(vib_lbl)
 		_haptics_toggle = CheckBox.new()
 		_haptics_toggle.custom_minimum_size = Vector2(220, 54)
 		if pixel_font:
@@ -699,10 +699,10 @@ func _setup_perf_hud_control():
 				if p and PostProcessManager.has_method("vibrate_ui"):
 					PostProcessManager.vibrate_ui(22)
 			_haptics_toggle.text = tr("VISUALS_ON") if p else tr("VISUALS_OFF"))
-		hap_row.add_child(_haptics_toggle)
-		gen_tab.add_child(hap_row)
+		vib_row.add_child(_haptics_toggle)
+		gen_tab.add_child(vib_row)
 		if return_btn:
-			gen_tab.move_child(hap_row, return_btn.get_index())
+			gen_tab.move_child(vib_row, return_btn.get_index())
 
 	var th_titles := {
 		"en": "🎨 HUD / Terminal Theme", "fr": "🎨 Thème HUD / Terminal", "es": "🎨 Tema HUD / Terminal",
