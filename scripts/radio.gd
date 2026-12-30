@@ -1287,6 +1287,14 @@ func _apply_remote_state(sender: int, st: Dictionary) -> void :
 	_current_track_hash = t_hash
 	_current_track_ext = t_ext
 	is_on = true
+
+	# Anti-loop guard: if we are ALREADY downloading this exact track, just refresh target_pos and do NOT reset!
+	if _rx_transfers.has(t_hash):
+		_rx_transfers[t_hash]["target_pos"] = pos
+		_rx_transfers[t_hash]["start_ms"] = Time.get_ticks_msec()
+		_update_ui_labels()
+		return
+
 	_net_sync_status = "Syncing 0%..."
 	_update_ui_labels()
 
@@ -1352,6 +1360,10 @@ func _handle_audio_request(sender: int, req: Dictionary) -> void :
 	var total_chunks := int(ceil(float(bytes.size()) / float(CHUNK_SIZE)))
 	if total_chunks <= 0 or total_chunks > 16384:
 		return
+	# Anti-duplicate guard: if we are already streaming this exact track to this peer, ignore duplicate request
+	for existing_job in _tx_queue:
+		if int(existing_job.get("to_peer", -1)) == from_peer and String(existing_job.get("hash", "")) == h:
+			return
 	_tx_queue.append({
 		"to_peer": from_peer,
 		"hash": h,
