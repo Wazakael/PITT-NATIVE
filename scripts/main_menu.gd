@@ -1452,7 +1452,7 @@ func _read_all_slot_stats() -> Dictionary:
 	if live_ranked and GameState and GameState.total_money_gained != null:
 		var live_g: String = GameState.total_money_gained.to_plain_string() if GameState.total_money_gained is BigInt else str(GameState.total_money_gained)
 		var lb_tmp := BigInt.from_string(live_g)
-		if lb_tmp.gt(best_solo_big):
+		if lb_tmp.compare(best_solo_big) > 0:
 			best_solo_big = lb_tmp
 		best_enc = maxi(best_enc, EOSManager.encode_bigint_score(live_g) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else 0)
 	var max_slots: int = SaveManager.MAX_SAVE_SLOTS if (SaveManager and "MAX_SAVE_SLOTS" in SaveManager) else 10
@@ -1484,7 +1484,7 @@ func _read_all_slot_stats() -> Dictionary:
 									var m_str2: String = str(gs.get("money", "0"))
 									for cand_s in [tg_str, m_str2]:
 										var cb := BigInt.from_string(cand_s)
-										if cb.gt(best_solo_big):
+										if cb.compare(best_solo_big) > 0:
 											best_solo_big = cb
 		total_fed = maxi(total_fed, slot_fed)
 
@@ -1496,7 +1496,7 @@ func _read_all_slot_stats() -> Dictionary:
 		var c_str := String(coop_cfg.get_value("coop", "earned", "0"))
 		var c_sig := String(coop_cfg.get_value("coop", "sig", ""))
 		if c_owner == owner_id and c_sig == ("PITT_COOP_V1|" + owner_id + "|" + c_str).sha256_text():
-			best_solo_big = best_solo_big.add(BigInt.from_string(c_str))
+			best_solo_big.add_big(BigInt.from_string(c_str))
 
 	var final_str := best_solo_big.to_plain_string()
 	best_enc = EOSManager.encode_bigint_score(final_str) if (EOSManager and EOSManager.has_method("encode_bigint_score")) else best_enc
