@@ -25,7 +25,7 @@
 
 <p align="center">
   <a href="https://github.com/Wazakael/PITT-NATIVE/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.8.2%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Latest%20APK-v1.8.3%20(ARM64)-F7BA14?style=for-the-badge" alt="Download Latest APK" />
   </a>
 </p>
 
